@@ -69,6 +69,12 @@ const rep = /(^|[^\p{L}])Rep([^\p{L}]|$)/u.test(texto); t("regra do projeto: \"r
   const promessa = frases.filter((f) => /\bligar\b/i.test(f) && /(pronto|liberad|seguro|ok para)/i.test(f) && !/(não|NÃO|falta|pendente|simul|antes de|só depois|chave|autocura)/.test(f));
   t("nenhuma frase diz que ligar está pronto, liberado, seguro ou ok", promessa.length === 0, promessa.map((f) => f.slice(0, 160)));
 }
+// 21/11/2026 (auditor): termos que nunca podem aparecer na página pública (segurança: nada de onde nem qual credencial, nem origem de aviso externa)
+{
+  const PROIBIDOS = [["onesignal", /onesignal/i], ["planilha do Google", /planilha do Google/i], ["Apps Script", /Apps Script/i], ["chave/credencial exposta", /(chave|credencial)[^.]{0,40}exposta|exposta[^.]{0,40}(chave|credencial)/i], ["GS_API_KEY", /GS_API_KEY/i], ["repositório público", /reposit[óo]rio p[úu]blico/i], ["retryGSEngage", /retryGSEngage/i], ["os_v2", /\bos_v2/i], ["api key", /api[ _-]?key/i], ["chave de API", /chave de API/i], ["credencial", /credencial/i]];
+  const achados2 = PROIBIDOS.filter(([, re]) => re.test(HTML)).map(([n]) => n);
+  t("nenhum termo de segurança proibido na página (onesignal, planilha do Google, Apps Script, credencial, chave de API, repositório público...)", achados2.length === 0, achados2);
+}
 t("nenhum nome de pessoa (nem ferramenta interna) no HTML", achados.length === 0, achados);
 // ---- segredos e dados pessoais ----
 const PADROES = { "token sk-": /sk-[A-Za-z0-9_-]{16,}/, "JWT": /eyJ[A-Za-z0-9_-]{15,}\./, "Bearer": /Bearer\s+[A-Za-z0-9._-]{12,}/, "github/slack": /(ghp_|gho_|xox[bpa]-)[A-Za-z0-9-]{10,}/, "hex longo": /\b[a-f0-9]{32,}\b/i, "telefone (62) 9": /\(?\b\d{2}\)?\s?9?\d{4}[-\s]?\d{4}\b/, "telefone com 55": /\b55\d{10,11}\b/, "CNPJ formatado": /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/, "CNPJ cru": /\b\d{14}\b/, "CPF": /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/, "e-mail": /[\w.+-]+@[\w-]+\.[\w.]+/, "senha=": /(senha|password|token|secret)\s*[:=]\s*\S{6,}/i, "chave de API": /(api[_-]?key|apikey)\s*[:=]/i, "id longo (>=8 dígitos)": /\b\d{8,}\b/ };

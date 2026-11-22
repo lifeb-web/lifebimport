@@ -75,4 +75,9 @@ muta_es central_lista_inteira conteudo2.py 'A checagem das conversas ocultas, o 
 muta_es dash_ligar_ja_pronto conteudo2.py '<b>Ligar ainda não está pronto</b>: falta 1 correção do auditor, 24 horas de simulação e mostrar os números à gestão' '<b>Ligar já está pronto e seguro</b>'
 muta_es dash_ligar_liberado conteudo2.py '<b>Ligar ainda não está pronto</b>: falta 1 correção do auditor, 24 horas de simulação e mostrar os números à gestão' '<b>Ligar está liberado</b>'
 muta_es dash_card_selo_planejado conteudo2.py 'p="sim"),'$'\n''      card("Dash Geral e telão"' 'p="pl"),'$'\n''      card("Dash Geral e telão"'
+muta_es termo_onesignal dados_status.py 'se continuar chegando, a origem é externa ao sistema' 'se continuar chegando, a origem é o onesignal'
+muta_es termo_planilha_google dados_status.py 'se continuar chegando, a origem é externa ao sistema' 'se continuar chegando, a origem é o script da planilha do Google'
+muta_es termo_chave_exposta dados_status.py 'Pendência de segurança tratada fora desta página (a conferir)' 'Pendência de segurança: uma chave exposta precisa ser trocada'
+muta_es termo_gs_api_key dados_status.py 'se continuar chegando, a origem é externa ao sistema' 'se continuar chegando, confira GS_API_KEY'
+muta_es termo_repositorio_publico dados_status.py 'Sem detalhes públicos (a conferir).' 'Está em repositório público (a conferir).'
 echo "TOTAL: $MORTAS mutantes mortas, $SOBREV sobreviveram"; [ "$SOBREV" -eq 0 ]
