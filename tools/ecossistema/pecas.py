@@ -10,8 +10,8 @@ AREAS = [
   ("Atendimento", ["ana"]), ("SDR e Hoje", ["hoje"]), ("Central", ["central"]), ("Agentes", ["bia"]), ("Números e CRM", ["dash", "agendor"]),
 ]
 TOPICOS = {
-  "ana": ["Atende lojistas do inbound no WhatsApp, qualifica e repassa ao SDR", "Retoma quem some; encerra fora do perfil com educação", "Deploys até 21/11/2026 (03h16): sentinela e rotinas sem teto silencioso, alerta perdido visível, aviso das paradas, movimento no CRM"],
-  "bia": ["Avisa a equipe no WhatsApp (muitos com botão) e escreve no Agendor, relendo para confirmar", "Motores proativos e painel do representante", "Lista de conversas sem próximo toque para a página Central (21/11/2026), lote 2 de avisos à gestão e movimento no CRM"],
+  "ana": ["Atende lojistas do inbound no WhatsApp, qualifica e repassa ao SDR", "Retoma quem some; encerra fora do perfil com educação", "Deploys até 22/11/2026 (17h31): repasse de quem quer comprar, sentinela com texto aprovado, aviso das paradas na página Central, rotinas sem teto"],
+  "bia": ["Avisa a equipe no WhatsApp (muitos com botão) e escreve no Agendor, relendo para confirmar", "Motores proativos e painel do representante", "GS Engage desligado por padrão, conversa reaberta entregue e backup completo (22/11/2026), lista de paradas da página Central e lote 2 de avisos"],
   "hoje": ["Mesa do SDR sem travas de horário", "Fila por listas; atrasadas lidas aos poucos", "Qualificação cria o negócio no funil certo", "Livro local de ações e raia Closer (19/11/2026)"],
   "central": ["Atendimento: conversas com selos, histórico e áudios", "Assumir, devolver, repassar, pausar, instruir", "Controles da Bia com desfazer, filas, folga e custo", "Selo da janela de 24 h e filtros"],
   "dash": ["Vendas, SDR, anúncios e agentes", "Faixa vermelha quando os dados congelam", "Rosca sem corte"],
