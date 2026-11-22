@@ -321,7 +321,7 @@ function instalarRetryGSEngageTrigger() {
 
 // ── PUSH NOTIFICATION (OneSignal) ────────────────────────────
 var OS_APP_ID  = '84b302ec-0b90-48d4-b755-2bce662e6769';
-var OS_API_KEY = 'os_v2_app_qszqf3alsbenjn2vfphgmlthngtkjafhf5deku53yseikmcxjoe235ns6yyeqf2h3matiptvdzotn3asciizkw7slg5bmuhageitezy';
+var OS_API_KEY = PropertiesService.getScriptProperties().getProperty('OS_API_KEY'); // 22/11/2026: a chave NUNCA fica escrita aqui (arquivo público); fica nas Propriedades do script
 
 function sendLeadNotification(repName, nomeLead) {
   try {
