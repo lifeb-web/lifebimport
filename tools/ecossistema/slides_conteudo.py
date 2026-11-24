@@ -98,17 +98,17 @@ def todos():
     C = "Como se conecta"
     A(slide("mapa", "Como as peças se conectam", C, fx("mapa") + MAPA_PASSOS + band("A Ana pede; a Bia escreve e avisa. A Ana nunca escreve direto no Agendor nem manda aviso por conta própria. Na página: Como tudo se conecta."), "flow", "visao,entrada"))
     A(slide("ponte", "Quem escreve no CRM: a Bia", C, fx("ponte", "A ponte recusa negócios fora do funil da Ana; repetir o repasse não cria outro negócio. Na página: CRM como fonte da verdade."), "flow", "crm,visao,bia"))
-    A(slide("jor", "Jornada do lead", C, fx("jor", "Ganho na Ana é qualificação, nunca venda. Depois da venda, o representante cuida do Pós-venda. Na página: Ana; Funis do Agendor."), "flow", "ana,destinos,entrada"))
+    A(slide("jor", "Jornada do lead", C, fx("jor", "A Ana nunca cria negócio no Arena. Ganho na Ana é qualificação, nunca venda. Depois da venda, o representante cuida do Pós-venda. Na página: Ana; Funis do Agendor."), "flow", "ana,destinos,entrada"))
 
     # ================= ANA =================
     C = "Ana"
     ana1 = g([
-        cat("O que faz", ["Atende lojistas no WhatsApp (farmácias, supermercados, conveniências e outros) e qualifica: segmento, lojas, decisor e CNPJ ativo", "Apresenta o projeto Mega Vision USA e repassa ao time comercial", "Responde em áudio quando o lead manda áudio; mostra digitando e faz pausas", "Retoma quem some, com toques em dias úteis"], "chat"),
+        cat("O que faz", ["Atende lojistas no WhatsApp (farmácias, supermercados, conveniências e outros) e qualifica: segmento, lojas, decisor e CNPJ ativo", "Apresenta o projeto Mega Vision USA e repassa ao time comercial", "Responde em áudio quando o lead manda áudio e no idioma do lead (espanhol ou inglês); mostra digitando e faz pausas", "Retoma quem some, com toques em dias úteis"], "chat"),
         cat("Como trata cada caso", ["Foco (farmácia, drogaria, supermercado): atendimento completo", "Outros segmentos e MEI: aviso educado de pedido mínimo", "Empresa nova: informa a condição de pagamento; o especialista decide", "Rede: repasse direto ao time comercial", "Fora do perfil, incluindo vendedor de sistema: encerra com educação"], "list"),
     ], 2) + band("Na página: Ana; Ana: a conversa.")
     A(slide("ana", "Ana: o que faz e como trata cada caso", C, ana1, "dense", "ana"))
     ana2 = g([
-        cat("O que nunca faz", ["Falar preço, desconto ou resultado garantido, ou prometer implantação na loja", "Negar ser inteligência artificial; falar com quem pediu para parar", "Escrever direto no Agendor ou marcar ganho ou perdido por conta própria", "Escrever por iniciativa própria fora do horário de contato"], "lock"),
+        cat("O que nunca faz", ["Falar preço, desconto ou resultado garantido, ou prometer implantação na loja", "Negar ser inteligência artificial; falar com quem pediu para parar; dizer que recebeu um CNPJ que o lead não mandou ou que viu o perfil ou o site", "Escrever direto no Agendor ou marcar ganho ou perdido por conta própria", "Escrever por iniciativa própria fora do horário de contato"], "lock"),
         cat("Quando a equipe entra", ["Pela página Central: assume, instrui, devolve ou pausa", "A instrução da equipe pode mandar e encerrar, quando é o caso", "Parada de emergência para a Ana inteira"], "user"),
     ], 2) + band("A IA entende e escreve; regras fixas decidem o que pode sair. Estado da Ana: slides de estado. Na página: Ana: entendimento, travas e monitoria.")   # sem faixa_estado aqui: não cabe legível no celular em pé
     A(slide("ana_limites", "Ana: limites e intervenção da equipe", C, ana2, "dense", "ana-seguranca"))
@@ -151,7 +151,7 @@ def todos():
     A(slide("bia_b", "Automações da Bia e estado de cada uma", C, g(bia_i[1:], 2) + band("Em sombra, a automação só simula e relata. Na página: Automações da Bia e da Ana; Bia: avisos, agendas e folga."), "dense", "bia,automacoes", parte=(2, 2)))
     ana_a_i = [
         cat("Quando o lead escreve", ["Responde na hora, a qualquer hora, juntando mensagens seguidas", "Retorno combinado: volta na hora pedida, ajustada ao horário de contato", "Instrução da equipe pela página Central"], "chat"),
-        cat("Quando a Ana toma a iniciativa", ["Só dentro do horário de contato: 8h às 22h em dia útil; 9h às 20h em fim de semana e feriado", "Abertura: 5 minutos depois do cadastro, se o lead não escreveu antes", "Retomada por abandono: toques em dias úteis; qualquer resposta cancela o que falta", "Lead que escreveu e ficou sem resposta: um vigia a cada 5 minutos faz a Ana voltar"], "clock"),
+        cat("Quando a Ana toma a iniciativa", ["Só dentro do horário de contato: 8h às 22h em dia útil; 9h às 20h em fim de semana e feriado", "Abertura: 5 minutos depois do cadastro, se o lead não escreveu antes", "Retomada por abandono: toques em dias úteis; qualquer resposta cancela o que falta; número recusado pela Meta (erro 131026) sem prova de vida para a cadência", "Lead que escreveu e ficou sem resposta: um vigia a cada 5 minutos faz a Ana voltar"], "clock"),
         cat("Vigias e planejado", ["Webhook do número da Ana, conversas sem resposta e custo diário e mensal", "Avisos à equipe em silêncio das 21h às 7h (urgentes passam); a representantes, só em dia útil das 8h às 18h", "Planejado: cadência de 3 toques com mensagens de utilidade"], "eye"),
     ]
     A(slide("autom_ana", "Automações da Ana", C, g(ana_a_i[:1], 1), "dense", "automacoes,ana", parte=(1, 2)))
@@ -162,7 +162,7 @@ def todos():
     C = "Páginas de trabalho"
     hoje1 = g([
         cat("Fila e kanban", ["Números do dia, busca geral (nome, CNPJ, telefone, negócio ou cidade) e filtro por origem", "Colunas: Inbound novo, aberturas e follow-ups, última tentativa, tentativas que acabaram, atrasadas e iniciados hoje", "Fila de espera em linhas por lista; sem travas de horário; lead novo aparece em até 30 segundos"], "list"),
-        cat("Lead e ações", ["Cartão com empresa, origem, etapa, próxima tarefa e selos", "Dados, pessoas, telefones e CNPJ; observação do SDR (grava exatamente o que ele escreveu) e notas livres", "Concluir tarefas, marcar perdido com motivo e explicação, qualificar e escolher o representante, reabrir"], "doc"),
+        cat("Lead e ações", ["Cartão com empresa, origem, etapa, próxima tarefa e selos", "Dados, pessoas, telefones e CNPJ; observação do SDR (grava exatamente o que ele escreveu), nota roxa de origem lida do Agendor e notas livres", "Concluir tarefas, marcar perdido com motivo e explicação, qualificar e escolher o representante, reabrir"], "doc"),
     ], 2) + band("Na página: Página Hoje.") + faixa_estado("hoje")
     A(slide("hoje", "Página Hoje: fila, kanban e lead", C, hoje1, "dense", "hoje"))
     def no(t, s, cls=""):

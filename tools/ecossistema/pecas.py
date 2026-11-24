@@ -10,9 +10,9 @@ AREAS = [
   ("Atendimento", ["ana"]), ("SDR e Hoje", ["hoje"]), ("Central", ["central"]), ("Agentes", ["bia"]), ("Números e CRM", ["dash", "agendor"]),
 ]
 TOPICOS = {
-  "ana": ["Atende lojistas do inbound no WhatsApp, qualifica e repassa ao SDR", "Retoma quem some; encerra fora do perfil com educação", "Deploys até 22/11/2026: compra, sentinela, aviso das paradas e rotinas"],
-  "bia": ["Avisa a equipe no WhatsApp (muitos com botão) e escreve no Agendor, relendo para confirmar", "Motores proativos e painel do representante", "GS Engage desligado, conversa reaberta e backup completo (22/11/2026)"],
-  "hoje": ["Mesa do SDR sem travas de horário", "Fila por listas; atrasadas lidas aos poucos", "Qualificação cria o negócio no funil certo", "Livro local de ações e raia Closer (19/11/2026)"],
+  "ana": ["Atende lojistas do inbound no WhatsApp, qualifica e repassa ao SDR", "Retoma quem some; encerra fora do perfil com educação", "Deploys até 24/11/2026: idioma do lead, CNPJ que o lead não mandou, sentinela tolerante e erro 131026"],
+  "bia": ["Avisa a equipe no WhatsApp (muitos com botão) e escreve no Agendor, relendo para confirmar", "Motores proativos e painel do representante", "429 sem falso alarme e nota roxa de origem (23/11/2026)"],
+  "hoje": ["Mesa do SDR sem travas de horário", "Fila por listas; atrasadas lidas aos poucos", "Qualificação cria o negócio no funil certo", "Nota roxa lida do Agendor e refino visual (23/11/2026)"],
   "central": ["Atendimento: conversas com selos, histórico e áudios", "Assumir, devolver, repassar, pausar, instruir", "Controles da Bia com desfazer, filas, folga e custo", "Selo da janela de 24 h e filtros"],
   "dash": ["Vendas, SDR, anúncios e agentes", "Faixa vermelha quando os dados congelam", "Rosca sem corte"],
   "agendor": ["Funis: Ana, SDR Inbound e Arena", "A Ana ganha ao qualificar", "O Arena só nasce quando o SDR qualifica pela página Hoje"],

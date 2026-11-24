@@ -1,5 +1,5 @@
 """Seções 16 a 22 do Ecossistema."""
-VERSAO = "2026-11-22.1"
+VERSAO = "2026-11-24.1"
 import json as _j1, os as _o1
 DATA_V = _j1.load(open(_o1.path.join(_o1.path.dirname(_o1.path.abspath(__file__)), "estado.json"), encoding="utf-8"))["atualizado_em"]
 from comp import *
@@ -158,7 +158,8 @@ def s_versoes():
       + grid([card("Atualização automática pelo deploy", "<p>O roteiro de deploy de cada sistema chama a atualização do arquivo de versões depois de publicar (versão, data e resultado de cada verificação) e remonta esta página. Hoje o comando existe; ligá-lo em cada roteiro de deploy é o próximo passo.</p>", p="pl"),
               card("Documentação de cada verificação", "<p>Cada deploy deixa registro: o que foi varrido, quais testes rodaram e o resultado, quem auditou e o veredito, o resultado da fumaça e como voltar atrás. Os registros ficam nos documentos do projeto e as linhas de resumo aparecem aqui.</p>", p="ok")], 2)
       + '<h3 class="mt">Histórico de versões desta página</h3>' + tabela_curta(["Versão", "Data", "O que mudou"], [
-        [VERSAO, "22/11/2026", "Estado de 22/11/2026: Ana repassa quem quer comprar, avisa a gestão de lead que escreve depois de encerrada, sentinela com texto aprovado e aviso das paradas apontando para a página Central; Bia com GS Engage desligado por padrão, aviso de conversa reaberta entregue, conferência dos leads sem falso alarme e backup completo; limites conhecidos registrados. Versões lidas ao vivo."],
+        [VERSAO, "24/11/2026", "Estado de 24/11/2026: Ana com idioma do lead, \"queria uma informação\", sem dizer que viu perfil ou site, promessa barrada em qualquer idioma, CNPJ que o lead não mandou, sentinela com juiz tolerante, erro 131026 reconhecido por todas as falhas e toques só a quem conversou (despedida após não obrigada pronta e desligada); Bia com 429 do Agendor sem falso alarme e nota roxa de origem lida da nota do Agendor; página Hoje com refino visual e nota roxa; pacote da página Central pronto e NÃO publicado; regras: a Ana nunca cria negócio no Arena, a Observação do SDR é do SDR e a página Central só publica de 9h às 19h; decisões D121 a D132. Versões lidas ao vivo."],
+        ["2026-11-22.1", "22/11/2026", "Estado de 22/11/2026: Ana repassa quem quer comprar, avisa a gestão de lead que escreve depois de encerrada, sentinela com texto aprovado e aviso das paradas apontando para a página Central; Bia com GS Engage desligado por padrão, aviso de conversa reaberta entregue, conferência dos leads sem falso alarme e backup completo; limites conhecidos registrados. Versões lidas ao vivo."],
         ["2026-11-21.1", "21/11/2026", "Estado de 21/11/2026 (madrugada): Ana com rotinas internas sem teto silencioso, sentinela com ponto de partida, que aguenta queda do servidor e com perda de alerta visível; Bia com a lista de conversas sem próximo toque; página Central com \"Mostrando N de M conversas\", Carregar mais e filtro Sem próximo toque. Versões lidas ao vivo."],
         ["2026-11-20.1", "20/11/2026", "Revisão geral contra o sistema no ar em 20/11/2026 (arte e regras). Arte: rótulo de seta sempre colado à sua própria seta, no computador e no celular (antes, nas cadências, \"qualifica\" caía sobre a seta de Perdido e, no celular, rótulos ficavam longe da seta); jornada do lead com Repasse da Ana e sem sugerir que perdido vira qualificado; teste novo que mede colisões no navegador. Regras: repasse blindado, lead do closer com controle completo, Reativação só com Serasa, Central versão final, origem do Dash, vigia do repasse em modo simulado."],
         ["2026-11-19.1", "19/11/2026", "Página mais larga, sem cabeçalho alto e com índice recolhível (tecla M); textos longos viram resumo com \"Ver mais\"; estado por peça em fichas com selo, versão, data e linha do tempo; figura dos 4 jeitos de entrada e dos 3 papéis (a Ana atende o inbound; lista é do SDR humano); representante e closer são o mesmo papel; botão Tela cheia (tecla F) com aviso quando o navegador recusa. Estado das peças atualizado em 19/11/2026 (Ana, Bia, Hoje e Central)."],
@@ -177,7 +178,8 @@ def s_sobre():
       '<h3>Versão desta página</h3>'
       + f'<p><b>Versão {VERSAO}</b>, de {DATA_V}. A cada entrega que muda uma regra, um processo, uma automação ou o status de algo, esta página é atualizada, o número da versão sobe e uma linha é acrescentada abaixo. O histórico completo fica guardado junto do código da página.</p>'
       + tabela_curta(["Versão", "Data", "O que mudou"], [
-        [VERSAO, "22/11/2026", "Estado atualizado em 22/11/2026 (ver o histórico completo na seção Versões)."],
+        [VERSAO, "24/11/2026", "Estado atualizado em 24/11/2026 (ver o histórico completo na seção Versões)."],
+        ["2026-11-22.1", "22/11/2026", "Estado atualizado em 22/11/2026 (ver o histórico completo na seção Versões)."],
         ["2026-11-21.1", "21/11/2026", "Estado atualizado em 21/11/2026."],
         ["2026-11-20.1", "20/11/2026", "Revisão geral de arte e de regras contra o sistema no ar. Estado atualizado em 20/11/2026."],
         ["2026-11-19.1", "19/11/2026", "Página larga, cabeçalho mínimo, índice recolhível (tecla M), fichas por peça, figura dos 4 jeitos de entrada e 3 papéis, botão Tela cheia (tecla F). Estado atualizado em 19/11/2026."],
