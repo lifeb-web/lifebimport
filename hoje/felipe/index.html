@@ -212,7 +212,7 @@ textarea.recup-pend{border:2.5px solid var(--amber)!important;background:var(--a
 .item .nota{grid-column:1 / -1;font-size:13px;font-weight:600;color:var(--magenta);overflow-wrap:anywhere}
 .item .lig-falta{grid-column:1 / -1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--amber)}.item .lig-falta button{min-height:28px;padding:2px 10px}
 .item .ctx{grid-column:1 / -1;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.origem-box{border:1.5px solid var(--purple);background:var(--track);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}.origem-box h3{font-size:14px;margin:0 0 4px;color:var(--purple)}.origem-box div{overflow-wrap:anywhere}
+.origem-box{border:1.5px solid var(--purple);background:var(--track);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}.origem-box h3{font-size:14px;margin:0 0 4px;color:var(--purple)}.origem-box div{overflow-wrap:anywhere}.origem-box .origem-mais{margin-top:6px;min-height:32px;padding:3px 12px;font-size:13px}.origem-box .origem-carregando,.origem-box .origem-erro{margin-top:6px}
 .item.aberto{border-color:var(--amber);border-left-color:var(--amber);background:var(--amber-bg)}
 .item .abriu{grid-column:1 / -1;font-size:13px;font-weight:700;color:var(--amber);overflow-wrap:anywhere}
 .col-h .conf{font-size:13px;color:var(--muted)}
@@ -3039,16 +3039,28 @@ function linhaTarefa(L, t, destaque, pode) {
 var CTX_TITULO = { recuperacao: 'De onde veio este lead (recuperação)', reativacao: 'De onde veio este lead (reativação)', inbound: 'Resumo da Ana', lista: 'De onde veio este lead (lista)', redes: 'De onde veio este lead (redes sociais)', indicacao: 'De onde veio este lead (indicação)', feira: 'De onde veio este lead (feira SuperAgos)', manual: 'Observação já registrada' };
 var CTX_ROTULO_OBS = { recuperacao: '', reativacao: '', inbound: 'Resumo da Ana: ', lista: 'Observação da planilha: ', redes: 'Observação já registrada: ', indicacao: 'Observação já registrada: ', feira: 'Observação já registrada: ', manual: '' };
 function tipoContexto(L) {
-  var lead = (L && L.lead) || {}; var tf = (lead.tarefas || []).filter(function (x) { return x.feita && /^\s*\[(Recuperacao|Reativacao)/i.test(x.texto || ''); })[0];
+  var lead = (L && L.lead) || {}; var onT = lead.origemNota && Array.isArray(lead.origemNota.resumo) && lead.origemNota.resumo.length ? lead.origemNota : null; if (onT && /^(recuperacao|reativacao|lista)$/.test(onT.tipo || '')) return onT.tipo;   // 23/11: a nota de origem do Agendor diz de que tipo é o lead (e o campo Observação do SDR nunca decide o tipo)
+  var tf = (lead.tarefas || []).filter(function (x) { return x.feita && /^\s*\[(Recuperacao|Reativacao)/i.test(x.texto || ''); })[0];
   if (tf) return /^\s*\[Reativacao/i.test(tf.texto) ? 'reativacao' : 'recuperacao';
-  if (RE_RECUP.test(String(lead.observacaoSdr || ''))) return 'recuperacao';
+  if (!onT && RE_RECUP.test(String(lead.observacaoSdr || ''))) return 'recuperacao';
   var n = origemNorm((lead.origemDeal && lead.origemDeal.nome) || lead.origemMae || (L && L.item && L.item.origem) || '');
   if (n.indexOf('RECUPERACAO') >= 0) return 'recuperacao'; if (n.indexOf('REATIVACAO') >= 0) return 'reativacao'; if (n.indexOf('SUPERAGOS') >= 0) return 'feira';
   if (n.indexOf('INBOUND') >= 0 || /\bANA\b/.test(n)) return 'inbound'; if (n.indexOf('OUTBOUND') >= 0 || n.indexOf('LISTA') >= 0) return 'lista'; if (n.indexOf('INDICACAO') >= 0) return 'indicacao';
-  if (/REDES|INSTAGRAM|FACEBOOK|META|ANUNCIO/.test(n)) return 'redes'; return 'manual';
+  if (/REDES|INSTAGRAM|FACEBOOK|META|ANUNCIO/.test(n)) return 'redes'; return onT ? 'lista' : 'manual';
 }
 function contextoAuto(L) {   // devolve { tipo, titulo, linhas } ou null quando não há nada automático para mostrar
   var lead = (L && L.lead) || {}; var tipo = tipoContexto(L); var linhas = [];
+  var on = lead.origemNota;
+  if (on && Array.isArray(on.resumo) && on.resumo.length) {   // 23/11 (Robert #3945/#3951): a nota roxa lê a NOTA DE ORIGEM do Agendor (feita pelo servidor), NUNCA o campo Observação do SDR (nem o contextoAuto que vem dele)
+    var cortaN = function (x) { x = String(x); return x.length > 2800 ? x.slice(0, 2797) + '…' : x; };
+    var res = on.resumo.map(cortaN), todas = (Array.isArray(on.todas) && on.todas.length ? on.todas : on.resumo).map(cortaN);
+    var tem = function (arr, re) { return arr.some(function (x) { return re.test(x); }); };
+    var ori0 = (lead.origemDeal && lead.origemDeal.nome) || lead.origemMae || '';
+    if (ori0 && tipo !== 'recuperacao' && tipo !== 'reativacao' && tipo !== 'manual' && !tem(todas, /^Origem\s*:/i)) { res.unshift('Origem: ' + ori0); todas.unshift('Origem: ' + ori0); }
+    if (tipo === 'lista' && L && L.item && L.item.fonte && !tem(todas, /^Lista\s*:/i)) { res.splice(1, 0, 'Lista: ' + L.item.fonte); todas.splice(1, 0, 'Lista: ' + L.item.fonte); }
+    if (lead.resumoAna && typeof lead.resumoAna === 'string' && tipo === 'inbound') { var lrn = 'Resumo da Ana: ' + String(lead.resumoAna).trim(); if (lrn.length > 15 && res.indexOf(lrn) < 0) { res.push(lrn); todas.push(lrn); } }
+    return { tipo: tipo, titulo: CTX_TITULO[tipo] || CTX_TITULO.lista, linhas: res, todas: todas, temMais: !!on.temMais || todas.length > res.length || todas.some(function (x, i) { return res[i] !== x; }), daNota: true };
+  }
   var tf = (lead.tarefas || []).filter(function (x) { return x.feita && /^\s*\[(Recuperacao|Reativacao)/i.test(x.texto || ''); })[0];
   if (tf) { var ls = String(tf.texto).split('\n').map(function (x) { return x.trim(); }).filter(Boolean); ls.shift(); if (ls.length) ls[0] = ls[0].replace(/^De onde veio:\s*/i, ''); ls.slice(0, 4).forEach(function (x) { linhas.push(x); }); }
   function semPrefixo(txt) { txt = String(txt).trim(); var ant; do { ant = txt; txt = txt.replace(/^\s*(Resumo da Ana|Observa[cç][aã]o da planilha|Observa[cç][aã]o j[aá] registrada|Ana)\s*:\s*/i, ''); } while (txt !== ant); return txt; } // 17/11 (Robert #2400): nunca 'Resumo da Ana: Ana: …' (tira 'Ana:' e o próprio rótulo repetido)
@@ -3061,14 +3073,38 @@ function contextoAuto(L) {   // devolve { tipo, titulo, linhas } ou null quando 
   linhas = linhas.map(function (x) { x = String(x); return x.length > 400 ? x.slice(0, 397) + '…' : x; });
   return linhas.length ? { tipo: tipo, titulo: CTX_TITULO[tipo], linhas: linhas } : null;
 }
+function origemLinhaEl(ln) {
+  var m = ln.match(/^(.*?)(https:\/\/\S+)\s*$/); var d = el('div');   // só texto (textContent): HTML dentro do texto aparece como letras, nunca é executado
+  if (m && /^https:\/\/(beta|web)\.agendor\.com\.br\//.test(m[2])) { d.appendChild(document.createTextNode(m[1])); var a = el('a', null, 'abrir negócio original'); a.href = m[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; d.appendChild(a); } else d.textContent = ln;
+  return d;
+}
 function secaoOrigem(L) {
-  var c = contextoAuto(L); if (!c) return null;
+  var c = contextoAuto(L); var lead = (L && L.lead) || {};
+  if (!c && lead.origemNotaLida === false && !lead.origemNota) c = { tipo: 'lista', titulo: CTX_TITULO.lista, linhas: [] };   // a origem não pôde ser lida: o balão aparece só para avisar
+  if (!c) return null;
   var box = el('div', 'origem-box'); box.setAttribute('data-tipo', c.tipo); box.setAttribute('role', 'note'); box.appendChild(el('h3', null, c.titulo));
-  c.linhas.forEach(function (ln) {
-    var m = ln.match(/^(.*?)(https:\/\/\S+)\s*$/); var d = el('div');   // só texto (textContent): HTML dentro do texto aparece como letras, nunca é executado
-    if (m && /^https:\/\/(beta|web)\.agendor\.com\.br\//.test(m[2])) { d.appendChild(document.createTextNode(m[1])); var a = el('a', null, 'abrir negócio original'); a.href = m[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; d.appendChild(a); } else d.textContent = ln;
-    box.appendChild(d);
-  });
+  if (!c.daNota) { c.linhas.forEach(function (ln) { box.appendChild(origemLinhaEl(ln)); }); } else {
+    // 23/11: tamanho certo = o essencial de relance; "Ver mais" abre o resto da nota (até 2800 caracteres) sem empurrar a ficha por padrão
+    var corpo = el('div', 'origem-corpo'); corpo.id = 'origemCorpo'; box.appendChild(corpo);
+    var pinta = function (aberto) { corpo.textContent = ''; (aberto ? c.todas : c.linhas).forEach(function (ln) { corpo.appendChild(origemLinhaEl(ln)); }); box.setAttribute('data-aberto', aberto ? '1' : '0'); };
+    pinta(false);
+    if (c.temMais) {
+      var bt = el('button', 'sec origem-mais', 'Ver mais'); bt.type = 'button'; bt.setAttribute('aria-expanded', 'false'); bt.setAttribute('aria-controls', 'origemCorpo'); bt.setAttribute('data-fk', 'origem-mais');
+      bt.onclick = function () { var ab = bt.getAttribute('aria-expanded') !== 'true'; pinta(ab); bt.setAttribute('aria-expanded', ab ? 'true' : 'false'); bt.textContent = ab ? 'Ver menos' : 'Ver mais'; };
+      box.appendChild(bt);
+    }
+  }
+  if (lead.origemNotaLida === false && !lead.origemNota) {
+    if (lead.origemNotaMotivo === 'ocupado') {   // 429: o Agendor está ocupado; mostra o que tem, avisa e tenta de novo sozinho (no máximo 2 vezes), sem travar a ficha
+      var cg = el('div', 'sub origem-carregando', 'Carregando a origem completa… o Agendor está ocupado. Tento de novo sozinho.'); cg.setAttribute('role', 'status'); box.appendChild(cg);
+      L.origemTentou = (L.origemTentou || 0); if (L.origemTentou < 2) { L.origemTentou++; setTimeout(function () { try { if (S.L === L && !L.ocupado && !L.modalAberto) carregarLead(L, true); } catch (e) { logFalha('origem: nova tentativa', e); } }, 4000 * L.origemTentou); }
+    } else {   // 400/5xx/timeout: não é "ocupado"; fala a verdade, deixa tentar de novo e abrir no Agendor
+      var ce = el('div', 'sub origem-erro', 'Não consegui ler a origem agora. '); ce.setAttribute('role', 'status');
+      var bte = el('button', 'sec origem-mais', 'Tentar de novo'); bte.type = 'button'; bte.setAttribute('data-fk', 'origem-tentar'); bte.onclick = function () { try { carregarLead(L, false); } catch (e) { logFalha('origem: tentar de novo', e); } }; ce.appendChild(bte);
+      if (lead.link && /^https:\/\/(beta|web)\.agendor\.com\.br\//.test(String(lead.link))) { ce.appendChild(document.createTextNode(' ')); var ae = el('a', null, 'Ver no Agendor'); ae.href = lead.link; ae.target = '_blank'; ae.rel = 'noopener noreferrer'; ce.appendChild(ae); }
+      box.appendChild(ce);
+    }
+  }
   return box;
 }
 function secaoTarefas(L) {
