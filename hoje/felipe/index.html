@@ -1214,7 +1214,8 @@ function aplicarVista() { // devolve filtros e posição (uma vez só, e só se 
   return true;
 }
 function recarregar() { salvarVista(); if (window.__shTeste && window.__shTeste.hooks && window.__shTeste.hooks.recarregar) { window.__shTeste.hooks.recarregar(); return; } location.reload(); }
-S.ultAtiv = Date.now();
+S.ultAtiv = Date.now(); S.ultToque = 0; // 27/11: ultToque = ultimo gesto REAL do usuario (sem o evento 'scroll', que a propria devolucao de rolagem dispara)
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { S.ultToque = Date.now(); }, { passive: true, capture: true }); });
 ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (ev) { window.addEventListener(ev, function () { S.ultAtiv = Date.now(); }, { passive: true, capture: true }); });
 function ociosoMs() { var ref = document.hidden && S.ocultoDesde ? Math.min(S.ocultoDesde, S.ultAtiv) : S.ultAtiv; return Date.now() - ref; }
 function rascunhoValido(k) { try { var o = JSON.parse(localStorage.getItem(k) || 'null'); return !!(o && o.e && Object.keys(o.e).length && Date.now() - (o.t || 0) < 3 * 86400000); } catch (e) { logFalha('rascunho ilegível: não conta', e); return false; } } // 17.5 (auditor): só rascunho com conteúdo e dentro da validade (3 dias, igual lerRascunho/contarRascunhos) segura o teto de 3 min e a recarga por versão
@@ -1511,7 +1512,8 @@ function desenharOrigensDia(d) { // chips de origem do dia: aparecem sozinhos co
 }
 function desenharBlocos() {
   var d = S.dados; if (!d) return; desenharOrigensDia(d); topoFiltros();
-  var bl = $('blocos'); var rolagem = {};
+  var bl = $('blocos'); var rolagem = {}; var y0 = window.scrollY || 0; var anc = null; // anc = ancora: o 1o cartao visivel e sua distancia do topo da janela (a altura dos cartoes novos e so estimada, entao a posicao em pixels nao se repete; o cartao sim)
+  if (y0 > 0) { try { var ancIts = bl.querySelectorAll('.item[data-deal]'); for (var ai = 0; ai < ancIts.length; ai++) { var ar = ancIts[ai].getBoundingClientRect(); if (ar.bottom > 0) { if (ar.top < window.innerHeight) { var ac = ancIts[ai].closest('[data-col]'); anc = { id: ancIts[ai].getAttribute('data-deal'), col: ac ? ac.getAttribute('data-col') : '', top: ar.top }; } break; } } } catch (e) { logFalha('rolagem: ancora', e); anc = null; } } // 27/11 (OTIMIZACAO, provado em Chromium com o volume real): a cada atualizacao as colunas sao refeitas; no celular a pagina pulava para o TOPO (rolagem 17319 -> 0) e no computador as colunas do meio/fim voltavam ao topo, porque a rolagem era devolvida coluna a coluna COM o quadro ainda incompleto (a leitura de scrollTop forca o layout e o navegador encolhe a rolagem). Agora anexa TODAS as colunas e so depois devolve as rolagens (da pagina e de cada coluna).
   Array.prototype.forEach.call(bl.querySelectorAll('.lista'), function (l) { rolagem[l.getAttribute('data-bloco')] = l.scrollTop; });
   var busca = $('busca').value.trim(), modo = $('ordem').value, esconder = $('esconder').checked, atrasado = passouDas18();
   var passa = function (it) { return visivel(it) && casaBusca(it, busca); };
@@ -1572,7 +1574,14 @@ function desenharBlocos() {
     return { c: f, l: el('div'), vazio: true, colapsada: true, id: k.id };
   });
   bl.style.setProperty('--tpl1', cols.map(function (k) { return k.colapsada ? '34px' : 'minmax(0,560px)'; }).join(' '));
-  cols.forEach(function (k) { bl.appendChild(k.c); var id = k.c.getAttribute('data-col'); if (rolagem[id]) { k.l._rolar = rolagem[id]; k.l.scrollTop = rolagem[id]; } });
+  cols.forEach(function (k) { bl.appendChild(k.c); });
+  var alvoRol = []; cols.forEach(function (k) { var id = k.c.getAttribute('data-col'); if (rolagem[id]) { k.l._rolar = rolagem[id]; k.l.scrollTop = rolagem[id]; alvoRol.push({ l: k.l, v: rolagem[id] }); } });
+  var ajustaPag = function () { if (y0 <= 0) return; if (anc) { var cc = anc.col ? bl.querySelector('[data-col="' + anc.col + '"]') : null; var ee = (cc && cc.querySelector('.item[data-deal="' + anc.id + '"]')) || bl.querySelector('.item[data-deal="' + anc.id + '"]'); if (ee) { var dd = ee.getBoundingClientRect().top - anc.top; if (Math.abs(dd) > 1) window.scrollBy(0, dd); return; } } if (Math.abs((window.scrollY || 0) - y0) > 1) window.scrollTo(0, y0); };
+  try { ajustaPag(); } catch (e) { logFalha('rolagem da pagina', e); }
+  if (alvoRol.length || y0 > 0) { // os cartoes tem content-visibility:auto: a altura certa so aparece depois do 1o desenho; reaplica a rolagem enquanto o usuario nao tocou em nada (nunca briga com o dedo)
+    var tRol = Date.now(), gRol = (S.gRol = (S.gRol || 0) + 1);
+    [0, 50, 150, 400, 900].forEach(function (ms) { setTimeout(function () { try { if (S.gRol !== gRol || (S.ultToque || 0) >= tRol) return; alvoRol.forEach(function (a) { if (a.l.isConnected && Math.abs(a.l.scrollTop - a.v) > 1) a.l.scrollTop = a.v; }); ajustaPag(); } catch (e) { logFalha('rolagem: reaplicar', e); } }, ms); });
+  }
 }
 // 14/11 (Robert #1049): "lista incompleta" NUNCA vira texto de alarme. Servidor devolve truncado => indicador neutro e pequeno, nova leitura sozinha (espera crescente 15 s a 120 s, uma por vez);
 // registra no console; se persistir mais de 5 min, aviso discreto com botao "Tentar de novo". Voltou completo: tudo some.
@@ -1738,6 +1747,8 @@ async function carregar(silencioso, modo) {
 function agendar() {
   if (S.timer) clearInterval(S.timer);
   S.timer = setInterval(function () { if (!document.hidden && S.token && (S.tem || !$('s-erro').classList.contains('hide'))) carregarAuto(false); }, 60000);
+  // 27/11 (OTIMIZACAO, provado em 30 min simulados: 0 chamadas): "leads esperando representante" e "perdas sem contexto" so atualizavam ao abrir a pagina, e a pagina fica aberta o dia todo. Agora a cada 5 min (2 leituras pequenas), em relogio proprio (o de 60 s nao muda).
+  if (S.timerAux) clearInterval(S.timerAux); S.timerAux = setInterval(function () { if (!document.hidden && S.token && S.tem) { carregarAguardando(true); carregarPerdasCtx(); } }, 300000);
   if (S.verTimer) clearInterval(S.verTimer); S.verTimer = setInterval(function () { if (!document.hidden) verificarVersao(); }, 300000);
   if (S.relogio) clearInterval(S.relogio);
   S.relogio = setInterval(tickRelogio, 1000);
@@ -1746,6 +1757,7 @@ document.addEventListener('visibilitychange', function () {
   if (document.hidden) { S.ocultoDesde = Date.now(); if (S.token) processarSaida({ keepalive: true, agora: true }); return; }
   if (S.token) { if (S.versaoNova) decideVersao(); verificarVersao(); processarSaida({ agora: true }); }
   if (S.token && S.tem && S.ocultoDesde && Date.now() - S.ocultoDesde >= 5000) carregarAuto('tarefas'); // voltou para a aba depois de 5 s+: confere as tarefas na hora
+  if (S.token && S.tem && S.ocultoDesde && Date.now() - S.ocultoDesde >= 120000) { carregarAguardando(true); carregarPerdasCtx(); } // 27/11: voltou depois de 2 min+: confere tambem os leads esperando representante e as perdas sem contexto
   S.ocultoDesde = 0;
 });
 function avisoOffline() { if (navigator.onLine === false) faixa('offline', 'Sem internet. Você continua vendo o último dado salvo e o que fizer fica guardado; volto sozinha quando a internet voltar.', 'aviso'); else faixa('offline', ''); }
