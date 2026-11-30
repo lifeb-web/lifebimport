@@ -74,6 +74,13 @@ def todos():
     ], 3)
     A(slide("quem2", "Quem é quem: os termos", C, termos, "dense", "quem,duvidas,visao"))
 
+    multi = g([
+        card("mesa", "Uma página por SDR", "Cada SDR tem o próprio endereço e a própria senha, e só enxerga os leads em que é o dono."),
+        card("ctrl", "Visibilidade que acumula", "Quem passou pelo lead continua com acesso; o sistema nunca apaga a lista de quem pode ver."),
+        card("bot", "Cadastro em um comando", "Simula antes, grava com conferência e desfaz se algo falhar. Sem o cadastro, o segundo SDR fica fechado."),
+    ], 3)
+    A(slide("multisdr", "Vários SDRs: preparado e dormente", C, multi + band("Os leads que a Ana qualifica continuam com o SDR atual. O segundo SDR só passa a existir depois do cadastro."), "", "multisdr,hoje,donos"))
+
     import pecas as P
     def pg(ids): return '<div class="dg3 dgx pecas">' + "".join(P.peca(P.COMP[i], deck=True) for i in ids) + '</div>'
     A(slide("papeis", "Quem atende cada entrada", C, P.figura_papeis() + band("Quatro jeitos de entrada, três papéis. A Ana não atende lista: lista é do SDR humano."), "", "visao,ana,recuperacao"))
