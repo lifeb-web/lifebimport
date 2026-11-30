@@ -25,7 +25,7 @@ async function mundo(opts = {}) {
   sb.carregarUsuarios = async () => { sb.S.usuarios = JSON.parse(JSON.stringify(m.usuarios)); };
   sb.render = () => { const c = document.getElementById("c"); c.textContent = ""; sb.telaUsuarios(c); };
   vm.createContext(sb);
-  vm.runInContext(["el", "fmtData", "erroTxt", "cartoesMovel", "vazioErro"].map(fn).join("\n") + "\n" + bloco, sb);
+  vm.runInContext(["el", "fmtData", "erroTxt", "erroEscrita", "cartoesMovel", "vazioErro"].map(fn).join("\n") + "\n" + bloco, sb);
   await sb.carregarUsuarios(); sb.render();
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const set = (s, v) => { const e = $(s); e.value = v; };
@@ -93,7 +93,7 @@ const linha = (W, u) => W.$(`tr[data-usuario="${u}"]`);
   // ---- 6. erros do servidor ----
   { const W = await mundo({ resp: (m, c) => (c === "/usuarios" ? { status: 422, j: { ok: false, mensagem: "Use letras e números na senha." } } : null) }); W.set("#uUsuario", "pessoa"); W.set("#uSenha", "Senha2026forte"); await W.clica("#uCriar");
     ok(W.$("#uErro").textContent === "Use letras e números na senha.", "mostra a mensagem do servidor"); ok(!W.$("#uCriar").disabled, "botão volta a funcionar"); ok(W.$("#uSenha").value === "Senha2026forte", "em erro, mantém o que foi digitado"); }
-  for (const [st, esp] of [[403, /Só o Robert/], [500, /Erro 500/], [0, /Sem conexão/]]) { const W = await mundo({ resp: () => ({ status: st, j: st === 0 ? { rede: "Sem conexão com o servidor. Confira a internet." } : {} }) }); W.set("#uUsuario", "pessoa"); W.set("#uSenha", "Senha2026forte"); await W.clica("#uCriar"); ok(esp.test(W.$("#uErro").textContent), "erro " + st + " -> " + W.$("#uErro").textContent); }
+  for (const [st, esp] of [[403, /Só o Robert/], [500, /erro 500/], [0, /Sem conexão/]]) { const W = await mundo({ resp: () => ({ status: st, j: st === 0 ? { rede: "Sem conexão com o servidor. Confira a internet." } : {} }) }); W.set("#uUsuario", "pessoa"); W.set("#uSenha", "Senha2026forte"); await W.clica("#uCriar"); ok(esp.test(W.$("#uErro").textContent), "erro " + st + " -> " + W.$("#uErro").textContent); }
   { const W = await mundo({ resp: (m, c) => (c === "/usuarios" ? { status: 409, j: { ok: false, erro: "usuario_ja_existe", mensagem: "Esse usuário já existe. Para trocar a senha use Redefinir senha na lista." } } : null) }); W.set("#uUsuario", "novinho"); W.set("#uSenha", "Senha2026forte"); await W.clica("#uCriar"); ok(/já existe/.test(W.$("#uErro").textContent), "409 usuario_ja_existe do servidor aparece na tela"); }
   // ---- 7. redefinir senha ----
   { const W = await mundo(); ok(!W.$("#usuConf"), "sem confirmação aberta no início");
