@@ -124,9 +124,9 @@ def s_duvidas():
     corpo = (
       '<h3>Perguntas frequentes</h3>' + "".join(det(q, f"<p>{a}</p>") for q, a in faq)
       + '<h3 class="mt">Quando entrar um novo SDR</h3>'
-      + '<p>O sistema foi pensado para crescer: cada SDR terá a própria página Hoje (projetojlbv.com.br/hoje/ seguido do nome) e o próprio painel de vendas, e só enxerga os leads que passaram por ele.</p>'
-      + ul(["A equipe técnica cadastra o SDR nas listas do sistema, com nome completo, telefone e conta no Agendor. Uma conferência automática acusa se alguma lista ficar fora de sincronia.", "As regras de ligação com resultado, perda com explicação e dono ativo passam a cobrir o novo SDR depois do cadastro.", "Ele passa a aparecer na lista de distribuição, com a opção \"Fico com este lead\".", "Criar o atalho curto da página e, se ele também vender, o painel dele."])
-      + aviso("Situação atual: um único SDR", "A página Hoje funciona com um acesso só. Antes de entrar o segundo SDR é preciso dar a cada um o seu acesso e filtrar a página pelos leads dele. Está na lista de próximos passos.", "w")
+      + '<p>O sistema já está preparado para vários SDRs: cada um terá a própria página Hoje (projetojlbv.com.br/hoje/ seguido do nome) e só enxerga os leads em que é o dono. Veja a seção Vários SDRs.</p>'
+      + ul(["A equipe técnica cadastra o SDR com um comando único (nome, telefone e conta no Agendor), com simulação antes, conferência depois e opção de desfazer.", "As regras de ligação com resultado, perda com explicação e dono ativo cobrem o novo SDR depois do cadastro.", "Ele passa a aparecer na lista de distribuição, com a opção \"Fico com este lead\".", "Se ele também vender, o painel de vendas dele é criado à parte."])
+      + aviso("Situação atual: preparado e dormente", "A estrutura para vários SDRs já está no ar, mas o segundo SDR só passa a existir depois do cadastro dele. Até lá, tudo funciona como sempre com o SDR atual.", "w")
       + '<h3 class="mt">Glossário</h3>' + tabela(["Termo", "Quer dizer"], gl, "", "Glossário"))
     return sec("duvidas", "Referência", "Dúvidas, novo SDR e glossário", "Respostas rápidas e o vocabulário da operação.", corpo)
 
