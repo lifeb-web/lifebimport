@@ -6,10 +6,10 @@ const dom = new JSDOM(HTML, { runScripts: "dangerously", pretendToBeVisual: true
 const D = dom.window.document; await new Promise((r) => setTimeout(r, 300));
 t("JS roda no jsdom sem erro", erros.length === 0, erros);
 const secs = [...D.querySelectorAll("main .sec")]; const ids = secs.map((s) => s.id);
-t("24 seções com id único", secs.length === 24 && new Set(ids).size === 24, ids);
+t("25 seções com id único", secs.length === 25 && new Set(ids).size === 25, ids);
 t("todos os ids do documento são únicos", (() => { const a = [...D.querySelectorAll("[id]")].map((e) => e.id); return new Set(a).size === a.length; })());
 t("cada seção tem título h2 e aria-labelledby válido", secs.every((s) => D.getElementById(s.getAttribute("aria-labelledby")) && s.querySelector("h2")));
-const nav = [...D.querySelectorAll(".toc a")]; t("índice tem 24 links e todos apontam para uma seção", nav.length === 24 && nav.every((a) => ids.includes(a.getAttribute("href").slice(1))));
+const nav = [...D.querySelectorAll(".toc a")]; t("índice tem 25 links e todos apontam para uma seção", nav.length === 25 && nav.every((a) => ids.includes(a.getAttribute("href").slice(1))));
 const ancoras = [...D.querySelectorAll('a[href^="#"]')].filter((a) => a.getAttribute("href").length > 1); t("todos os links internos (#hash) têm destino", ancoras.every((a) => D.getElementById(a.getAttribute("href").slice(1))), ancoras.filter((a) => !D.getElementById(a.getAttribute("href").slice(1))).map((a) => a.href));
 t("nenhum link externo no corpo (só fontes no head)", [...D.querySelectorAll("main a[href^='http']")].length === 0);
 t("15 desenhos, cada um com legenda para leitor de tela", D.querySelectorAll("figure.fig").length === 15 && [...D.querySelectorAll("figure.fig")].every((f) => f.querySelector("figcaption.sr").textContent.length > 40));

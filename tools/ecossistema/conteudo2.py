@@ -211,6 +211,7 @@ def s_hoje():
         card("As colunas do dia", ul(["Inbound novo: lead quente que acabou de chegar.", "Aberturas novas e 2º, 3º e 4º contato; Última tentativa.", "Tentativas acabaram: leads no fim da cadência.", "Atrasadas e Iniciados hoje.", "Começar leads novos: a fila de espera, com os botões Iniciar."]), p="ok"),
         card("Fila completa em linhas por lista", "<p>Mostra a contagem real da fila, carrega rápido e traz o restante por trás, com \"Mostrar mais\". Cada lista é uma linha que abre e fecha. Sem \"Iniciar TODOS\" e com limite de leads por clique; quem acabou de ser iniciado some da fila na hora.</p>", p="ok"),
         card("Hoje " + versao_de("hoje").replace("página ", ""), "<p>No ar em 20/11/2026 (versão lida de versoes.json): livro local de ações e cabeçalho recolhido (18.6B, 19/11/2026), lead do closer com controle completo (17.8, 19/11/2026) e bloco Repasse da Ana (20/11/2026).</p>", p="ok"),
+        card("Uma página por SDR (29/11/2026)", "<p>Cada SDR tem a própria página, no endereço da página Hoje seguido do apelido dele, com cópia idêntica à do SDR padrão e memória do navegador separada por SDR. O endereço sem apelido abre a página do último SDR usado naquele aparelho. A do segundo SDR está publicada e só funciona depois do cadastro (ver Vários SDRs).</p>", p="ok"),
         card("Hoje 2.0", "<p>Nova geração da página, lendo de um espelho dos dados (hoje em modo sombra, só copiando e comparando). Futuro: ainda não existe para o SDR.</p>", p="pl"),
         card("Raia Closer (controle completo, 19/11/2026)", "<p>Negócios do Arena em que o SDR é dono, escolhidos pelo identificador do dono, nunca pelo nome. O lead do closer abre com controle completo: criar, concluir e adiar tarefa, registrar resultado, nota, corrigir dados, <b>Ganho</b> como venda fechada (valor e confirmação, duas escritas relidas), <b>Perdido</b> (motivo da lista do Agendor, observação e confirmação) e \"Passar para representante\". Se o Agendor limitar (429) aparece \"Tentar de novo\".</p>", p="ok"),
         card("Reativação e repasse (20/11/2026)", "<p>Negócio da Reativação pede só o Aprovado Serasa para repassar; SDR e Arena normais continuam exigindo tudo. No topo do lead repassado pela Ana aparecem a observação de quem repassou, o resumo da Ana e de onde veio, e o aviso \"SEM nota de repasse\" se faltar.</p>", p="ok"),
@@ -229,6 +230,70 @@ def s_hoje():
       + '<h3 class="mt">Página Lista</h3>'
       + '<p>Recebe a planilha ou o cadastro digitado, até 300 leads por vez. O SDR dá um nome à lista, vê a prévia e a Bia cria os negócios no funil certo pela origem: Inbound no D0, Outbound na fila de espera. Endereço sem número tem uma caixinha \"sem número\".</p>')
     return sec("hoje", "Páginas e sistemas", "Página Hoje", "Fila, kanban, observação do SDR, como o SDR vê a página e as regras da gestão.", corpo)
+
+def s_multisdr():
+    corpo = (
+      '<p>Desde 29/11/2026 e 30/11/2026 o servidor da Bia e a página Hoje estão preparados para mais de um SDR. A mesa de trabalho, a cota, a fila, os avisos, o resumo da manhã e a raia Closer passam a ser separados por SDR. Com um SDR só, tudo funciona exatamente como antes.</p>'
+      + aviso("Estado em 30/11/2026: no ar, mas dormente", "O servidor está no ar desde 29/11/2026 (20h23), 29/11/2026 (22h17) e 30/11/2026 (00h24), em três publicações da Bia. A página do segundo SDR também está publicada. Conferido ao vivo em 30/11/2026: o cadastro de SDRs ainda não existe, então ninguém além do SDR padrão entra. O segundo SDR passa a valer no dia em que o cadastro for feito, pelo roteiro abaixo.", "n")
+      + '<h3 class="mt">Como um SDR é separado do outro</h3>'
+      + fluxo([("Entra", "Cada SDR tem a própria senha e o próprio endereço de página. A senha identifica quem é; ninguém escolhe o SDR por um campo da tela.", "m"),
+               ("Filtro por dono", "A página mostra só os negócios em que o dono é aquele SDR. O que é de outro SDR não aparece na fila, na busca nem nos números.", "m"),
+               ("Guarda por identificador", "Toda ação em um lead confere ao vivo, pelo identificador do dono, se o lead é daquele SDR. Se não conseguir conferir, bloqueia em vez de arriscar.", "g"),
+               ("Cota e fila próprias", "Cada SDR tem o seu contador do dia, o seu automático, o seu teto e a sua fila. Um SDR liberar leads não gasta a cota do outro.", "g"),
+               ("Aviso ao dono", "O WhatsApp de aviso vai ao telefone do SDR dono do lead. Se o telefone do cadastro faltar, o aviso cai no SDR padrão e a gestão é alertada.", "m")])
+      + grid([
+        card("O que é separado por SDR", ul(["Mesa de trabalho: fila, kanban, busca, números do dia e do mês, atividades.", "Cota, automático, teto, pesos da fila, pendência de liberação e atenção do dia.", "Resumo da manhã no WhatsApp: cada SDR recebe o dele, com os negócios dele e o botão para a página dele.", "Raia Closer: só os negócios do Arena em que ele é o dono; ganhar, perder e passar para representante seguem a mesma guarda.", "Avisos de integridade, de estrutura, de perda sem explicação e de lead devolvido à cadência vão ao SDR dono do lead.", "Aviso de novo lead pra distribuir, de reativação devolvida e de novo lead inbound, quando o dono foi escolhido por regra."]), p="ok"),
+        card("Regras de destino por lista (opcional)", "<p>Uma regra única diz para qual SDR vai um negócio criado, pela origem, pelo nome da lista ou pelo tipo (reativação, recuperação, lista, repasse, inbound, pendência). A primeira regra que casa vale; sem regra, o dono é o SDR padrão. Regra quebrada, ou que aponta para um SDR que não está ativo, manda para o SDR padrão e avisa a gestão. Hoje não há regra gravada: as listas atuais são movidas pelo script de mover leads.</p>", p="ok"),
+      ], 2)
+      + '<h3 class="mt">Visibilidade no Agendor: usuários permitidos acumulam</h3>'
+      + grid([
+        card("A regra", ul(["Quem já pode ver um registro nunca perde o acesso por causa de outro SDR: a lista de usuários permitidos só soma, nunca substitui.", "Vale na empresa, na pessoa e no negócio, na criação, na atribuição, na reativação, no repasse e no inbound.", "A única remoção que continua é a de sempre: ao distribuir o negócio a um representante, o representante anterior sai do negócio (isolamento entre representantes).", "O usuário do SDR no Agendor é criado como Colaborador, nunca como Administrador."]), p="ok"),
+        card("O que o código garante e o que não", ul(["Garante: as listas são gravadas nos três níveis, lidas de volta e conferidas; falha vira alerta, nunca derruba o fluxo.", "Garante: a lista de SDRs conhecidos passa a vir do cadastro, então a troca de responsável não apaga mais o SDR novo.", "Ainda a provar no Agendor real: a privacidade de Colaborador (ver só o que é dele ou o que foi permitido) e se tarefas e notas seguem a privacidade geral da conta."]), p="lm"),
+      ], 2)
+      + '<h3 class="mt">Cadastrar um SDR novo: o roteiro, em ordem</h3>'
+      + passos([
+        ("Agendor", "Criar o usuário com perfil Colaborador (manual, no navegador) e anotar o identificador dele. O script recusa o identificador do SDR padrão, da conta Sistema, da Ana e de quem é da equipe sem papel de SDR."),
+        ("Simular o cadastro", "O script de cadastro (cadastrar_sdr.py) roda em simulação por padrão: mostra o que gravaria e recusa dado inválido, como telefone fora do formato, identificador repetido ou nome reservado."),
+        ("Cadastrar de verdade", "Com a opção de executar, grava a senha própria do SDR, a lista de atividades (somando, o SDR padrão continua) e o cadastro (por último). Cada escrita é lida de volta; se algo falha no meio, desfaz sozinho. No fim faz um autoteste com a senha nova e desfaz o cadastro se a senha entrar como outro usuário."),
+        ("Equipe no código", "Depois, em publicação normal, o SDR entra na lista da equipe do código e na lista de SDRs conhecidos (o script gera o trecho). No n8n, entra também no mapa de representantes. Sem essa etapa as regras de destino caem no SDR padrão com alerta; é seguro."),
+        ("Mover as listas, primeiro simulando", "O script de mover leads (mover_leads_para_sdr.py) só lê e gera uma planilha do que moveria: negócios do Outbound ainda não iniciados, de origem Reativação ou Recuperação. A gestão confere. Qualquer dúvida do script significa que ele não toca em nada."),
+        ("Mover de verdade, em lotes", "Em lotes pequenos, trocando empresa, pessoa e negócio e somando quem já via. Cada recurso guarda o estado original num registro, para desfazer."),
+        ("Provar a leitura", "O SDR novo entra na página dele e vê só o que é dele; a página do SDR padrão perde os leads movidos e o resto fica igual; no Agendor, com o usuário do SDR novo, aparecem só os dele; na manhã seguinte chega o resumo dele."),
+      ])
+      + grid([
+        card("Desfazer, em cada passo", ul(["Listas: o script devolve cada negócio ao dono anterior, restaurando dono e usuários permitidos.", "Cadastro: o desfazer remove só a entrada daquele SDR, a senha e o identificador da lista de atividades; o SDR padrão e os outros ficam intactos. Tira o acesso na hora, sem publicação.", "Equipe no código: reverter o trecho e publicar de novo."]), p="ok"),
+        card("Regras vigentes do dono (29/11/2026 e 30/11/2026)", ul(["Os leads que a Ana qualifica continuam com o SDR padrão: a ponte da Ana tem dono fixo e nada muda nela.", "O SDR novo começa pelas Reativações da fila de espera; a proposta de cidades inteiras aguarda a aprovação do dono.", "O usuário do SDR no Agendor é Colaborador; a visibilidade vem dos usuários permitidos, que acumulam.", "Todo SDR novo nasce fechado: sem o identificador do Agendor no cadastro, não entra."]), p="ok"),
+      ], 2)
+      + '<h3 class="mt">O que ainda é fixo no SDR padrão, e por quê</h3>'
+      + tabela(["Ponto", "Por que continua assim", "Estado"], [
+        ["A ponte da Ana (nota do ganho, repasse da Ana)", "Decisão do dono: o lead que a Ana qualifica fica com o SDR padrão.", pill("ok")],
+        ["Fila de resgate do lead quase perdido no inbound", "Quem cuida da fila de resgate é o SDR padrão; o SDR da regra é avisado na primeira falha.", pill("ok")],
+        ["Lead excluído no Agendor (sem dono conhecido)", "Não há dono para avisar; o aviso segue ao SDR padrão e à gestão.", pill("lm")],
+        ["Avisos gerais: negócio com dono fora da equipe, dono inativo, lead novo sem classificar, lead sem distribuir", "Ainda são avisos da operação e vão ao SDR padrão; migrar para o SDR dono é a fase 5 e depende do SDR novo ter leads.", pill("lm")],
+        ["Primeiro contato de uma distribuição feita pela rotina do sistema e nota de referência do repasse", "Usam o SDR padrão como valor de reserva quando não há outro dono; a distribuição pela página já usa o SDR de quem clicou.", pill("lm")],
+        ["Contador de iniciados do dia, busca de telefone da Ana e rotina do GS Engage", "Leem só o SDR padrão ou o conjunto todo; a rotina do GS Engage é legada e não tem como resolver um SDR novo.", pill("lm")],
+        ["Espelho da página Hoje (Hoje 2.0)", "Com 2 ou mais SDRs ele é recusado e a página volta sozinha ao caminho normal. Habilitar exige filtro por dono em cerca de mil linhas de código; é mais lento, não errado.", pill("lm")],
+        ["Folga: o SDR novo não é administrador na trava de folga", "Os avisos dele seguem as regras de representante; falta decidir se entra na lista de administradores.", pill("de")],
+      ], "", "Pontos fixos no SDR padrão")
+      + '<h3 class="mt">Configurações novas (nomes em linguagem simples)</h3>'
+      + tabela(["Configuração", "O que faz", "Se estiver ausente"], [
+        ["Cadastro de SDRs", "Nome, identificador do Agendor, telefone e ativo ou inativo de cada SDR. Máximo de 20.", "Só o SDR padrão (nada muda)"],
+        ["Senha de cada SDR", "Uma senha por SDR, de no mínimo 16 caracteres; não pode repetir a de outro.", "O SDR não entra"],
+        ["Lista de SDRs na atividade", "Soma o SDR novo sem tirar o padrão.", "Só o SDR padrão"],
+        ["Automático por SDR", "Quantos leads saem sozinhos por dia para aquele SDR.", "Zero: nada sai sozinho"],
+        ["Teto por SDR", "Limite diário daquele SDR.", "Vale o teto global"],
+        ["Pesos da fila por SDR", "Ordem entre as listas da fila daquele SDR.", "Valem os pesos globais"],
+        ["Regras de destino", "Para qual SDR vai cada negócio criado (origem, lista ou tipo).", "Tudo para o SDR padrão"],
+      ], "", "Configurações por SDR")
+      + '<p class="muted">Os nomes técnicos das chaves, os comandos e a ordem de leitura dos documentos ficam na pasta de auditorias da Bia (índice multi-SDR de 30/11/2026), não nesta página.</p>'
+      + '<h3 class="mt">Versões e provas</h3>'
+      + tabela(["Fase", "O que entrou", "Publicação da Bia"], [
+        ["1 (servidor da página Hoje)", "Senha por SDR, filtro por dono, guarda por identificador, ações com o identificador de quem clicou.", "29/11/2026 (20h23)"],
+        ["2 e 3 (cota, avisos, destino e visibilidade)", "Cota e fila por SDR, avisos ao telefone do dono, regras de destino, usuários permitidos que acumulam, script de mover leads.", "29/11/2026 (22h17)"],
+        ["4 (cadastro em um comando)", "Script de cadastro com simulação e desfazer, resumo da manhã e raia Closer por SDR, avisos ao SDR dono.", "30/11/2026 (00h24)"],
+      ], "", "Fases do multi-SDR")
+      + '<p class="muted">Provas registradas nas auditorias: portão completo com 12.515 verificações e nenhuma falha (também com o cadastro de um SDR fictício aplicado), mais as suítes da página Hoje, do cadastro e dos módulos, uma por vez. Cada fase passou por auditor independente. O Agendor real, a privacidade de Colaborador e o envio da primeira manhã ainda não foram provados ao vivo.</p>')
+    return sec("multisdr", "Páginas e sistemas", "Vários SDRs (multi-SDR)", "Como o segundo SDR entra sem misturar leads, cota, avisos nem visibilidade, e o que ainda é fixo no SDR padrão.", corpo)
 
 def s_central():
     corpo = (

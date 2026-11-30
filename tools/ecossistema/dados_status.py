@@ -128,6 +128,9 @@ CHECK = [
  ("Plataforma", "Este Ecossistema refeito (estrutura, fluxogramas, modo apresentação)", "ok", "No ar desde 19/11/2026. Revisado em 20/11/2026: arte dos fluxogramas (rótulo sempre colado à sua seta, no computador e no celular) e regras conferidas com o sistema."),
  ("Plataforma", "Mineração de leads (itens de qualidade e duplicidade)", "pl", "Em evolução, na fila."),
  ("Plataforma", "Meta: arquivar modelos antigos de mensagem", "pl", "Só depois de os modelos novos ficarem estáveis."),
+ ("Bia", "Vários SDRs, servidor: senha e filtro por dono, guarda por identificador, cota e fila por SDR, avisos ao SDR dono, regras de destino por lista, usuários permitidos que acumulam, resumo da manhã e raia Closer por SDR", "ok", "No ar desde 29/11/2026 e 30/11/2026 (três publicações), dormente: o cadastro do segundo SDR ainda não existe. Limites: avisos gerais da operação ainda vão ao SDR padrão e o espelho da página Hoje fica recusado com 2 ou mais SDRs."),
+ ("Bia", "Cadastro do segundo SDR em um comando (simulação por padrão, desfazer, autoteste) e script de mover leads entre SDRs", "te", "Scripts prontos e testados com simulação; falta o dono criar o usuário Colaborador no Agendor, fazer o cadastro, publicar a entrada na equipe do código e aprovar a lista a mover."),
+ ("Hoje", "Uma página por SDR, com endereço próprio e memória do navegador separada", "ok", "Publicada em 29/11/2026; a do segundo SDR só entra depois do cadastro."),
 ]
 
 # o que depende da gestão (sem nomes)
@@ -136,6 +139,7 @@ DEPENDE = [
  "Decidir se liga a despedida curta depois de um não obrigada claro (pronta e desligada desde 23/11/2026).",
  "Decidir o que fazer com o negócio da Ana que nunca fecha (hoje fica aberto em Deal breaker, quando parou de responder, e, nos repasses manuais, até a gestão ligar o fechamento como Ganho) e quando ligar a escrita do vigia do repasse e o fechamento automático da cadência parada (todos seguem desligados ou simulados, conferido ao vivo em 20/11/2026).",
  "Renovar, se a gestão quiser, a trava de segurança do ambiente de desenvolvimento, que tem prazo de validade.",
+ "Aprovar a lista inicial do segundo SDR (proposta: cidades inteiras ainda intocadas da fila de reativação) e decidir se ele entra na lista de administradores da trava de folga.",
 ]
 
 def contagem():

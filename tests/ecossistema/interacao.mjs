@@ -50,7 +50,7 @@ for (const [w, h] of [[390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 
 }
 // ---------- hash malformado e logo que falha ----------
 { const { ctx, page, erros } = await abrirPagina(nav, { w: 1440, h: 900, hash: "#%E0%A4%A" }); await page.waitForTimeout(400);
-  t("hash malformado (#%E0%A4%A) não gera erro de JS e a página abre", erros.length === 0 && (await page.evaluate(() => document.querySelectorAll("main .sec").length)) === 24, erros);
+  t("hash malformado (#%E0%A4%A) não gera erro de JS e a página abre", erros.length === 0 && (await page.evaluate(() => document.querySelectorAll("main .sec").length)) === 25, erros);
   await page.click("#apBtn"); await page.waitForTimeout(300); t("hash malformado: a apresentação ainda abre", await page.evaluate(() => document.documentElement.classList.contains("deck-on"))); await ctx.close(); }
 for (const w of [640, 700, 740, 770]) { const ctx = await nav.newContext({ viewport: { width: w, height: 900 } }); const p = await ctx.newPage();
   await p.route("https://projetojlbv.com.br/ecossistema/**", (r) => r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: HTML }));
