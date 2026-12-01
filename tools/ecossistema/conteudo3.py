@@ -1,5 +1,5 @@
 """Seções 16 a 22 do Ecossistema."""
-VERSAO = "2026-11-30.1"
+VERSAO = "2026-12-01.1"
 import json as _j1, os as _o1
 DATA_V = _j1.load(open(_o1.path.join(_o1.path.dirname(_o1.path.abspath(__file__)), "estado.json"), encoding="utf-8"))["atualizado_em"]
 from comp import *
@@ -126,7 +126,7 @@ def s_duvidas():
       + '<h3 class="mt">Quando entrar um novo SDR</h3>'
       + '<p>O sistema já está preparado para vários SDRs: cada um terá a própria página Hoje (projetojlbv.com.br/hoje/ seguido do nome) e só enxerga os leads em que é o dono. Veja a seção Vários SDRs.</p>'
       + ul(["A equipe técnica cadastra o SDR com um comando único (nome, telefone e conta no Agendor), com simulação antes, conferência depois e opção de desfazer.", "As regras de ligação com resultado, perda com explicação e dono ativo cobrem o novo SDR depois do cadastro.", "Ele passa a aparecer na lista de distribuição, com a opção \"Fico com este lead\".", "Se ele também vender, o painel de vendas dele é criado à parte."])
-      + aviso("Situação atual: preparado e dormente", "A estrutura para vários SDRs já está no ar, mas o segundo SDR só passa a existir depois do cadastro dele. Até lá, tudo funciona como sempre com o SDR atual.", "w")
+      + aviso("Situação atual: segundo SDR cadastrado, Sucesso do Cliente desligado", "A estrutura para vários SDRs está no ar e o segundo SDR já está cadastrado (30/11/2026). O fluxo do Sucesso do Cliente (qualificar cliente inativo para a Reativação) está no servidor desde 01/12/2026, desligado por chave, e nenhuma lista foi movida para ele. Para o SDR padrão tudo funciona como sempre.", "w")
       + '<h3 class="mt">Glossário</h3>' + tabela(["Termo", "Quer dizer"], gl, "", "Glossário"))
     return sec("duvidas", "Referência", "Dúvidas, novo SDR e glossário", "Respostas rápidas e o vocabulário da operação.", corpo)
 
@@ -158,7 +158,8 @@ def s_versoes():
       + grid([card("Atualização automática pelo deploy", "<p>O roteiro de deploy de cada sistema chama a atualização do arquivo de versões depois de publicar (versão, data e resultado de cada verificação) e remonta esta página. Hoje o comando existe; ligá-lo em cada roteiro de deploy é o próximo passo.</p>", p="pl"),
               card("Documentação de cada verificação", "<p>Cada deploy deixa registro: o que foi varrido, quais testes rodaram e o resultado, quem auditou e o veredito, o resultado da fumaça e como voltar atrás. Os registros ficam nos documentos do projeto e as linhas de resumo aparecem aqui.</p>", p="ok")], 2)
       + '<h3 class="mt">Histórico de versões desta página</h3>' + tabela_curta(["Versão", "Data", "O que mudou"], [
-        [VERSAO, "30/11/2026", "Estado de 30/11/2026: nova seção Vários SDRs (como o segundo SDR entra sem misturar leads, cota, avisos nem visibilidade; roteiro de cadastro; regras do dono de 29/11/2026 e 30/11/2026; o que ainda é fixo no SDR padrão e por quê; fases e publicações da Bia de 29/11/2026 e 30/11/2026); uma página por SDR na página Hoje; Bia 30/11/2026 (00h24) no ar e dormente até o cadastro; checklist e estado atualizados. Versões lidas ao vivo."],
+        [VERSAO, "01/12/2026", "Estado de 01/12/2026: Sucesso do Cliente do segundo SDR (qualificar cliente inativo cria o negócio na Reativação, nunca no Arena, com representante ou com ele; limite diário e fila de cards; página Hoje do segundo SDR sem as raias da Ana e com Closer; cadência própria), no ar e desligado por chave; segundo SDR cadastrado; Bia de 01/12/2026 (09h36), Ana de 30/11/2026 (14h58) e página Hoje 2026-12-01.1 lidas ao vivo; Central com Marcar perdido registrada. Seção Vários SDRs atualizada."],
+        ["2026-11-30.1", "30/11/2026", "Estado de 30/11/2026: nova seção Vários SDRs (como o segundo SDR entra sem misturar leads, cota, avisos nem visibilidade; roteiro de cadastro; regras do dono de 29/11/2026 e 30/11/2026; o que ainda é fixo no SDR padrão e por quê; fases e publicações da Bia de 29/11/2026 e 30/11/2026); uma página por SDR na página Hoje; Bia 30/11/2026 (00h24) no ar e dormente até o cadastro; checklist e estado atualizados. Versões lidas ao vivo."],
         ["2026-11-24.1", "24/11/2026", "Estado de 24/11/2026: Ana com idioma do lead, \"queria uma informação\", sem dizer que viu perfil ou site, promessa barrada em qualquer idioma, CNPJ que o lead não mandou, sentinela com juiz tolerante, erro 131026 reconhecido por todas as falhas e toques só a quem conversou (despedida após não obrigada pronta e desligada); Bia com 429 do Agendor sem falso alarme e nota roxa de origem lida da nota do Agendor; página Hoje com refino visual e nota roxa; pacote da página Central pronto e NÃO publicado; regras: a Ana nunca cria negócio no Arena, a Observação do SDR é do SDR e a página Central só publica de 9h às 19h; decisões D121 a D132. Versões lidas ao vivo."],
         ["2026-11-22.1", "22/11/2026", "Estado de 22/11/2026: Ana repassa quem quer comprar, avisa a gestão de lead que escreve depois de encerrada, sentinela com texto aprovado e aviso das paradas apontando para a página Central; Bia com GS Engage desligado por padrão, aviso de conversa reaberta entregue, conferência dos leads sem falso alarme e backup completo; limites conhecidos registrados. Versões lidas ao vivo."],
         ["2026-11-21.1", "21/11/2026", "Estado de 21/11/2026 (madrugada): Ana com rotinas internas sem teto silencioso, sentinela com ponto de partida, que aguenta queda do servidor e com perda de alerta visível; Bia com a lista de conversas sem próximo toque; página Central com \"Mostrando N de M conversas\", Carregar mais e filtro Sem próximo toque. Versões lidas ao vivo."],
@@ -179,7 +180,8 @@ def s_sobre():
       '<h3>Versão desta página</h3>'
       + f'<p><b>Versão {VERSAO}</b>, de {DATA_V}. A cada entrega que muda uma regra, um processo, uma automação ou o status de algo, esta página é atualizada, o número da versão sobe e uma linha é acrescentada abaixo. O histórico completo fica guardado junto do código da página.</p>'
       + tabela_curta(["Versão", "Data", "O que mudou"], [
-        [VERSAO, "30/11/2026", "Estado atualizado em 30/11/2026: seção Vários SDRs (ver o histórico completo na seção Versões)."],
+        [VERSAO, "01/12/2026", "Estado atualizado em 01/12/2026: Sucesso do Cliente dentro da seção Vários SDRs (ver o histórico completo na seção Versões)."],
+        ["2026-11-30.1", "30/11/2026", "Estado atualizado em 30/11/2026: seção Vários SDRs (ver o histórico completo na seção Versões)."],
         ["2026-11-24.1", "24/11/2026", "Estado atualizado em 24/11/2026 (ver o histórico completo na seção Versões)."],
         ["2026-11-22.1", "22/11/2026", "Estado atualizado em 22/11/2026 (ver o histórico completo na seção Versões)."],
         ["2026-11-21.1", "21/11/2026", "Estado atualizado em 21/11/2026."],

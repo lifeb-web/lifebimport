@@ -77,9 +77,9 @@ def todos():
     multi = g([
         card("mesa", "Uma página por SDR", "Cada SDR tem o próprio endereço e a própria senha, e só enxerga os leads em que é o dono."),
         card("ctrl", "Visibilidade que acumula", "Quem passou pelo lead continua com acesso; o sistema nunca apaga a lista de quem pode ver."),
-        card("bot", "Cadastro em um comando", "Simula antes, grava com conferência e desfaz se algo falhar. Sem o cadastro, o segundo SDR fica fechado."),
+        card("bot", "Sucesso do Cliente (desligado)", "O segundo SDR qualifica cliente inativo: o negócio nasce na Reativação, nunca no Arena, com um representante ou com ele. No servidor desde 01/12/2026, desligado por chave."),
     ], 3)
-    A(slide("multisdr", "Vários SDRs: preparado e dormente", C, multi + band("Os leads que a Ana qualifica continuam com o SDR atual. O segundo SDR só passa a existir depois do cadastro."), "", "multisdr,hoje,donos"))
+    A(slide("multisdr", "Vários SDRs: cadastrado, Sucesso do Cliente desligado", C, multi + band("Os leads que a Ana qualifica continuam com o SDR atual. O Sucesso do Cliente só liga depois de um piloto com um cliente."), "", "multisdr,hoje,donos"))
 
     import pecas as P
     def pg(ids): return '<div class="dg3 dgx pecas">' + "".join(P.peca(P.COMP[i], deck=True) for i in ids) + '</div>'
