@@ -859,7 +859,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-11-20.1';
+var PAGINA_VERSAO = '2026-12-01.1';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -2836,6 +2836,26 @@ function abrirGanho(L, faltando, marcar, chaves) {
 function mostrarGanhoModal(L, semRender) { L.modalAberto = true; $('modalGanho').classList.remove('hide'); if (!semRender) renderGanho(L); }
 function reabrirGanho(L, marcar) { var est = L.estado; abrirGanho(L, L.lead.faltando, marcar, L.lead.faltandoChaves); if (est) setEstado(L, est.tipo, est.texto, est.retry); }
 function fecharGanho() { var L = S.L; $('modalGanho').classList.add('hide'); if (L) { L.modalAberto = false; L.rep = null; if (L.lead) renderLead(); } carregarAguardando(true); setTimeout(aplicaAtualizaPendente, 0); }
+function blocoDestino(L) { // 01/12 (Robert): Sucesso do Cliente. Quem fica com o cliente, escolhido ANTES do Ganho: um representante (a carteira vem sugerida) ou 'Eu mesmo'.
+  var su = L.lead.sucesso; var sec = el('div', 'secao destino-sucesso'); sec.setAttribute('data-fk', 'destino-sucesso'); sec.appendChild(el('h3', null, 'Quem fica com este cliente?'));
+  var sug = su.repSugerido;
+  if (sug && sug.nome) sec.appendChild(el('p', 'sub', 'Representante anterior (carteira): ' + sug.nome + (sug.ativo ? '. Já deixei sugerido abaixo; confirme ou troque.' : ' (não está mais no time). Escolha outro representante ou fique com o cliente.')));
+  else sec.appendChild(el('p', 'sub', 'Escolha um representante ou fique você mesmo com o cliente.'));
+  var sel = el('select'); sel.id = 'sucDestino'; sel.setAttribute('aria-label', 'Quem fica com este cliente'); sel.style.cssText = 'width:100%;min-height:44px;font-size:16px';
+  var o0 = el('option', null, 'Escolha...'); o0.value = ''; sel.appendChild(o0);
+  (su.opcoes || []).forEach(function (o) { var op = el('option', null, o.tipo === 'eu' ? 'Eu mesmo (fico com o cliente)' : o.nome + (sug && sug.id === o.id ? ' (carteira)' : '')); op.value = o.tipo + ':' + o.id; sel.appendChild(op); });
+  var atual = su.destino ? su.destino.tipo + ':' + su.destino.repId : (sug && sug.ativo ? 'rep:' + sug.id : ''); sel.value = atual; if (sel.value !== atual) sel.value = '';
+  var st = el('p', 'sub'); st.setAttribute('role', 'status'); var b = el('button', 'sec', su.destino ? 'Trocar' : 'Confirmar escolha'); b.type = 'button'; b.style.marginTop = '6px';
+  function mostra() { st.textContent = su.destino ? 'Escolhido: ' + (su.destino.tipo === 'eu' ? 'você mesmo' : su.destino.nome) + ' ✓' : (su.motivoDestino ? 'A escolha anterior não vale mais (o representante saiu do time). Escolha de novo.' : 'Ainda não confirmou a escolha.'); }
+  mostra();
+  b.onclick = async function () {
+    if (L.ocupado) return; var v = sel.value; if (!v) { st.textContent = 'Escolha uma opção da lista.'; return; } var pt = v.split(':'); var corpo = pt[0] === 'eu' ? { tipo: 'eu' } : { tipo: 'rep', repId: Number(pt[1]) };
+    L.ocupado = true; b.disabled = true; st.textContent = 'Guardando...'; var j = await chamarLead(L, '/destino', corpo, null, null); L.ocupado = false; b.disabled = false; if (!j) return;
+    if (j.ok !== false && j._status < 300 && j.confirmado !== false && j.destino) { su.destino = { tipo: j.destino.tipo, repId: j.destino.repId, nome: j.destino.nome }; su.motivoDestino = null; b.textContent = 'Trocar'; mostra(); atualizarGanhoBtn(L); }
+    else { st.textContent = msgErro(j); }
+  };
+  sec.appendChild(sel); sec.appendChild(b); sec.appendChild(st); return sec;
+}
 function blocoContato(L) { // contato principal (quem decide): nome e WhatsApp já preenchidos para ele confirmar ou corrigir
   var sec = el('div', 'secao contato'); sec.appendChild(el('h3', null, 'Contato principal (quem decide)'));
   var id = L.ganhoPessoa;
@@ -2868,6 +2888,7 @@ function renderGanho(L) {
   if (L.rep) { renderRepStep(L); $('bFecharGanho').textContent = 'Fechar'; return; }
   $('bFecharGanho').textContent = 'Cancelar';
   var c = $('gCorpo'); var rol = c.scrollTop; c.textContent = ''; L.refs = L.refs || {}; var lead = L.lead;
+  if (lead.sucesso) c.appendChild(blocoDestino(L)); // 01/12: Sucesso do Cliente (só o Paulo: o servidor só manda lead.sucesso para ele)
   c.appendChild(blocoContato(L));
   c.appendChild(lead.reativacao ? el('p', 'sub reativacao-aviso', 'Reativação: só falta consultar o Serasa. Os outros dados da empresa já foram preenchidos no projeto anterior.') : el('p', 'sub', 'Confirme as respostas de qualificação e os dados da empresa. Campos com * são obrigatórios; o que já existe vem preenchido.'));
   if (L.ganhoVinculo) c.appendChild(el('p', 'pend', 'Esta empresa ainda não está vinculada ao negócio (isso não trava o resto).'));
@@ -2899,10 +2920,11 @@ function atualizarGanhoBtn(L) {
   var b = L.refs && L.refs.ganhoBtn; if (!b || !L.modalAberto || L.rep) return; var falta = faltaAinda(L); var inval = false;
   Object.keys(L.ganhoReq || {}).forEach(function (k) { var f = campoDeK(L.lead, k); if (f && validarCampo(L, f)) inval = true; });
   if (L.ganhoPessoa == null) inval = true; // sem contato cadastrado não dá para qualificar
+  var suSem = !!(L.lead && L.lead.sucesso && !L.lead.sucesso.destino); if (suSem) inval = true; // 01/12: Sucesso do Cliente: sem escolher quem fica com o cliente não qualifica
   preencherFalta(L, L.refs.gFalta, falta, true, true); preencherFalta(L, L.refs.gFaltaRod, falta, true); // 17/11: o aviso do topo tem 1 linha de altura fixa (não empurra os campos); o texto completo vai no title
   if (L.refs.gFalta) L.refs.gFalta.title = falta.length ? 'Falta: ' + falta.map(function (k) { return (campoDeK(L.lead, k) || {}).rot || k; }).join(', ') : '';
   if (L.refs.obsDica) { var tx = obsIgualAuto(L) ? 'A Observação do SDR precisa ser escrita por você, não vale o texto automático.' : 'Escreva você mesmo a Observação do SDR (até ' + OBS_MAX + ' letras): o representante lê esse campo.'; if (L.refs.obsDica.textContent !== tx) L.refs.obsDica.textContent = tx; }
-  var dis = !!(falta.length || inval || L.ocupado); if (b.disabled !== dis) b.disabled = dis; var ttl = falta.length ? 'Falta preencher: ' + falta.map(function (k) { return (campoDeK(L.lead, k) || {}).rot; }).join(', ') : inval ? 'Corrija os campos em vermelho' : ''; if (b.title !== ttl) b.title = ttl;
+  var dis = !!(falta.length || inval || L.ocupado); if (b.disabled !== dis) b.disabled = dis; var ttl = falta.length ? 'Falta preencher: ' + falta.map(function (k) { return (campoDeK(L.lead, k) || {}).rot; }).join(', ') : inval ? (suSem ? 'Escolha quem fica com o cliente' : 'Corrija os campos em vermelho') : ''; if (b.title !== ttl) b.title = ttl;
 }
 function textoAviso(a) { var t = typeof a === 'string' ? a : (a && (a.mensagem || a.campo)) || ''; if (/razao_social/.test(typeof a === 'string' ? a : (a && a.campo) || t)) return 'A razão social não foi gravada agora; o resto foi salvo.'; return t; }
 function notaAvisos(L, j) { var av = (j && Array.isArray(j.avisos) ? j.avisos : []).map(textoAviso).filter(Boolean); var box = L.refs && L.refs.estado; if (!box || !av.length) return; var n = el('div', 'sub aviso-discreto', av.join(' ')); box.appendChild(n); } // aviso discreto, nunca erro
@@ -2917,7 +2939,7 @@ async function confirmarGanho(L) {
   // fecha o pop-up na hora: o envio roda por trás (salvar campos e depois ganho), pela caixa de saída e com retry
   L.ganhoRodando = true; S.qualif[L.dealId] = true; setQualificando(L, true); redesenharTudo();
   // 10/11 (Robert: 'demora, tem que ser otimista'): não espera o servidor para mostrar o próximo passo. Já abre 'Quem atende esta loja?' (dá para escolher na hora) enquanto o Ganho é confirmado por trás.
-  L.repAntes = null; L.rep = { aguardandoGanho: true, responsaveis: (L.responsaveis && L.responsaveis.length ? L.responsaveis : (S.listas && S.listas.responsaveis) || []), dono: null }; mostrarGanhoModal(L);
+  L.repAntes = null; L.rep = L.lead.sucesso ? { sucessoAguardando: true } : { aguardandoGanho: true, responsaveis: (L.responsaveis && L.responsaveis.length ? L.responsaveis : (S.listas && S.listas.responsaveis) || []), dono: null }; mostrarGanhoModal(L);
   var r = await enviarCampos(L); // se a rede cair, fica guardado e o ganho entra na fila logo atrás
   if (r === 'erro') { L.ganhoRodando = false; L.rep = null; L.repAntes = null; delete S.qualif[L.dealId]; setQualificando(L, false); redesenharTudo(); if (!S.token) return; mostrarGanhoModal(L, true); return; } // reabre no ponto do problema (a mensagem e o conflito já estão no pop-up)
   var j = await chamarLead(L, '/ganho', {}, null, { tipo: 'ganho', meta: { titulo: L.lead.titulo } }); if (!j) { L.ganhoRodando = false; L.rep = null; delete S.qualif[L.dealId]; return; } // 401: volta ao login
@@ -2942,7 +2964,8 @@ function resolverGanho(L, j) { // resposta final do /ganho: mostra o resultado o
   if (j.ok !== false && j._status < 300) {
     S.ocultos[L.dealId] = true; redesenharTudo();   /* 16/11 (Robert #2035): qualificado confirmado pelo servidor: o lead sai da tela NA HORA (a leitura em camadas do servidor demorava a refletir) */
     aplicarResposta(L, j); msg(j.mensagem || (titulo + ': Ganho registrado ✓'), 'ok'); carregar(true, 'tarefas'); carregarAguardando(true);
-    if (j.arena && j.arena.dealId) { registrarRepPend(L.dealId, titulo, j); L.rep = { arenaId: j.arena.dealId, link: j.arena.link, responsaveis: j.responsaveis || L.responsaveis || [], dono: null, mensagem: j.mensagem || '' }; var ra = L.repAntes; L.repAntes = null; if (ra) aplicarRepAntes(L, ra); else mostrarGanhoModal(L); }
+    if (j.sucesso) { L.rep = { sucessoFim: true, link: j.arena && j.arena.link, mensagem: j.mensagem || '' }; L.repAntes = null; mostrarGanhoModal(L); } // 01/12: Sucesso do Cliente: o destino já foi escolhido ANTES; não há passo de escolher representante
+    else if (j.arena && j.arena.dealId) { registrarRepPend(L.dealId, titulo, j); L.rep = { arenaId: j.arena.dealId, link: j.arena.link, responsaveis: j.responsaveis || L.responsaveis || [], dono: null, mensagem: j.mensagem || '' }; var ra = L.repAntes; L.repAntes = null; if (ra) aplicarRepAntes(L, ra); else mostrarGanhoModal(L); }
     else { $('modalGanho').classList.add('hide'); L.modalAberto = false; renderLead(); }
     return;
   }
@@ -2966,6 +2989,8 @@ function renderRepStep(L) { // depois do Ganho: "Quem atende esta loja?" (a Bia 
   var c = $('gCorpo'); c.textContent = ''; var rd = $('gRodape'); rd.textContent = ''; var rp = L.rep; $('gTitulo').textContent = 'Ganho registrado ✓';
   L.refs.estado = el('div', 'estado hide'); L.refs.estado.setAttribute('role', 'status'); L.refs.estado.setAttribute('aria-live', 'polite'); rd.appendChild(L.refs.estado);
   var row = el('div', 'row');
+  if (rp.sucessoAguardando) { c.appendChild(el('p', 'sub', 'Qualificando... enviando o cliente para a Reativação e avisando quem vai atender.')); var f0 = el('button', 'sec', 'Fechar'); f0.type = 'button'; f0.onclick = fecharGanho; row.appendChild(f0); rd.appendChild(row); return; }
+  if (rp.sucessoFim) { c.appendChild(el('p', null, rp.mensagem || 'Qualificado ✓')); if (rp.link) { var la = el('a', null, 'Abrir no Agendor'); la.href = rp.link; la.target = '_blank'; la.rel = 'noopener'; c.appendChild(la); } var f1 = el('button', 'forte', 'Fechar'); f1.type = 'button'; f1.onclick = fecharGanho; row.appendChild(f1); rd.appendChild(row); return; }
   function botaoBia(destaque) { var b = el('button', destaque ? 'forte' : 'sec', 'Deixar a Bia distribuir'); b.type = 'button'; b.className = (destaque ? 'forte' : 'sec') + ' rep-op bia-padrao'; b.onclick = function () { soltaRepPend(L.dealId); fecharGanho(); }; return b; }
   if (rp.aguardandoGanho) {
     c.appendChild(el('p', 'sub', 'Qualificando... (já pode escolher quem atende; eu passo assim que o negócio estiver pronto)'));
@@ -2974,6 +2999,8 @@ function renderRepStep(L) { // depois do Ganho: "Quem atende esta loja?" (a Bia 
     var repsA = (rp.responsaveis || []).filter(function (r) { return !semAcaoRep(r); });
     if (repsA.length) { c.appendChild(el('p', 'sub', 'Ou escolha um representante de campo:')); repsA.forEach(function (r) { var esc = marc && marc.id === r.id; var b = el('button', esc ? 'forte' : 'sec', r.nome + (esc ? ' ✓' : '')); b.type = 'button'; b.className = (esc ? 'forte' : 'sec') + ' rep-op'; b.onclick = function () { L.repAntes = r; renderRepStep(L); }; c.appendChild(b); }); }
     if (marc) c.appendChild(el('p', 'sub', marc.bia ? 'Escolhido: a Bia distribui.' : 'Escolhido: ' + marc.nome + '. Passo para essa pessoa assim que o Ganho confirmar.'));
+  } else if (rp.pendente && L.lead && L.lead.sucesso) {
+    c.appendChild(el('p', null, 'A Bia está concluindo o envio do cliente para a Reativação.')); c.appendChild(el('p', 'sub', 'Isso leva cerca de 1 minuto. Você já escolheu quem fica com ele; não precisa fazer mais nada.'));
   } else if (rp.pendente) {
     c.appendChild(el('p', null, 'A Bia está concluindo o envio ao time de vendas.')); c.appendChild(el('p', 'sub', 'Isso leva cerca de 1 minuto. Depois dele, escolha o representante aqui ou na aba "Aguardando representante".'));
     var at = el('button', 'forte', 'Atualizar'); at.type = 'button'; at.onclick = function () { if (Date.now() < rp.ate) { setEstado(L, '', 'Ainda dentro de 1 minuto. Espere um pouco e clique de novo.'); return; } enviarGanho(L); }; row.appendChild(at); c.appendChild(botaoBia(false));
