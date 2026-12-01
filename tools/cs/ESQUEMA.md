@@ -3,32 +3,41 @@
 Fluxo: `rfm_agregado.json` (+ `status_agendor.json` + `snapshots/AAAA-MM.json`) -> `python3 tools/cs/gerar_pagina.py` -> `dash/cs/index.html` (único, autocontido, sem requisição externa).
 O gerador valida com LISTA BRANCA de campos e recusa CNPJ, telefone, e-mail, URL ou campo desconhecido. Só números agregados.
 
-## cs-rfm/1 (matriz e ondas)
+## cs-rfm/2 (matriz, lista, ondas, taxas, lotes)
 ```
-{ "schema":"cs-rfm/1", "dados_ate":"AAAA-MM-DD", "historico_desde":"AAAA-MM-DD", "janela_valor_dias":365,
-  "escopo":"texto curto", "fonte":"texto curto",
-  "matriz": { "F|R": {"n":int, "valor_12m":R$} , ... 25 chaves "1|1".."5|5" (F=1..5 onde 5 é 5+; R=1..5, R5=0-60d, R1=151+) },
-  "ondas_segmentos":[ {"onda":1|2|3, "seg":"hibernando|dormir|leais|atencao|risco|naoperder|perdidos|...",
-                       "n":int, "valor_12m":R$ (opcional), "recuperavel_90d":{"central":R$,"baixo":R$,"alto":R$}} ] }
+{ "schema":"cs-rfm/2", "dados_ate":"AAAA-MM-DD", "historico_desde":"AAAA-MM-DD", "erp_desde":"AAAA-MM-DD",
+  "janela_valor_dias":365, "janela_meses":24, "f_mensal_menor_pct":6, "escopo":"texto", "fonte":"texto",
+  "matriz":        { "F|R": {"n":int, "valor_12m":R$}, ... 25 chaves "1|1".."5|5" },   // carteira GO/DF inteira (F=5 e 5+; R5=0-60d ... R1=151+)
+  "lista_matriz":  { "F|R": {"n":int, "central":R$} , ... },                           // so os clientes da lista do Paulo (265), por celula
+  "ondas_segmentos":[ {"onda":1|2|3, "seg":"...", "n":int, "valor_12m":R$, "recuperavel_90d":{"central","baixo","alto"}} ],
+  "taxas": { "<seg>": {"voltaram":int,"n":int,"taxa_bruta":0-1,"taxa_usada":0-1} },     // backtest real (7 datas, 93 dias)
+  "calibracao":1.05, "fonte_carteira":{"so_erp","erp_bruno","so_bruno"}, "fonte_lista":{...igual...},
+  "lotes":[ {"id","nome","regra","matriz":{"F|R":{"n","central"}}} ], "lotes_uniao_n":int }
 ```
-O segmento NÃO vem no arquivo: sai da grade fixa F×R (a mesma de dash/geral/rfm.js, conferida por teste).
-Gerado hoje por `tools/cs/adaptar_rfm_resumo.py` (compras_dia.json + CSV da lista do Paulo). Quando o rfm_final.json existir: gerar no mesmo esquema (ou adaptar o script) e passar em `--rfm`.
+Tudo AGREGADO. O segmento sai da grade fixa F x R (a mesma de dash/geral/rfm.js, conferida por teste).
+Gerado por `python3 -I tools/cs/adaptar_rfm_final.py --saida tools/cs/dados/rfm_agregado.json --snapshot tools/cs/snapshots/AAAA-MM.json`
+a partir de `reativ_faixas/{rfm_final.json, rfm_final_resumo.json, compras_comb.json, ultima_compra.json}` (scripts `rfm5_comb.py`/`rfm6_final.py`
+em `Mineração Leads SDR/Ferramenta/pos_subida/`). O adaptador RECUSA se a carteira ou a lista difere do resumo oficial.
+Carteira = GO/DF com compra na janela de 24 meses; F = dias de compra (ERP) ou meses com faturamento (historico mensal do Bruno);
+Lote 1 = (a) lista do Paulo, carteira do Washington, F>=4; (b) lista do Paulo, cidade Anapolis; `lotes_uniao_n` = clientes distintos nos dois.
 
 ## cs-status/1 (Agendor; gerado por script separado)
 ```
-{ "schema":"cs-status/1", "exemplo":true|false, "atualizado_em":"AAAA-MM-DD", "desde":"AAAA-MM-DD",
+{ "schema":"cs-status/1", "atualizado_em":"AAAA-MM-DD", "desde":"AAAA-MM-DD",
   "segmentos": { "<seg>": { "na_fila":int, "em_cadencia":int, "respondeu":int, "perdido":int,
                             "reativou":{"n":int,"valor":R$}, "voltou_sozinho":{"n":int,"valor":R$} } } }
 ```
 Regras: cada cliente da lista em UMA etapa (a soma das 6 etapas tem de ser igual ao `n` do segmento em `ondas_segmentos`; senão o gerador recusa).
 `reativou` = pedido NOVO depois do contato do Paulo (n clientes e R$). `voltou_sozinho` = comprou sem ter sido contatado.
-`exemplo:true` mostra o selo EXEMPLO e a faixa rosa em todo o funil. Com `exemplo:false` os selos somem. Sem o arquivo, a página mostra "ainda não carregados".
-O arquivo atual `dados/status_agendor.exemplo.json` é DESENHO (percentuais fixos sobre o n real), não dado real.
+SEM dados reais, NAO existe arquivo: a pagina mostra "O funil comeca quando o Paulo iniciar o primeiro lote". NUNCA colocar numero de exemplo (o campo `exemplo` e recusado).
+Gerado a partir do `status_agendor.json` de `tools/cs/comprou_para_cadencia.py` (branch cs-protecao-30nov; versao 1: totais/por_segmento/negocios) por
+`python3 -I tools/cs/adaptar_status_agendor.py --status status_agendor.json --planos <saida>.jsonl --rfm tools/cs/dados/rfm_agregado.json --saida tools/cs/dados/status_agendor.json`
+(descarta dealId; fora_do_paulo_ainda vira na_fila; "desconhecido" recusa; R$ de reativou/voltou_sozinho vem do plano .jsonl). Depois: `gerar_pagina.py --rfm ... --status ... --snapshots tools/cs/snapshots`.
 
 ## cs-snap/1 (retrato mensal)
 `snapshots/AAAA-MM.json`: `{"schema":"cs-snap/1","mes":"AAAA-MM","dados_ate":"AAAA-MM-DD","matriz":{...igual à de cima...},"fluxo":null | [{"de":seg,"para":seg,"n":int}]}`.
 `fluxo` (quem mudou de grupo, agregado) é calculado fora (comparando clientes entre dois meses, offline). Com 2+ retratos a página mostra a variação por grupo e o fluxo do mês mais novo.
-Para tirar o retrato do mês: `adaptar_rfm_resumo.py --asof AAAA-MM-DD --saida ... --snapshot tools/cs/snapshots/AAAA-MM.json`.
+O retrato do mês sai do `adaptar_rfm_final.py --snapshot` (mesmo critério). 2026-11 = 1ª foto (1.151 clientes, janela de 24 meses); retratos de meses anteriores com outro critério NÃO são comparáveis.
 
 ## Testes
-`CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_cs.mjs` (jsdom, totais, privacidade, gerador, isolamento), `python3 tools/cs/tests/t_contraste.py`, `node tools/cs/tests/shot.mjs <pasta>` (Chromium headless, 2 larguras x 2 temas, um por vez).
+`CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_cs.mjs` (jsdom, totais, privacidade, gerador, isolamento), `python3 tools/cs/tests/t_contraste.py`, `python3 -I tools/cs/tests/t_status.py`, `node tools/cs/tests/shot.mjs <pasta>` (Chromium headless, 2 larguras x 2 temas, um por vez).
