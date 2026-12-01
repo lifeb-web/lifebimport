@@ -24,6 +24,31 @@ PROIBIDO = [re.compile(p) for p in (r'\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}', r'\d
                                     r'@', r'https?://')]
 
 
+TOL_SOMA = 0.011          # matriz = soma dos grupos do cubo (sem tolerancia por numero de grupos)
+PINADO_ATIVO = True       # versoes publicadas so valem se o conteudo bate com o SHA-256 fixado abaixo
+PINADOS = {
+    "c66aaa1e": "f6a84d1d5d4c1ae98a9639305a387e649df659d40c701bb60151106a1bd30e4f",
+    "a0c53ad3": "05173b0805ac41e7f96cf0c0cf5a1638f5f71f014715bbc07743fab1500dd65d",
+    "0f77b787": "bc2c8fefd9b00529f30c1f3e3052826e3d818593ecb24bd21dec3045788a18a0"
+}
+
+
+def canon(o):
+    """JSON canonico para o SHA-256 (numero inteiro escrito como 26770.0 ou 26770 da o mesmo hash)."""
+    if isinstance(o, float) and o == int(o):
+        return int(o)
+    if isinstance(o, dict):
+        return {k: canon(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [canon(v) for v in o]
+    return o
+
+
+def sha_versao(v):
+    import hashlib
+    return hashlib.sha256(json.dumps(canon({'id': v['id'], 'matriz': v['matriz'], 'vazado_conhecido': v.get('vazado_conhecido', [])}), sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
 class Erro(Exception):
     pass
 
@@ -70,6 +95,16 @@ def valida_celulas(m, onde):
         num(c['n'], f'{onde}.{k}.n', True)
 
 
+def passos_cubo(c):
+    """Passo de arredondamento por celula: 100 se algum grupo da celula tem 10+ clientes com R$, senao 500."""
+    p = {}
+    for l in c['carteira']:
+        if l[6] > 0:
+            k = f'{l[3]}|{l[4]}'
+            p[k] = 100 if (l[7] >= 10 or p.get(k) == 100) else 500
+    return p
+
+
 def valida_cubo(c, matriz, lista_matriz):
     """Cubo agregado (representante x cidade x UF x F x R). REGRA DURA: linha com R$ so existe com 3+ clientes."""
     so_chaves(c, ['reps', 'cidades', 'ufs', 'min_clientes_rs', 'carteira', 'lista', 'descartados', 'cobertura'], 'cubo',
@@ -110,17 +145,15 @@ def valida_cubo(c, matriz, lista_matriz):
     for k, m in matriz.items():
         if tot.get(k, [0, 0.0])[0] != m['n']:
             raise Erro(f'cubo.carteira: contagem da celula {k} nao soma a matriz')
-    # R$ publicado = arredondado. Matriz (passo da celula) x soma dos grupos (passo de cada grupo): so pode haver RUIDO DE ARREDONDAMENTO.
-    atomos = {}
-    for l in c['carteira']:
-        if l[6] > 0:
-            k = f'{l[3]}|{l[4]}'; atomos[k] = atomos.get(k, 0.0) + (500 if l[7] < 10 else 100) / 2
+    # R$ publicado = arredondado. A matriz tem de ser IGUAL a soma dos grupos do cubo (o adaptador arredonda os grupos por difusao
+    # de erro para fechar exato) e multiplo do passo da celula. (A igualdade com round(total real) e verificada no adaptador e no teste
+    # independente que recomputa da fonte exata: o gerador nao tem acesso aos dados privados.)
     for k, m in matriz.items():
-        passo = 500 if m['n'] < 10 else 100
+        passo = passos_cubo(c).get(k, 500)
         if abs(m['valor_12m'] / passo - round(m['valor_12m'] / passo)) > 1e-6:
             raise Erro(f'matriz {k}: R$ precisa ser multiplo de {passo}')
-        if abs(tot.get(k, [0, 0.0])[1] - m['valor_12m']) > passo / 2 + atomos.get(k, 0.0) + 0.011:
-            raise Erro(f'cubo.carteira: R$ da celula {k} difere da matriz mais que o ruido de arredondamento: subtracao isolaria clientes')
+        if abs(tot.get(k, [0, 0.0])[1] - m['valor_12m']) > TOL_SOMA:
+            raise Erro(f'cubo.carteira: R$ da celula {k} nao e igual a soma dos grupos da matriz: subtracao isolaria clientes')
     totl = {}
     for i, l in enumerate(c['lista']):
         o = f'cubo.lista[{i}]'
@@ -248,19 +281,15 @@ def confere_registro(pasta):
             raise Erro(f'{n}: retrato publicado foi APAGADO')
 
 
-def passo_celula(n):
-    return 500 if n < 10 else 100
-
-
-def compara_matrizes(onde, antiga, nova, conhecidos=()):
-    """Matriz ja publicada x matriz nova: contagens iguais e R$ so com diferenca de MEIO PASSO DA CELULA (nao soma de grupos)."""
+def compara_matrizes(onde, antiga, nova, passos, conhecidos=()):
+    """Matriz ja publicada x matriz nova: contagens iguais e R$ so com diferenca de MEIO PASSO da celula."""
     for k, m in nova.items():
         o = antiga[k]
         if o['n'] != m['n']:
             raise Erro(f'{onde}: contagem da celula {k} difere da versao ja publicada')
         if k in conhecidos:
             continue
-        tol = passo_celula(m['n']) / 2 + 0.011
+        tol = passos.get(k, 500) / 2 + 0.011
         if abs(o['valor_12m'] - m['valor_12m']) > tol:
             raise Erro(f'{onde}: R$ da celula {k} difere da versao ja publicada em {abs(o["valor_12m"] - m["valor_12m"]):.2f} (> meio passo {tol:.0f}): a diferenca isolaria clientes')
 
@@ -269,23 +298,33 @@ def confere_retrato(f, snap, rfm, legado):
     """Retratos (TODAS as revisoes) do mesmo mes x matriz nova. Retrato novo (nao legado) tem de estar arredondado pelo mesmo passo."""
     if os.path.basename(f) not in legado:
         for k, m in snap['matriz'].items():
-            p = passo_celula(m['n'])
+            p = 500 if m['n'] < 10 else 100
             if abs(m['valor_12m'] / p - round(m['valor_12m'] / p)) > 1e-6:
                 raise Erro(f'{f}: retrato novo precisa ter R$ arredondado (multiplo de {p}) na celula {k}')
     if snap['mes'] == rfm['dados_ate'][:7]:
-        compara_matrizes(f, snap['matriz'], rfm['matriz'])
+        compara_matrizes(f, snap['matriz'], rfm['matriz'], passos_cubo(rfm['cubo']))
 
 
 def confere_historico(pasta, rfm):
-    """Versoes ja publicadas da pagina (historico do Git/Pages): conjunto de diferenciacao. Celulas com vazamento CONHECIDO e
-    inevitavel (ja no historico) so podem ser as listadas; qualquer outra diferenca acima de meio passo recusa."""
+    """Versoes ja publicadas (historico do Git/Pages) = conjunto de diferenciacao. A isencao 'vazado_conhecido' (vazamento JA
+    consumado em 0f77b787) so vale DENTRO destas comparacoes historicas e so se o conteudo da versao bate com o SHA-256 fixado
+    no codigo (PINADOS). Nunca vale para a pagina nova: a pagina nova nao tem isencao."""
+    import hashlib
     hp = os.path.join(pasta, 'historico_publicado.json')
     if not os.path.exists(hp):
         return []
     h = json.load(open(hp, encoding='utf-8'))
+    ids = [v['id'] for v in h['versoes']]
+    if PINADO_ATIVO and sorted(ids) != sorted(PINADOS):
+        raise Erro('historico_publicado.json: tem de conter exatamente as versoes fixadas ' + ', '.join(sorted(PINADOS)))
+    passos = passos_cubo(rfm['cubo'])
     for v in h['versoes']:
+        if PINADO_ATIVO:
+            sha = sha_versao(v)
+            if PINADOS.get(v['id']) != sha:
+                raise Erro(f'historico_publicado.json: versao {v["id"]} nao bate com o SHA-256 fixado (adulterada)')
         if h['mes'] == rfm['dados_ate'][:7]:
-            compara_matrizes('versao publicada ' + v['id'], v['matriz'], rfm['matriz'], v.get('vazado_conhecido', []))
+            compara_matrizes('versao publicada ' + v['id'], v['matriz'], rfm['matriz'], passos, v.get('vazado_conhecido', []))
     return h.get('snapshots_exatos_legado', [])
 
 

@@ -59,3 +59,8 @@ Anti-diferenca (01/12 tarde): o R$ da matriz e do retrato do mes = EXATAMENTE a 
 - Matriz = total real da celula arredondado pelo passo da CELULA; diferenca para versao exata ja publicada <= meio passo (R$ 250 se n<10, R$ 50 nas demais).
 - `snapshots/historico_publicado.json` = matrizes das versoes ja publicadas (c66aaa1e, 0f77b787). O gerador compara a matriz nova com TODAS (celulas de vazamento conhecido e inevitavel listadas) e com TODAS as revisoes de retrato do mes (`????-??*.json`). Retrato novo (nao legado) tem de estar arredondado.
 - No JSON bruto embutido, as linhas do cubo com 1-2 clientes ainda trazem a contagem exata (sem R$): so some se o Robert aceitar perder exatidao dos filtros em cidades pequenas.
+
+## Quarta rodada (01/12 noite): cota apertada
+- Matriz = round(total EXATO da celula) pelo passo da celula (100 se algum grupo da celula tem 10+ clientes, senao 500); a SOMA dos grupos do cubo e IGUAL a matriz (arredondamento por difusao de erro, TOL_SOMA = 0,011). O adaptador faz a conta da fonte exata; o teste t_filtros.mjs recomputa do zero (compras_comb + cadastro) e exige igualdade nas 25 celulas.
+- `vazado_conhecido` so existe em historico_publicado.json (vazamento ja consumado em 0f77b787: 2|2, 2|3, 3|2), vale so nas comparacoes historicas e so se o SHA-256 do conteudo de cada versao bate com PINADOS (no codigo). A pagina nova nao tem isencao.
+- Teste de mutacao (t_filtros.mjs 8c): afrouxar TOL_SOMA, abrir a isencao ou desligar PINADO_ATIVO faz o mutante ACEITAR uma adulteracao que o gerador real RECUSA.

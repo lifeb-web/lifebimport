@@ -47,12 +47,17 @@ const reps = C.reps.map(r => r.k), cids = C.cidades.map(c => c.k);
 // ---------- 2b) ANTI-DIFERENCA: nenhum numero publicado, subtraido de outro, isola 1-2 clientes ----------
 { const soma = {}; C.carteira.forEach(l => { const k = l[3] + '|' + l[4]; soma[k] = (soma[k] || 0) + l[6]; });
   const difs = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs((soma[k] || 0) - m.valor_12m));
-  { const at = {}; C.carteira.forEach(l => { if (l[6] > 0) { const k = l[3] + '|' + l[4]; at[k] = (at[k] || 0) + (l[7] < 10 ? 250 : 50); } }); const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs((soma[k] || 0) - m.valor_12m) - ((m.n < 10 ? 250 : 50) + (at[k] || 0) + .011)); t('matriz x soma do cubo: so ruido de arredondamento (meio passo da celula + meio passo de cada grupo)', Math.max(...dd) <= 0, Math.max(...dd)); }
-  const snBuf = fs.readFileSync(ROOT + '/tools/cs/snapshots/2026-11.json'); const sn = JSON.parse(snBuf.toString('utf8'));
+  const PASSO = {}; C.carteira.forEach(l => { if (l[6] > 0) { const k = l[3] + '|' + l[4]; PASSO[k] = (l[7] >= 10 || PASSO[k] === 100) ? 100 : 500; } });
+  { const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs((soma[k] || 0) - m.valor_12m)); t('matriz = soma EXATA dos grupos do cubo em todas as 25 celulas (sem tolerancia por numero de grupos)', Math.max(...dd) <= 0.011, Math.max(...dd)); }
+  { // (a) fonte exata: matriz = round(total REAL da celula) pelo passo da celula, recomputado do zero a partir de compras_comb + cadastro
+    const c12 = new Date(asof - 365 * 864e5).toISOString().slice(0, 10), real = {};
+    for (const [c, v] of Object.entries(comb)) { if (!cad[c] || !['GO', 'DF'].includes(cad[c].uf)) continue; const L = v.filter(x => x[0] > lo && x[0] <= ref); if (!L.length) continue; const F = Math.min(5, L.length), R = faixaR(Math.round((asof - new Date(L[L.length - 1][0] + 'T00:00:00Z')) / 864e5)); const k = F + '|' + R; real[k] = (real[k] || 0) + L.filter(x => x[0] > c12).reduce((a, x) => a + x[1], 0); }
+    const bad = Object.entries(DATA.rfm.matriz).filter(([k, m]) => m.valor_12m !== Math.round((real[k] || 0) / (PASSO[k] || 500)) * (PASSO[k] || 500)); t('matriz = round(total exato da celula recomputado da fonte) pelo passo da celula, em todas as 25 celulas', bad.length === 0, JSON.stringify(bad.slice(0, 3)) + ' ' + JSON.stringify(Object.entries(real).slice(0, 2))); }
+    const snBuf = fs.readFileSync(ROOT + '/tools/cs/snapshots/2026-11.json'); const sn = JSON.parse(snBuf.toString('utf8'));
   const sha = (await import('crypto')).createHash('sha256').update(snBuf).digest('hex');
   t('retrato 2026-11 IMUTAVEL: igual ao publicado em c66aaa1e (sha256)', sha === 'c0b49597a36c0f3b813299c31b837e5ec290ef08bb18eab528c7a86541f1d893' && JSON.parse(fs.readFileSync(ROOT + '/tools/cs/snapshots/PUBLICADOS.json', 'utf8'))['2026-11.json'] === sha);
   { const atom = {}; C.carteira.forEach(l => { if (l[6] > 0) { const k = l[3] + '|' + l[4]; atom[k] = (atom[k] || 0) + (l[7] < 10 ? 250 : 50); } });
-    const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs(m.valor_12m - sn.matriz[k].valor_12m) - ((m.n < 10 ? 250 : 50) + .011)); t('matriz nova x retrato ja publicado: diferenca de no maximo MEIO PASSO DA CELULA (R$ 250 se n<10, R$ 50) em todas as celulas', Math.max(...dd) <= 0 && Object.entries(DATA.rfm.matriz).every(([k, m]) => m.n === sn.matriz[k].n), Math.max(...dd)); }
+    const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs(m.valor_12m - sn.matriz[k].valor_12m) - ((PASSO[k] || 500) / 2 + .011)); t('matriz nova x retrato ja publicado: diferenca de no maximo MEIO PASSO DA CELULA (R$ 250 ou R$ 50) em todas as celulas', Math.max(...dd) <= 0 && Object.entries(DATA.rfm.matriz).every(([k, m]) => m.n === sn.matriz[k].n), Math.max(...dd)); }
   t('todo R$ do cubo e multiplo de 500 (grupo <10 clientes) ou 100', C.carteira.filter(l => l[6] > 0).every(l => { const g = l[7] < 10 ? 500 : 100; return Math.abs(l[6] / g - Math.round(l[6] / g)) < 1e-9; }));
   t('R$ das ondas arredondados (500 se n<10, senao 100)', DATA.rfm.ondas_segmentos.every(s => { const g = s.n < 10 ? 500 : 100; return [s.recuperavel_90d.baixo, s.recuperavel_90d.central, s.recuperavel_90d.alto].every(v => v % g === 0); }));
   t('a pagina avisa que os valores sao arredondados', /arredondados/.test(HTML));
@@ -62,14 +67,14 @@ const reps = C.reps.map(r => r.k), cids = C.cidades.map(c => c.k);
   // toda "atomo" de R$ (linha do cubo com R$) vem de 3+ clientes, e nenhuma linha de 1-2 clientes carrega R$
   t('todo atomo de R$ vem de 3+ clientes', C.carteira.filter(l => l[6] > 0).every(l => l[7] >= 3));
   // exaustivo (sem renderizar): para TODA combinacao rep x cidade x UF x onda x segmento, o R$ de cada celula = soma de atomos (>=3 clientes) + estimativa so de contagens publicas
-  let comb = 0, ruim = 0; const sgs = CS.SEGS.map(s => s.k);
+  let ncomb = 0, ruim = 0; const sgs = CS.SEGS.map(s => s.k);
   for (const r of [null, ...reps]) for (const c of [null, ...cids]) for (const u of [null, 'GO', 'DF']) for (const o of [null, '1', '2', '3']) for (const sg of [null, ...sgs]) {
     if (c && u) { const cu = C.cidades.find(x => x.k === c).uf; if (cu !== u) continue; }
     CS.definir({ rep: r ? [r] : [], cidade: c ? [c] : [], uf: u ? [u] : [], onda: o ? [o] : [], seg: sg ? [sg] : [] });
-    const g = CS.agrupar(() => 'x').x; if (!g) continue; comb++;
+    const g = CS.agrupar(() => 'x').x; if (!g) continue; ncomb++;
     for (const k in g) { const x = g[k]; if (x.v > 0 && x.nv < 3) ruim++; }
   }
-  t('exaustivo: ' + comb + ' combinacoes rep x cidade x UF x onda x segmento, nenhuma celula carrega R$ de menos de 3 clientes', ruim === 0, ruim);
+  t('exaustivo: ' + ncomb + ' combinacoes rep x cidade x UF x onda x segmento, nenhuma celula carrega R$ de menos de 3 clientes', ruim === 0, ruim);
   CS.definir(null); }
 // ---------- 3) FILTROS somam ----------
 const N = () => CS.total().n, Lc = () => CS.total().l;
@@ -215,6 +220,27 @@ x = JSON.parse(JSON.stringify(rfm0)); x.lista_matriz['5|1'].central = 10; t('ger
   t('adaptador RECUSA reescrever retrato ja publicado', ad.status !== 0 && /IMUTAVEL/.test(ad.stderr + ad.stdout), ad.stdout.slice(-200) + ad.stderr.slice(-200));
   x = JSON.parse(JSON.stringify(rfm0)); const a0 = x.cubo.carteira.find(l => l[6] > 0); a0[6] += 37; t('gerador RECUSA R$ nao arredondado no cubo', roda(x).status !== 0);
   x = JSON.parse(JSON.stringify(rfm0)); x.ondas_segmentos[0].recuperavel_90d.central += 13; t('gerador RECUSA R$ nao arredondado nas ondas', roda(x).status !== 0); }
+
+// ---------- 8c) TESTE DE MUTACAO: afrouxar a tolerancia, a isencao ou o hash e DETECTADO ----------
+{ const mdir = tmp + '/mut'; fs.mkdirSync(mdir); fs.copyFileSync(ROOT + '/tools/cs/template.html', mdir + '/template.html');
+  const srcGer = fs.readFileSync(GER, 'utf8');
+  const mutante = (nome, de, para) => { if (!srcGer.includes(de)) { t('mutacao ' + nome + ': trecho existe no gerador', false, de); return null; } fs.writeFileSync(mdir + '/gerar_pagina.py', srcGer.replace(de, para)); return args => spawnSync('python3', ['-I', mdir + '/gerar_pagina.py', ...args, '--saida', mdir + '/o.html'], { encoding: 'utf8' }); };
+  const real = args => spawnSync('python3', ['-I', GER, ...args, '--saida', tmp + '/o3.html'], { encoding: 'utf8' });
+  const escreve = (o, f) => { fs.writeFileSync(f, JSON.stringify(o)); return f; };
+  // adulteracao A (so a matriz +500 numa celula, sem tocar no cubo)
+  const A = JSON.parse(JSON.stringify(rfm0)); A.matriz['3|3'].valor_12m += 500;
+  // adulteracao B (matriz E um grupo do cubo +500 na celula 4|5: soma fecha, mas difere das versoes ja publicadas)
+  const B = JSON.parse(JSON.stringify(rfm0)); B.matriz['4|5'].valor_12m += 500; B.cubo.carteira.find(l => l[3] === 4 && l[4] === 5 && l[6] > 0)[6] += 500;
+  const sdir = tmp + '/snapM'; fs.mkdirSync(sdir); for (const f of ['2026-11.json', 'PUBLICADOS.json', 'historico_publicado.json']) fs.copyFileSync(ROOT + '/tools/cs/snapshots/' + f, sdir + '/' + f);
+  // 1) tolerancia da soma afrouxada
+  { const m = mutante('tolerancia', 'TOL_SOMA = 0.011', 'TOL_SOMA = 5000'); if (m) { const fa = escreve(A, tmp + '/mA.json'); t('mutacao 1 (tolerancia afrouxada): gerador real RECUSA a adulteracao A e o mutante ACEITA => o teste detecta', real(['--rfm', fa]).status !== 0 && m(['--rfm', fa]).status === 0); } }
+  // 2) isencao aberta demais (vale para todas as celulas)
+  { const m = mutante('isencao', '        if k in conhecidos:\n            continue\n', '        if True:\n            continue\n'); if (m) { const fb = escreve(B, tmp + '/mB.json'); t('mutacao 2 (isencao aberta para todas as celulas): real RECUSA a adulteracao B e o mutante ACEITA => detectado', real(['--rfm', fb, '--snapshots', sdir]).status !== 0 && m(['--rfm', fb, '--snapshots', sdir]).status === 0); } }
+  // 3) hash fixado desligado + historico reescrito para casar com a pagina adulterada
+  { const m = mutante('hash', 'PINADO_ATIVO = True', 'PINADO_ATIVO = False'); if (m) { const fb = escreve(B, tmp + '/mB2.json'); const hdir = tmp + '/snapH'; fs.mkdirSync(hdir); const h = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/snapshots/historico_publicado.json', 'utf8')); h.versoes.forEach(v => { v.matriz = JSON.parse(JSON.stringify(B.matriz)); v.vazado_conhecido = ['4|5']; }); fs.writeFileSync(hdir + '/historico_publicado.json', JSON.stringify(h));
+      t('mutacao 3 (hash fixado desligado, historico reescrito): real RECUSA (SHA-256) e o mutante ACEITA => detectado', real(['--rfm', fb, '--snapshots', hdir]).status !== 0 && m(['--rfm', fb, '--snapshots', hdir]).status === 0); } }
+  t('a isencao vazado_conhecido vale so para as 3 celulas ja vazadas, em 0f77b787, e so na comparacao historica', (() => { const h = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/snapshots/historico_publicado.json', 'utf8')); return h.versoes.every(v => v.id === '0f77b787' ? JSON.stringify(v.vazado_conhecido) === '["2|2","2|3","3|2"]' : v.vazado_conhecido.length === 0); })());
+  t('pagina nova nao tem isencao: nenhum campo vazado_conhecido no HTML', !/vazado_conhecido/.test(HTML)); }
 // ---------- 9) texto ----------
 { const vis = (() => { const c = d.body.cloneNode(true); c.querySelectorAll('script').forEach(e => e.remove()); return c.textContent; })();
   t('sem "rep" solto nem ISO de data', !/\brep\b/i.test(vis.replace(/representante/gi, '')) && !/\b20\d\d-\d\d-\d\d\b/.test(vis));

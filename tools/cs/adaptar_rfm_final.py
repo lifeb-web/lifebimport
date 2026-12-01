@@ -234,16 +234,31 @@ def main():
     def arred(v, n):
         g = 500 if n < 10 else 100
         return float(round(v / g) * g)
-    real_cel = {}
+    # ARREDONDAMENTO EXATO: a matriz = round(total real da celula) pelo passo da celula (500 se nenhum grupo da celula tem 10+
+    # clientes, senao 100); os grupos sao arredondados por difusao de erro e a SOMA dos grupos fica IGUAL a matriz (sem tolerancia).
+    real_cel = {}; grupos_cel = {}
     for l_ in lin_c:
-        real_cel[f'{l_[3]}|{l_[4]}'] = real_cel.get(f'{l_[3]}|{l_[4]}', 0.0) + l_[6]
-    for l_ in lin_c:
+        k_ = f'{l_[3]}|{l_[4]}'
+        real_cel[k_] = real_cel.get(k_, 0.0) + l_[6]
         if l_[6] > 0:
-            l_[6] = arred(l_[6], l_[7])
-    # matriz = total real da celula arredondado pelo passo da CELULA (500 se n<10, senao 100): a diferenca para qualquer
-    # versao exata ja publicada e no maximo meio passo, e a soma dos grupos arredondados difere da matriz so por ruido de arredondamento.
+            grupos_cel.setdefault(k_, []).append(l_)
     for k_, m_ in matriz.items():
-        m_['valor_12m'] = arred_g(real_cel.get(k_, 0.0), m_['n'])
+        gs = grupos_cel.get(k_, [])
+        passo = 100 if any(g_[7] >= 10 for g_ in gs) else 500
+        alvo = float(round(real_cel.get(k_, 0.0) / passo) * passo)
+        carry = 0.0
+        for g_ in sorted(gs, key=lambda g_: -g_[6]):
+            st = 500 if g_[7] < 10 else 100
+            want = g_[6] + carry
+            r_ = max(0.0, float(round(want / st) * st))
+            carry = want - r_
+            g_[6] = r_
+        if gs:
+            delta = alvo - sum(g_[6] for g_ in gs)
+            ab = max(gs, key=lambda g_: (g_[7] >= 10, g_[6])) if passo == 100 else max(gs, key=lambda g_: g_[6])
+            ab[6] = float(ab[6] + delta)
+            assert ab[6] >= 0 and abs(ab[6] / (500 if ab[7] < 10 else 100) - round(ab[6] / (500 if ab[7] < 10 else 100))) < 1e-9, ('absorvedor fora do passo', k_, ab, delta)
+        m_['valor_12m'] = alvo
     cubo = {'reps': [{'k': k, 'nome': reps[k]} for k in rk], 'cidades': [{'k': k, 'nome': cids[k][0], 'uf': cids[k][1]} for k in ck],
             'ufs': ufs, 'min_clientes_rs': NMIN,
             'carteira': lin_c, 'lista': lin_l, 'descartados': {'carteira': desc_c, 'lista': desc_l},
