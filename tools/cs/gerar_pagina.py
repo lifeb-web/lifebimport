@@ -100,8 +100,12 @@ def valida_cubo(c, matriz, lista_matriz):
             raise Erro(f'{o}: R$ de grupo com menos de {nmin} clientes')
         if n > 0 and 0 < n < nmin and v != 0:
             raise Erro(f'{o}: R$ numa celula com n<{nmin}')
-        if n > 0 and n >= nmin and nv != n:
-            raise Erro(o + ': nv deve ser n')
+        if n > 0 and n >= nmin and nv < n:
+            raise Erro(o + ': nv deve ser pelo menos n')
+        if v > 0:
+            g = 500 if nv < 10 else 100
+            if abs(v / g - round(v / g)) > 1e-6:
+                raise Erro(f'{o}: R$ publicado precisa ser multiplo de {g} (arredondamento anti-diferenca)')
         k = f'{l[3]}|{l[4]}'; t = tot.setdefault(k, [0, 0.0]); t[0] += n; t[1] += v
     for k, m in matriz.items():
         if tot.get(k, [0, 0.0])[0] != m['n']:
@@ -175,6 +179,10 @@ def valida_rfm(d):
         so_chaves(r, ['central', 'baixo', 'alto'], o + '.recuperavel_90d', ['central', 'baixo', 'alto'])
         for k in r:
             num(r[k], f'{o}.recuperavel_90d.{k}')
+        g_ = 500 if s['n'] < 10 else 100
+        for v_ in [r['baixo'], r['central'], r['alto']] + ([s['valor_12m']] if 'valor_12m' in s else []):
+            if abs(v_ / g_ - round(v_ / g_)) > 1e-6:
+                raise Erro(f'{o}: R$ publicado precisa ser multiplo de {g_}')
         if not (r['baixo'] <= r['central'] <= r['alto']):
             raise Erro(f'{o}: faixa deve ter baixo <= central <= alto')
 
@@ -203,17 +211,52 @@ def valida_status(d, rfm):
 
 
 def valida_snap(d, nome):
-    so_chaves(d, ['schema', 'mes', 'dados_ate', 'matriz', 'fluxo'], nome, ['schema', 'mes', 'dados_ate', 'matriz'])
+    so_chaves(d, ['schema', 'mes', 'dados_ate', 'matriz', 'fluxo', 'revisao'], nome, ['schema', 'mes', 'dados_ate', 'matriz'])
     if d['schema'] != 'cs-snap/1' or not MES_RE.match(d['mes']) or not DATA_RE.match(d['dados_ate']):
         raise Erro(f'{nome}: schema cs-snap/1, mes AAAA-MM, dados_ate AAAA-MM-DD')
-    if os.path.basename(nome) != d['mes'] + '.json':
-        raise Erro(f'{nome}: nome do arquivo deve ser {d["mes"]}.json')
+    esperado = d['mes'] + ('-r%d' % d['revisao'] if d.get('revisao') else '') + '.json'
+    if os.path.basename(nome) != esperado:
+        raise Erro(f'{nome}: nome do arquivo deve ser {esperado}')
     valida_matriz(d['matriz'], nome + '.matriz')
     for i, f in enumerate(d.get('fluxo') or []):
         so_chaves(f, ['de', 'para', 'n'], f'{nome}.fluxo[{i}]', ['de', 'para', 'n'])
         if f['de'] not in SEGS or f['para'] not in SEGS:
             raise Erro(f'{nome}.fluxo[{i}]: segmento desconhecido')
         num(f['n'], f'{nome}.fluxo[{i}].n', True)
+
+
+def confere_registro(pasta):
+    """Retratos sao IMUTAVEIS: o SHA-256 de cada arquivo tem de bater com PUBLICADOS.json (registrado na 1a publicacao)."""
+    import hashlib
+    rp = os.path.join(pasta, 'PUBLICADOS.json')
+    reg = json.load(open(rp, encoding='utf-8')) if os.path.exists(rp) else {}
+    for f in sorted(glob.glob(os.path.join(pasta, '????-??*.json'))):
+        n = os.path.basename(f)
+        if n not in reg:
+            raise Erro(f'{n}: retrato sem registro em PUBLICADOS.json (use adaptar_rfm_final.py --snapshot)')
+        if hashlib.sha256(open(f, 'rb').read()).hexdigest() != reg[n]:
+            raise Erro(f'{n}: retrato ja publicado foi ALTERADO. Retratos sao imutaveis; correcao entra como novo retrato (-r2).')
+    for n in reg:
+        if not os.path.exists(os.path.join(pasta, n)):
+            raise Erro(f'{n}: retrato publicado foi APAGADO')
+
+
+def confere_retrato(f, snap, rfm):
+    """Diferenca entre um retrato JA publicado do mesmo mes e a matriz nova: so pode ser ruido de arredondamento
+    (nunca R$ de 1-2 clientes). Contagens tem de ser iguais."""
+    if snap['mes'] != rfm['dados_ate'][:7] or snap.get('revisao'):
+        return
+    atomos = {}
+    for l in rfm.get('cubo', {}).get('carteira', []):
+        if l[6] > 0:
+            k = f'{l[3]}|{l[4]}'; atomos[k] = atomos.get(k, 0.0) + (500 if l[7] < 10 else 100) / 2
+    for k, m in rfm['matriz'].items():
+        o = snap['matriz'][k]
+        if o['n'] != m['n']:
+            raise Erro(f'{f}: contagem da celula {k} difere do retrato publicado')
+        tol = atomos.get(k, 0.0) + 0.011
+        if abs(o['valor_12m'] - m['valor_12m']) > tol:
+            raise Erro(f'{f}: R$ da celula {k} difere do retrato publicado em {abs(o["valor_12m"] - m["valor_12m"]):.2f} (> ruido de arredondamento {tol:.0f}): a diferenca isolaria clientes')
 
 
 def main():
@@ -230,10 +273,10 @@ def main():
             status = json.load(open(a.status, encoding='utf-8')); valida_status(status, rfm)
         snaps = []
         if a.snapshots:
+            confere_registro(a.snapshots)
             for f in sorted(glob.glob(os.path.join(a.snapshots, '????-??.json'))):
                 s = json.load(open(f, encoding='utf-8')); valida_snap(s, f); snaps.append(s)
-                if s['mes'] == rfm['dados_ate'][:7] and s['matriz'] != rfm['matriz']:
-                    raise Erro(f'{f}: retrato do mes corrente difere da matriz publicada (a diferenca isolaria clientes)')
+                confere_retrato(f, s, rfm)
     except Erro as e:
         sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: ' + str(e))
     dados = {'rfm': rfm, 'status': status, 'snapshots': snaps}

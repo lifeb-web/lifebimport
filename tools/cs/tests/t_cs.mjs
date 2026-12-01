@@ -32,9 +32,10 @@ const NK = { 'Campeões': 'campeoes', 'Leais': 'leais', 'Potenciais leais': 'pot
   t('lista = 265 clientes do rfm_final', fin.clientes.length === 265 && DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0) === 265);
   t('F/R da lista (recontado do rfm_final) = lista_matriz', (() => { const m = {}; fin.clientes.forEach(c => { const k = c.F + '|' + c.R; m[k] = (m[k] || 0) + 1; }); return Object.keys(DATA.rfm.lista_matriz).every(k => DATA.rfm.lista_matriz[k].n === (m[k] || 0)); })());
   for (const s0 of DATA.rfm.ondas_segmentos) { const cs = fin.clientes.filter(c => c.segmento_chave === s0.seg);
-    t('onda/n/central/baixo/alto de ' + s0.seg + ' = rfm_final', cs.length === s0.n && cs.every(c => c.onda === s0.onda) && cs.reduce((a, c) => a + c.recuperavel_90d, 0) === s0.recuperavel_90d.central && cs.reduce((a, c) => a + c.recuperavel_baixa, 0) === s0.recuperavel_90d.baixo && cs.reduce((a, c) => a + c.recuperavel_alta, 0) === s0.recuperavel_90d.alto); }
+    { const g = s0.n < 10 ? 500 : 100, ar = v => Math.round(v / g) * g, sm = f => cs.reduce((a, c) => a + f(c), 0);
+      t('onda/n/central/baixo/alto de ' + s0.seg + ' = rfm_final (R$ arredondado a ' + g + ')', cs.length === s0.n && cs.every(c => c.onda === s0.onda) && s0.recuperavel_90d.central === ar(sm(c => c.recuperavel_90d)) && s0.recuperavel_90d.baixo === ar(sm(c => c.recuperavel_baixa)) && s0.recuperavel_90d.alto === ar(sm(c => c.recuperavel_alta))); } }
   const totC = fin.clientes.reduce((a, c) => a + c.recuperavel_90d, 0);
-  t('KPI recuperavel = soma do rfm_final', Math.abs(w.CS.totais().c - totC) < 1, w.CS.totais().c + ' ' + totC);
+  t('KPI recuperavel = soma do rfm_final (dentro do arredondamento de R$ 500/100 por grupo)', Math.abs(w.CS.totais().c - totC) <= 7 * 250, w.CS.totais().c + ' ' + totC);
   for (const [nome, v] of Object.entries(fin.taxas)) { const tx = DATA.rfm.taxas[NK[nome]]; t('taxa ' + nome, tx.voltaram === v.voltaram && tx.n === v.n && tx.taxa_bruta === v.taxa_bruta && tx.taxa_usada === v.taxa_usada); }
   t('tabela de taxas desenhada (7 grupos)', d.querySelectorAll('#cs-taxas tbody tr').length === 7);
   // lotes recontados do rfm_final

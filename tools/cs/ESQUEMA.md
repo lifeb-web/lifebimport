@@ -47,3 +47,9 @@ O retrato do mês sai do `adaptar_rfm_final.py --snapshot` (mesmo critério). 20
 Regra dura: linha com R$ so existe com 3+ clientes (`nv>=3`). Linha com 1-2 clientes traz so a contagem; o R$ dela sobe para uma linha agrupada (rep+UF+F+R, depois rep+F+R, depois F+R, depois grupo da grade) que so existe com 3+ clientes. O que nao alcanca 3 fica sem R$ proprio e a pagina estima pela media da celula (marcado com ~). A lista so tem contagens: o R$ recuperavel e clientes x media do grupo (central/n de ondas_segmentos). Gerador RECUSA violacao. Testes: tools/cs/tests/t_filtros.mjs (recontagem independente, somas, hash, privacidade em todas as combinacoes rep x cidade x UF).
 Atualizar: mesmo fluxo de sempre (adaptar_rfm_final.py ja grava o cubo).
 Anti-diferenca (01/12 tarde): o R$ da matriz e do retrato do mes = EXATAMENTE a soma do cubo publicado (o R$ dos 5 clientes de grupos <3 nao entra em nenhum numero publico); o gerador recusa se a diferenca for diferente de zero. Contagens (n) de linhas com 1-2 clientes ficam publicadas (sem R$): decisao de produto para os filtros funcionarem.
+
+## Retratos IMUTAVEIS, arredondamento e diferenca entre versoes (01/12 noite)
+- `snapshots/PUBLICADOS.json` guarda o SHA-256 de cada retrato na 1a publicacao. O gerador RECUSA retrato alterado, apagado ou sem registro; o adaptador RECUSA reescrever. Correcao = NOVO retrato (`AAAA-MM-r2.json`, campo `revisao`).
+- Todo R$ publicado (cubo, matriz, ondas) e multiplo de R$ 500 (grupo com menos de 10 clientes) ou R$ 100. A matriz = soma dos grupos ja arredondados.
+- O R$ que sobra de 1-2 clientes numa celula e somado ao maior grupo (3+) da MESMA celula (o total da celula nao muda).
+- O gerador compara a matriz nova com o retrato publicado do mesmo mes: contagens iguais e R$ so com diferenca de arredondamento; senao recusa.

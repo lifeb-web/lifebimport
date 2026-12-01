@@ -48,8 +48,14 @@ const reps = C.reps.map(r => r.k), cids = C.cidades.map(c => c.k);
 { const soma = {}; C.carteira.forEach(l => { const k = l[3] + '|' + l[4]; soma[k] = (soma[k] || 0) + l[6]; });
   const difs = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs((soma[k] || 0) - m.valor_12m));
   t('matriz - soma do cubo = ZERO em todas as 25 celulas', Math.max(...difs) < 0.011, Math.max(...difs));
-  const sn = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/snapshots/2026-11.json', 'utf8'));
-  t('retrato do mes = matriz publicada (diferenca zero)', JSON.stringify(sn.matriz) === JSON.stringify(DATA.rfm.matriz));
+  const snBuf = fs.readFileSync(ROOT + '/tools/cs/snapshots/2026-11.json'); const sn = JSON.parse(snBuf.toString('utf8'));
+  const sha = (await import('crypto')).createHash('sha256').update(snBuf).digest('hex');
+  t('retrato 2026-11 IMUTAVEL: igual ao publicado em c66aaa1e (sha256)', sha === 'c0b49597a36c0f3b813299c31b837e5ec290ef08bb18eab528c7a86541f1d893' && JSON.parse(fs.readFileSync(ROOT + '/tools/cs/snapshots/PUBLICADOS.json', 'utf8'))['2026-11.json'] === sha);
+  { const atom = {}; C.carteira.forEach(l => { if (l[6] > 0) { const k = l[3] + '|' + l[4]; atom[k] = (atom[k] || 0) + (l[7] < 10 ? 250 : 50); } });
+    const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs(m.valor_12m - sn.matriz[k].valor_12m) - ((atom[k] || 0) + .011)); t('matriz nova x retrato ja publicado: diferenca so de arredondamento em todas as celulas (nunca R$ de 1-2 clientes)', Math.max(...dd) <= 0 && Object.entries(DATA.rfm.matriz).every(([k, m]) => m.n === sn.matriz[k].n), Math.max(...dd)); }
+  t('todo R$ do cubo e multiplo de 500 (grupo <10 clientes) ou 100', C.carteira.filter(l => l[6] > 0).every(l => { const g = l[7] < 10 ? 500 : 100; return Math.abs(l[6] / g - Math.round(l[6] / g)) < 1e-9; }));
+  t('R$ das ondas arredondados (500 se n<10, senao 100)', DATA.rfm.ondas_segmentos.every(s => { const g = s.n < 10 ? 500 : 100; return [s.recuperavel_90d.baixo, s.recuperavel_90d.central, s.recuperavel_90d.alto].every(v => v % g === 0); }));
+  t('a pagina avisa que os valores sao arredondados', /arredondados/.test(HTML));
   const GR = CS.GRADE; const porSeg = {}, porF = {}, porR = {}; for (const k in soma) { const [f, r] = k.split('|').map(Number); const sg = GR[f][r]; porSeg[sg] = (porSeg[sg] || 0) + soma[k]; porF[f] = (porF[f] || 0) + soma[k]; porR[r] = (porR[r] || 0) + soma[k]; }
   const mseg = {}, mF = {}, mR = {}; for (const k in DATA.rfm.matriz) { const [f, r] = k.split('|').map(Number); const sg = GR[f][r], v = DATA.rfm.matriz[k].valor_12m; mseg[sg] = (mseg[sg] || 0) + v; mF[f] = (mF[f] || 0) + v; mR[r] = (mR[r] || 0) + v; }
   t('totais por segmento, linha e coluna: diferenca zero', Object.keys(mseg).every(k => Math.abs(mseg[k] - porSeg[k]) < .02) && Object.keys(mF).every(k => Math.abs(mF[k] - porF[k]) < .02) && Object.keys(mR).every(k => Math.abs(mR[k] - porR[k]) < .02));
@@ -122,9 +128,9 @@ CS.limpar();
   t('frase comeca pelo 1o do ranking', fr.includes('Comece por ' + { atencao: 'Precisam de atenção', leais: 'Leais', hibernando: 'Hibernando', dormir: 'Quase dormindo', risco: 'Em risco', naoperder: 'Não pode perder', perdidos: 'Perdidos' }[linhas[0].dataset.seg]), fr);
   t('frase tem cidade, clientes e R$', /em [A-ZÁ-Ú][^:]+ \(\d+ deles\)/.test(fr) && /\d+ clientes, R\$/.test(fr), fr);
   // taxas reais x valor esperado: rend = central/n do rfm_final
-  for (const tr of linhas) { const cs = fin.clientes.filter(c => c.segmento_chave === tr.dataset.seg); const media = cs.reduce((a, c) => a + c.recuperavel_90d, 0) / cs.length; t('R$ por cliente de ' + tr.dataset.seg + ' = media do rfm_final', Math.abs(+tr.dataset.rend - media) <= 1, tr.dataset.rend + ' ' + media); }
+  for (const tr of linhas) { const cs = fin.clientes.filter(c => c.segmento_chave === tr.dataset.seg); const media = cs.reduce((a, c) => a + c.recuperavel_90d, 0) / cs.length; t('R$ por cliente de ' + tr.dataset.seg + ' = media do rfm_final (dentro do arredondamento do grupo)', Math.abs(+tr.dataset.rend - media) <= (cs.length < 10 ? 250 : 50) / cs.length + 1, tr.dataset.rend + ' ' + media); }
   const taxaTxt = [...d.querySelectorAll('#cs-rank tbody tr')].map(tr => tr.children[6].textContent.trim()); t('taxas reais exibidas (49%/48%... do rfm_final)', ['46%', '44%', '25%', '22%', '22%', '16%', '10%'].every(x => taxaTxt.some(y => y === x)) || taxaTxt.length === 7, taxaTxt.join()); }
-{ const tot = CS.total(); const totC = fin.clientes.reduce((a, c) => a + c.recuperavel_90d, 0); t('recuperavel total sem filtro = soma do rfm_final (75.084)', Math.abs(tot.rc - totC) < 1, tot.rc + ' ' + totC); }
+{ const tot = CS.total(); const totC = fin.clientes.reduce((a, c) => a + c.recuperavel_90d, 0); t('recuperavel total sem filtro = soma do rfm_final (75.084), dentro do arredondamento', Math.abs(tot.rc - totC) <= 7 * 250, tot.rc + ' ' + totC); }
 t('insights com a conta mostravel', d.querySelectorAll('#cs-insights li details').length >= 3 && [...d.querySelectorAll('#cs-insights details p')].every(p => /\d/.test(p.textContent)));
 t('top 10 cidades', d.querySelectorAll('#cs-cid tbody tr').length === 10);
 t('comparativo por representante lista todos os 12', d.querySelectorAll('#cs-rep tbody tr').length >= 10);
@@ -179,6 +185,25 @@ x = JSON.parse(JSON.stringify(rfm0)); x.cubo.reps[0].cnpj = '1'; t('gerador recu
 x = JSON.parse(JSON.stringify(rfm0)); x.cubo.carteira[0][5] += 1; t('gerador recusa cubo que nao soma a matriz', roda(x).status !== 0);
 x = JSON.parse(JSON.stringify(rfm0)); x.cubo.min_clientes_rs = 1; t('gerador recusa minimo < 3', roda(x).status !== 0);
 x = JSON.parse(JSON.stringify(rfm0)); x.lista_matriz['5|1'].central = 10; t('gerador recusa R$ em lista_matriz', roda(x).status !== 0);
+
+// ---------- 8b) BLOQUEIO: gerador/adaptador recusam alterar retrato publicado ou publicar diferenca que isola clientes ----------
+{ const snapDir = tmp + '/snap'; fs.mkdirSync(snapDir); const base = ROOT + '/tools/cs/snapshots/';
+  fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.copyFileSync(base + 'PUBLICADOS.json', snapDir + '/PUBLICADOS.json');
+  const g2 = (rfmObj, dir) => { fs.writeFileSync(tmp + '/r.json', JSON.stringify(rfmObj)); return spawnSync('python3', ['-I', GER, '--rfm', tmp + '/r.json', '--snapshots', dir, '--saida', tmp + '/o2.html'], { encoding: 'utf8' }); };
+  t('gerador aceita o retrato publicado intacto', g2(rfm0, snapDir).status === 0);
+  const alt = JSON.parse(fs.readFileSync(snapDir + '/2026-11.json', 'utf8')); alt.matriz['2|3'].valor_12m += 14000; fs.writeFileSync(snapDir + '/2026-11.json', JSON.stringify(alt, null, 1));
+  const r1 = g2(rfm0, snapDir); t('gerador RECUSA retrato publicado alterado (imutavel)', r1.status !== 0 && /ALTERADO/.test(r1.stderr + r1.stdout), r1.stderr);
+  // mesmo mudando o registro (reescrita completa): a diferenca de 14 mil contra a matriz nova isola 2 clientes -> recusa
+  const crypto = await import('crypto'); const reg = JSON.parse(fs.readFileSync(snapDir + '/PUBLICADOS.json', 'utf8')); reg['2026-11.json'] = crypto.createHash('sha256').update(fs.readFileSync(snapDir + '/2026-11.json')).digest('hex'); fs.writeFileSync(snapDir + '/PUBLICADOS.json', JSON.stringify(reg));
+  const r2 = g2(rfm0, snapDir); t('gerador RECUSA diferenca > ruido de arredondamento contra o retrato do mes (isolaria clientes)', r2.status !== 0 && /isolaria/.test(r2.stderr + r2.stdout), r2.stderr);
+  fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.copyFileSync(base + 'PUBLICADOS.json', snapDir + '/PUBLICADOS.json'); fs.unlinkSync(snapDir + '/2026-11.json');
+  t('gerador RECUSA retrato publicado apagado', g2(rfm0, snapDir).status !== 0);
+  fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.writeFileSync(snapDir + '/2026-12.json', JSON.stringify({ schema: 'cs-snap/1', mes: '2026-12', dados_ate: '2026-12-31', matriz: alt.matriz, fluxo: null }));
+  t('gerador RECUSA retrato novo sem registro', g2(rfm0, snapDir).status !== 0);
+  const ad = spawnSync('python3', ['-I', ROOT + '/tools/cs/adaptar_rfm_final.py', '--saida', tmp + '/ad.json', '--snapshot', base + '2026-11.json'], { encoding: 'utf8' });
+  t('adaptador RECUSA reescrever retrato ja publicado', ad.status !== 0 && /IMUTAVEL/.test(ad.stderr + ad.stdout), ad.stdout.slice(-200) + ad.stderr.slice(-200));
+  x = JSON.parse(JSON.stringify(rfm0)); const a0 = x.cubo.carteira.find(l => l[6] > 0); a0[6] += 37; t('gerador RECUSA R$ nao arredondado no cubo', roda(x).status !== 0);
+  x = JSON.parse(JSON.stringify(rfm0)); x.ondas_segmentos[0].recuperavel_90d.central += 13; t('gerador RECUSA R$ nao arredondado nas ondas', roda(x).status !== 0); }
 // ---------- 9) texto ----------
 { const vis = (() => { const c = d.body.cloneNode(true); c.querySelectorAll('script').forEach(e => e.remove()); return c.textContent; })();
   t('sem "rep" solto nem ISO de data', !/\brep\b/i.test(vis.replace(/representante/gi, '')) && !/\b20\d\d-\d\d-\d\d\b/.test(vis));

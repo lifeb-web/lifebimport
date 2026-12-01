@@ -466,7 +466,7 @@ function htmlComparar(){
   else{
     h+='<div class="scroll"><table class="tb" id="cs-rep"><thead><tr><th>Representante</th><th>Carteira</th><th>Parados</th><th>% parada</th><th class="hide-m">Na lista</th><th>Recuperável '+tip('recuperavel')+'</th></tr></thead><tbody>';
     rows.forEach(function(x){var f=x.f,p=f.n?f.par/f.n:0;
-      h+='<tr data-rep="'+x.k+'" data-n="'+f.n+'" data-par="'+f.par+'" data-l="'+f.l+'"><td>'+esc(x.k==='__sem'?'Sem representante':nomeRep(x.k))+'</td><td>'+nf.format(f.n)+'</td><td>'+nf.format(f.par)+'</td><td><span class="pb"><i style="width:'+Math.round(p*100)+'%"></i></span> '+(f.n>=3?pct(p):'<3')+'</td><td class="hide-m">'+nf.format(f.l)+'</td><td>'+(f.l?rsG(f.l,f.rc):'-')+'</td></tr>';});
+      h+='<tr data-rep="'+x.k+'" data-n="'+f.n+'" data-par="'+f.par+'" data-l="'+f.l+'"><td>'+esc(x.k==='__sem'?'Sem representante':nomeRep(x.k))+'</td><td>'+(f.n>=3?nf.format(f.n):'<3')+'</td><td>'+(f.par>=3?nf.format(f.par):(f.par?'<3':'0'))+'</td><td><span class="pb"><i style="width:'+Math.round(p*100)+'%"></i></span> '+(f.n>=3?pct(p):'<3')+'</td><td class="hide-m">'+nf.format(f.l)+'</td><td>'+(f.l?rsG(f.l,f.rc):'-')+'</td></tr>';});
     h+='</tbody></table></div><p class="nota">Parados = sem comprar há mais de 90 dias. % parada = parados ÷ carteira. Recuperável = clientes da lista × R$ por cliente do grupo. “&lt;3” = grupo com menos de 3 clientes, sem valor em R$.</p>';
   }
   var gc=agrupar(function(l){return l[1]>=0&&CIDK[l[1]]!=='sem-cidade'?CIDK[l[1]]:null;}),cs=[];
@@ -498,7 +498,7 @@ function htmlMatriz(){
     h+='<tr><th scope="row" class="rl">F'+f+(f===5?'+':'')+'</th>';
     for(r=1;r<=5;r++){
       var c=by[f+'|'+r],sg=SEG[c.seg],v=(c.n<3&&S.modo!=='clientes'&&S.modo!=='pct')?0:val(c),o=ondaDe(c.seg),main,sec,pq=c.n>0&&c.n<3,e=m[f+'|'+r].est;
-      if(S.modo==='clientes'){main=nf.format(c.n);sec=c.n?rsC(c.n,c.v,e,mob):'-';}
+      if(S.modo==='clientes'){main=pq?'<3':nf.format(c.n);sec=c.n?rsC(c.n,c.v,e,mob):'-';}
       else if(S.modo==='receita'){main=c.n?rsC(c.n,c.v,e,mob):'-';sec=nf.format(c.n)+' cl.';}
       else if(S.modo==='ticket'){main=c.n?(pq?'<3':(e?'~':'')+compacto(c.v/c.n,mob)):'-';sec=nf.format(c.n)+' cl.';}
       else{main=pct(tn?c.n/tn:0);sec=nf.format(c.n)+' cl.';}
@@ -511,7 +511,7 @@ function htmlMatriz(){
   }
   h+='</tbody></table>';
   h+='<div class="leg" aria-label="Cores dos grupos">'+SEGS.map(function(s){return '<span><i class="dot" style="background:'+s.c+'"></i>'+esc(s.n)+'</span>';}).join('')+'<span><b class="ob" style="position:static;display:inline-block">1</b> = onda do Sucesso do Cliente '+tip('onda')+'</span></div>';
-  h+='<p class="nota">Compra = um dia com pedido nos ERPs (vários pedidos no mesmo dia contam como uma) ou um mês com faturamento no histórico do Bruno. Valores em R$ (mil = milhares, mi = milhões). Valor = pedidos dos últimos 12 meses até '+dmy(DATA.rfm.dados_ate)+'. “&lt;3” = menos de 3 clientes: o valor fica oculto. “~” = estimativa '+tip('estimado')+'.</p>';
+  h+='<p class="nota">Compra = um dia com pedido nos ERPs (vários pedidos no mesmo dia contam como uma) ou um mês com faturamento no histórico do Bruno. Valores em R$ (mil = milhares, mi = milhões). Valor = pedidos dos últimos 12 meses até '+dmy(DATA.rfm.dados_ate)+'. “&lt;3” = menos de 3 clientes: o valor fica oculto. “~” = estimativa '+tip('estimado')+'. Valores em R$ arredondados (R$ 500 em grupos com menos de 10 clientes, R$ 100 nos demais).</p>';
   return '<section class="card" id="cs-matriz">'+h+'</section>';
 }
 function htmlSegmentos(){
@@ -577,7 +577,7 @@ function htmlCobertura(){
    '<ul class="lim"><li><b>Estado:</b> '+p(cb.com_uf)+' dos '+nf.format(cb.clientes)+' clientes têm estado.</li>'+
    '<li><b>Cidade:</b> '+p(cb.com_cidade)+' ('+nf.format(cb.com_cidade)+') têm cidade; os outros aparecem como “Sem cidade no cadastro”.</li>'+
    '<li><b>Representante de campo:</b> '+p(cb.com_representante_de_campo)+' ('+nf.format(cb.com_representante_de_campo)+') estão na carteira de um representante de campo; o restante (lojas da própria empresa, marketplace e outros) está em “Outros”.</li>'+
-   '<li><b>Proteção:</b> um grupo com menos de 3 clientes nunca mostra R$ e o R$ de poucos clientes soltos fica de fora dos totais (por isso o total em R$ é um pouco menor que o real). O valor desses clientes só aparece somado em grupos maiores ou como estimativa pela média da carteira (marcada com ~).</li></ul></section>';
+   '<li><b>Proteção:</b> os valores em R$ são arredondados (R$ 500 em grupos com menos de 10 clientes, R$ 100 nos demais), um grupo com menos de 3 clientes nunca mostra R$ e o R$ de poucos clientes soltos fica de fora dos totais (por isso o total em R$ é um pouco menor que o real). O valor desses clientes só aparece somado em grupos maiores ou como estimativa pela média da carteira (marcada com ~).</li></ul></section>';
 }
 
 // ---------- FILTROS (interface) ----------

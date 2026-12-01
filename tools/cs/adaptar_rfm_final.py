@@ -8,7 +8,7 @@ meses com faturamento (historico mensal do Bruno), 5 = 5 ou mais. R pela grade f
 SAIDA: so numeros agregados. Le CNPJ/nome em memoria; NUNCA grava CNPJ, nome, telefone, dealId, cidade de cliente.
 Uso: python3 -I tools/cs/adaptar_rfm_final.py --saida tools/cs/dados/rfm_agregado.json [--snapshot tools/cs/snapshots/2026-11.json]
 """
-import argparse, datetime, json, os, sys
+import argparse, datetime, json, os, re, sys
 
 PASTA = '/Users/robertmarques/mineracao-dados/reativ_faixas/'
 GRADE = {5: {1: 'naoperder', 2: 'naoperder', 3: 'leais', 4: 'leais', 5: 'campeoes'},
@@ -95,10 +95,26 @@ def monta_cubo(itens, nmedidas):
     p1 = subir(pend, lambda p: (p[0], p[2], p[3], p[4]), lambda k, g: [k[0], -1, k[1], k[2], k[3]])
     p2 = subir(p1, lambda p: (p[0], p[3], p[4]), lambda k, g: [k[0], -1, -1, k[1], k[2]])
     p3 = subir(p2, lambda p: (p[3], p[4]), lambda k, g: [-1, -1, -1, k[0], k[1]])
-    p4 = subir(p3, lambda p: seg(p), lambda k, g: [-1, -1, -1, g[3], g[4]])
+    # nivel 4: o que sobrou na celula (F,R) e somado ao MAIOR grupo (3+ clientes) da MESMA celula: o total da celula continua exato
+    # e nenhum R$ de 1-2 clientes fica isolado (o grupo que recebe o R$ passa a ter nv maior que n).
+    sobra = []
+    for pp in p3:
+        alvos = [l for l in linhas if l[3] == pp[3] and l[4] == pp[4] and l[-1] >= NMIN and l[6] > 0]
+        if not alvos:
+            sobra.append(pp); continue
+        t = max(alvos, key=lambda l: l[-1])
+        for i in range(nmedidas):
+            t[6 + i] = round(t[6 + i] + pp[5][i + 1], 2)
+        t[-1] += pp[5][0]
+    p4 = subir(sobra, lambda p: seg(p), lambda k, g: [-1, -1, -1, g[3], g[4]])
     descartados = sum(x[5][0] for x in p4)
     linhas.sort(key=lambda l: (l[0], l[1], l[2], l[3], l[4]))
     return linhas, descartados
+
+
+def arred_g(v, n):
+    g = 500 if n < 10 else 100
+    return float(round(v / g) * g)
 
 
 def faixa_r(d):
@@ -181,6 +197,10 @@ def main():
         oficial = [v for k, v in resumo['tot'].items() if NOME_SEG[k] == s['seg']][0]
         if oficial[0] != s['n']:
             sys.exit('ERRO: n da lista difere do resumo oficial em ' + s['seg'])
+    for s_ in segs_onda:
+        s_['valor_12m'] = arred_g(s_['valor_12m'], s_['n'])
+        for q_ in ('central', 'baixo', 'alto'):
+            s_['recuperavel_90d'][q_] = arred_g(s_['recuperavel_90d'][q_], s_['n'])
     taxas = {NOME_SEG[k]: {'voltaram': v['voltaram'], 'n': v['n'], 'taxa_bruta': v['taxa_bruta'], 'taxa_usada': v['taxa_usada']}
              for k, v in fin['taxas'].items()}
 
@@ -209,6 +229,14 @@ def main():
     lin_l = sorted([list(k) + [n] for k, n in cel_l.items()]); desc_l = 0
     # ANTI-DIFERENCA: todo R$ publico da matriz vem SO do cubo publicado (sem o R$ dos clientes que nao alcancaram 3 no grupo),
     # senao (matriz - soma do cubo) isolaria o R$ de 1-2 clientes. A diferenca publicada tem de ser ZERO.
+    # ARREDONDAMENTO: R$ publicado em multiplos de 500 (grupo com menos de 10 clientes) ou 100 (demais); impede isolar 1-2 clientes
+    # por diferenca entre versoes. A matriz e a SOMA dos grupos ja arredondados.
+    def arred(v, n):
+        g = 500 if n < 10 else 100
+        return float(round(v / g) * g)
+    for l_ in lin_c:
+        if l_[6] > 0:
+            l_[6] = arred(l_[6], l_[7])
     soma_cel = {}
     for l_ in lin_c:
         soma_cel[f'{l_[3]}|{l_[4]}'] = soma_cel.get(f'{l_[3]}|{l_[4]}', 0.0) + l_[6]
@@ -235,10 +263,21 @@ def main():
     json.dump(saida, open(a.saida, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('gravado', a.saida, '| carteira', total, '| lista', sum(s['n'] for s in segs_onda), '| lotes', [sum(v['n'] for v in l['matriz'].values()) for l in lotes], 'uniao', uniao, '| cubo', len(lin_c), len(lin_l), 'descartados', desc_c, desc_l, cubo['cobertura'])
     if a.snapshot:
+        import hashlib
+        reg_p = os.path.join(os.path.dirname(os.path.abspath(a.snapshot)), 'PUBLICADOS.json')
+        reg = json.load(open(reg_p, encoding='utf-8')) if os.path.exists(reg_p) else {}
+        nome_s = os.path.basename(a.snapshot)
+        if os.path.exists(a.snapshot) or nome_s in reg:
+            sys.exit(f'ERRO: o retrato {nome_s} ja foi publicado e e IMUTAVEL. Correcao entra como NOVO retrato (ex.: AAAA-MM-r2.json com "revisao": 2), nunca reescrevendo o anterior.')
         os.makedirs(os.path.dirname(os.path.abspath(a.snapshot)), exist_ok=True)
-        json.dump({'schema': 'cs-snap/1', 'mes': ref[:7], 'dados_ate': ref, 'matriz': matriz, 'fluxo': None},
-                  open(a.snapshot, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        print('gravado', a.snapshot)
+        snap = {'schema': 'cs-snap/1', 'mes': ref[:7], 'dados_ate': ref, 'matriz': matriz, 'fluxo': None}
+        m_ = re.search(r'-r(\d+)\.json$', nome_s)
+        if m_:
+            snap['revisao'] = int(m_.group(1))
+        json.dump(snap, open(a.snapshot, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        reg[nome_s] = hashlib.sha256(open(a.snapshot, 'rb').read()).hexdigest()
+        json.dump(reg, open(reg_p, 'w', encoding='utf-8'), indent=1)
+        print('gravado', a.snapshot, '(imutavel a partir de agora)')
 
 
 if __name__ == '__main__':
