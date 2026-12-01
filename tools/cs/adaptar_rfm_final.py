@@ -207,6 +207,13 @@ def main():
     for r_, c_, u_, F_, R_, _ms in idx(itens_l):
         cel_l[(r_, c_, u_, F_, R_)] = cel_l.get((r_, c_, u_, F_, R_), 0) + 1
     lin_l = sorted([list(k) + [n] for k, n in cel_l.items()]); desc_l = 0
+    # ANTI-DIFERENCA: todo R$ publico da matriz vem SO do cubo publicado (sem o R$ dos clientes que nao alcancaram 3 no grupo),
+    # senao (matriz - soma do cubo) isolaria o R$ de 1-2 clientes. A diferenca publicada tem de ser ZERO.
+    soma_cel = {}
+    for l_ in lin_c:
+        soma_cel[f'{l_[3]}|{l_[4]}'] = soma_cel.get(f'{l_[3]}|{l_[4]}', 0.0) + l_[6]
+    for k_, m_ in matriz.items():
+        m_['valor_12m'] = round(soma_cel.get(k_, 0.0), 2)
     cubo = {'reps': [{'k': k, 'nome': reps[k]} for k in rk], 'cidades': [{'k': k, 'nome': cids[k][0], 'uf': cids[k][1]} for k in ck],
             'ufs': ufs, 'min_clientes_rs': NMIN,
             'carteira': lin_c, 'lista': lin_l, 'descartados': {'carteira': desc_c, 'lista': desc_l},

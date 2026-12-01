@@ -106,10 +106,10 @@ def valida_cubo(c, matriz, lista_matriz):
     for k, m in matriz.items():
         if tot.get(k, [0, 0.0])[0] != m['n']:
             raise Erro(f'cubo.carteira: contagem da celula {k} nao soma a matriz')
-    # R$: linhas agrupadas do nivel 4 podem ficar na celula de outro membro do MESMO grupo; confere o total
-    totv = sum(t[1] for t in tot.values()); mv = sum(m['valor_12m'] for m in matriz.values())
-    if totv > mv + 5.0:
-        raise Erro(f'cubo.carteira: R$ total {totv} maior que a matriz {mv}')
+    # ANTI-DIFERENCA: o R$ da matriz tem de ser EXATAMENTE a soma do cubo, celula por celula (diferenca publicada = zero)
+    for k, m in matriz.items():
+        if abs(tot.get(k, [0, 0.0])[1] - m['valor_12m']) > 0.011:
+            raise Erro(f'cubo.carteira: R$ da celula {k} difere da matriz ({tot.get(k)} x {m["valor_12m"]}): subtracao isolaria clientes')
     totl = {}
     for i, l in enumerate(c['lista']):
         o = f'cubo.lista[{i}]'
@@ -232,6 +232,8 @@ def main():
         if a.snapshots:
             for f in sorted(glob.glob(os.path.join(a.snapshots, '????-??.json'))):
                 s = json.load(open(f, encoding='utf-8')); valida_snap(s, f); snaps.append(s)
+                if s['mes'] == rfm['dados_ate'][:7] and s['matriz'] != rfm['matriz']:
+                    raise Erro(f'{f}: retrato do mes corrente difere da matriz publicada (a diferenca isolaria clientes)')
     except Erro as e:
         sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: ' + str(e))
     dados = {'rfm': rfm, 'status': status, 'snapshots': snaps}

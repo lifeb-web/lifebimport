@@ -301,7 +301,7 @@ var ONDA_SEG = {}, REC = {}, GLOB = {};
 (function(){
   if(!DATA||!DATA.rfm) return;
   DATA.rfm.ondas_segmentos.forEach(function(s){ONDA_SEG[s.seg]=s.onda;REC[s.seg]={c:s.recuperavel_90d.central/s.n,b:s.recuperavel_90d.baixo/s.n,a:s.recuperavel_90d.alto/s.n,n:s.n};});
-  var m=DATA.rfm.matriz;for(var k in m)GLOB[k]={n:m[k].n,v:m[k].valor_12m};
+  var m=DATA.rfm.matriz;for(var k in m)GLOB[k]={n:m[k].n,v:m[k].valor_12m,nv:0};(DATA.rfm.cubo?DATA.rfm.cubo.carteira:[]).forEach(function(l){GLOB[l[3]+'|'+l[4]].nv+=l[7];});
 })();
 function filtroAtivo(){return DIMS.some(function(d){return FILT[d].length>0;});}
 function casa(l){
@@ -326,9 +326,9 @@ function agrupar(keyFn){
 // valor de UMA celula: R$ direto (so de grupos com 3+ clientes) + estimativa (media global da celula) para quem nao tem R$ direto
 function valCelula(k,x){
   if(!x.n)return {v:0,est:false};
-  if(!filtroAtivo()&&GLOB[k]&&GLOB[k].n===x.n)return {v:GLOB[k].v,est:false};   // sem filtro: valor exato da celula
+  if(!filtroAtivo()&&GLOB[k]&&GLOB[k].n===x.n)return {v:GLOB[k].v,est:false};   // sem filtro: valor publicado da celula (nao inclui os poucos clientes de grupos pequenos)
   var nv=Math.min(x.nv,x.n),v=x.nv>x.n?x.v*x.n/x.nv:x.v,falta=x.n-nv,gl=GLOB[k];
-  if(falta>0&&gl&&gl.n)v+=falta*gl.v/gl.n;
+  if(falta>0&&gl&&gl.nv)v+=falta*gl.v/gl.nv;
   return {v:v,est:falta>0};
 }
 function fechar(cells){
@@ -577,7 +577,7 @@ function htmlCobertura(){
    '<ul class="lim"><li><b>Estado:</b> '+p(cb.com_uf)+' dos '+nf.format(cb.clientes)+' clientes têm estado.</li>'+
    '<li><b>Cidade:</b> '+p(cb.com_cidade)+' ('+nf.format(cb.com_cidade)+') têm cidade; os outros aparecem como “Sem cidade no cadastro”.</li>'+
    '<li><b>Representante de campo:</b> '+p(cb.com_representante_de_campo)+' ('+nf.format(cb.com_representante_de_campo)+') estão na carteira de um representante de campo; o restante (lojas da própria empresa, marketplace e outros) está em “Outros”.</li>'+
-   '<li><b>Proteção:</b> um grupo com menos de 3 clientes nunca mostra R$. O valor desses clientes só aparece somado em grupos maiores ou como estimativa pela média da carteira (marcada com ~).</li></ul></section>';
+   '<li><b>Proteção:</b> um grupo com menos de 3 clientes nunca mostra R$ e o R$ de poucos clientes soltos fica de fora dos totais (por isso o total em R$ é um pouco menor que o real). O valor desses clientes só aparece somado em grupos maiores ou como estimativa pela média da carteira (marcada com ~).</li></ul></section>';
 }
 
 // ---------- FILTROS (interface) ----------

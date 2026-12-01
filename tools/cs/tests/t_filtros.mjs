@@ -42,10 +42,32 @@ t('cubo: lista so tem contagem (6 campos por linha)', C.lista.every(l => l.lengt
 t('cubo: min 3', C.min_clientes_rs >= 3);
 t('celulas globais com R$ tem 3+ clientes', Object.values(DATA.rfm.matriz).every(m => m.n === 0 || m.n >= 3 || m.valor_12m === 0), JSON.stringify(Object.values(DATA.rfm.matriz).filter(m => m.n > 0 && m.n < 3)));
 t('lista_matriz e lotes: so contagem, sem R$', Object.values(DATA.rfm.lista_matriz).every(c => Object.keys(c).join() === 'n') && DATA.rfm.lotes.every(l => Object.values(l.matriz).every(c => Object.keys(c).join() === 'n')));
+
+const reps = C.reps.map(r => r.k), cids = C.cidades.map(c => c.k);
+// ---------- 2b) ANTI-DIFERENCA: nenhum numero publicado, subtraido de outro, isola 1-2 clientes ----------
+{ const soma = {}; C.carteira.forEach(l => { const k = l[3] + '|' + l[4]; soma[k] = (soma[k] || 0) + l[6]; });
+  const difs = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs((soma[k] || 0) - m.valor_12m));
+  t('matriz - soma do cubo = ZERO em todas as 25 celulas', Math.max(...difs) < 0.011, Math.max(...difs));
+  const sn = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/snapshots/2026-11.json', 'utf8'));
+  t('retrato do mes = matriz publicada (diferenca zero)', JSON.stringify(sn.matriz) === JSON.stringify(DATA.rfm.matriz));
+  const GR = CS.GRADE; const porSeg = {}, porF = {}, porR = {}; for (const k in soma) { const [f, r] = k.split('|').map(Number); const sg = GR[f][r]; porSeg[sg] = (porSeg[sg] || 0) + soma[k]; porF[f] = (porF[f] || 0) + soma[k]; porR[r] = (porR[r] || 0) + soma[k]; }
+  const mseg = {}, mF = {}, mR = {}; for (const k in DATA.rfm.matriz) { const [f, r] = k.split('|').map(Number); const sg = GR[f][r], v = DATA.rfm.matriz[k].valor_12m; mseg[sg] = (mseg[sg] || 0) + v; mF[f] = (mF[f] || 0) + v; mR[r] = (mR[r] || 0) + v; }
+  t('totais por segmento, linha e coluna: diferenca zero', Object.keys(mseg).every(k => Math.abs(mseg[k] - porSeg[k]) < .02) && Object.keys(mF).every(k => Math.abs(mF[k] - porF[k]) < .02) && Object.keys(mR).every(k => Math.abs(mR[k] - porR[k]) < .02));
+  // toda "atomo" de R$ (linha do cubo com R$) vem de 3+ clientes, e nenhuma linha de 1-2 clientes carrega R$
+  t('todo atomo de R$ vem de 3+ clientes', C.carteira.filter(l => l[6] > 0).every(l => l[7] >= 3));
+  // exaustivo (sem renderizar): para TODA combinacao rep x cidade x UF x onda x segmento, o R$ de cada celula = soma de atomos (>=3 clientes) + estimativa so de contagens publicas
+  let comb = 0, ruim = 0; const sgs = CS.SEGS.map(s => s.k);
+  for (const r of [null, ...reps]) for (const c of [null, ...cids]) for (const u of [null, 'GO', 'DF']) for (const o of [null, '1', '2', '3']) for (const sg of [null, ...sgs]) {
+    if (c && u) { const cu = C.cidades.find(x => x.k === c).uf; if (cu !== u) continue; }
+    CS.definir({ rep: r ? [r] : [], cidade: c ? [c] : [], uf: u ? [u] : [], onda: o ? [o] : [], seg: sg ? [sg] : [] });
+    const g = CS.agrupar(() => 'x').x; if (!g) continue; comb++;
+    for (const k in g) { const x = g[k]; if (x.v > 0 && x.nv < 3) ruim++; }
+  }
+  t('exaustivo: ' + comb + ' combinacoes rep x cidade x UF x onda x segmento, nenhuma celula carrega R$ de menos de 3 clientes', ruim === 0, ruim);
+  CS.definir(null); }
 // ---------- 3) FILTROS somam ----------
 const N = () => CS.total().n, Lc = () => CS.total().l;
 CS.limpar(); t('sem filtro: 1151 e 265', N() === 1151 && Lc() === 265);
-const reps = C.reps.map(r => r.k), cids = C.cidades.map(c => c.k);
 { let s = 0, sl = 0; for (const r of reps) { CS.definir({ rep: [r] }); s += N(); sl += Lc(); const esp = Object.entries(esperadoC).filter(([k]) => k.split('|')[0] === r).reduce((a, [, v]) => a + v, 0); if (N() !== esp) t('rep ' + r + ' = recontagem', false, N() + ' ' + esp); }
   t('soma dos representantes = 1151 e lista 265', s === 1151 && sl === 265, s + ' ' + sl); }
 { let s = 0, sl = 0; for (const c of cids) { CS.definir({ cidade: [c] }); s += N(); sl += Lc(); } t('soma das cidades = 1151 (inclui "Sem cidade")', s === 1151 && sl === 265, s + ' ' + sl); }
