@@ -53,3 +53,9 @@ Anti-diferenca (01/12 tarde): o R$ da matriz e do retrato do mes = EXATAMENTE a 
 - Todo R$ publicado (cubo, matriz, ondas) e multiplo de R$ 500 (grupo com menos de 10 clientes) ou R$ 100. A matriz = soma dos grupos ja arredondados.
 - O R$ que sobra de 1-2 clientes numa celula e somado ao maior grupo (3+) da MESMA celula (o total da celula nao muda).
 - O gerador compara a matriz nova com o retrato publicado do mesmo mes: contagens iguais e R$ so com diferenca de arredondamento; senao recusa.
+
+## Terceira rodada (01/12 noite): contagens mascaradas e historico no conjunto de diferenciacao
+- Tela: contagem de grupo com 1-2 clientes aparece SEMPRE como "<3" (texto, aria-label e data-*); `data-central`/`data-c` valem 0 quando n<3.
+- Matriz = total real da celula arredondado pelo passo da CELULA; diferenca para versao exata ja publicada <= meio passo (R$ 250 se n<10, R$ 50 nas demais).
+- `snapshots/historico_publicado.json` = matrizes das versoes ja publicadas (c66aaa1e, 0f77b787). O gerador compara a matriz nova com TODAS (celulas de vazamento conhecido e inevitavel listadas) e com TODAS as revisoes de retrato do mes (`????-??*.json`). Retrato novo (nao legado) tem de estar arredondado.
+- No JSON bruto embutido, as linhas do cubo com 1-2 clientes ainda trazem a contagem exata (sem R$): so some se o Robert aceitar perder exatidao dos filtros em cidades pequenas.

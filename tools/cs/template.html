@@ -351,6 +351,8 @@ function ehLote(id,l){
   var rep=l[0]>=0?REPK[l[0]]:'',cid=l[1]>=0?CIDK[l[1]]:'';
   return id==='washington_f5f4'?(rep==='washington'&&l[3]>=4):(cid==='anapolis');
 }
+function cn(n){return (n>0&&n<3)?'<3':nf.format(n);}
+function dn(n){return (n>0&&n<3)?'<3':String(n);}
 function nomeRep(k){var i=REPK.indexOf(k);return i<0?k:CUBO.reps[i].nome;}
 function nomeCid(k){var i=CIDK.indexOf(k);return i<0?k:CUBO.cidades[i].nome;}
 function lerQuery(q){
@@ -399,9 +401,9 @@ function matrizFiltrada(){
 function htmlKpis(){
   var t=total(),T=totais(),af=filtroAtivo();
   return '<section class="kpis" id="cs-kpis" aria-label="Resumo">'+
-   '<div class="kpi"><small>Clientes '+(af?'no filtro':'na carteira')+'</small><b>'+nf.format(t.n)+'</b><span>'+(af?'de '+nf.format(T.n)+' na carteira GO/DF':'GO/DF, com compra em 24 meses')+'</span></div>'+
+   '<div class="kpi"><small>Clientes '+(af?'no filtro':'na carteira')+'</small><b>'+cn(t.n)+'</b><span>'+(af?'de '+nf.format(T.n)+' na carteira GO/DF':'GO/DF, com compra em 24 meses')+'</span></div>'+
    '<div class="kpi"><small>Comprado em 12 meses</small><b>'+(t.n?rsC(t.n,t.v,t.est):'-')+'</b><span>até '+dmy(DATA.rfm.dados_ate)+'</span></div>'+
-   '<div class="kpi"><small>Na lista do Sucesso do Cliente</small><b>'+nf.format(t.l)+'</b><span>parados há mais de 90 dias '+tip('parado')+'</span></div>'+
+   '<div class="kpi"><small>Na lista do Sucesso do Cliente</small><b>'+cn(t.l)+'</b><span>parados há mais de 90 dias '+tip('parado')+'</span></div>'+
    '<div class="kpi"><small>Recuperável em 90 dias '+tip('recuperavel')+'</small><b>'+(t.l?rsG(t.l,t.rc):'-')+'</b><span>'+(t.l>=3?'faixa '+compacto(t.rb)+' a '+compacto(t.ra):'sem lista suficiente neste filtro')+'</span></div>'+
    '</section>';
 }
@@ -424,7 +426,7 @@ function htmlComecar(){
     var onde=a.cid?(' em '+esc(nomeCid(a.cid.k))+' ('+a.cid.q+' deles)'):'';
     h+='<p class="destaque" id="cs-comecar-frase"><b>Comece por '+esc(SEG[a.seg].n)+onde+':</b> '+nf.format(a.n)+' clientes, '+(af?'~':'')+compacto(a.total)+' recuperáveis em 90 dias, cerca de '+brl(a.rend)+' por cliente contatado.</p>';
     h+='<div class="scroll"><table class="tb" id="cs-rank"><thead><tr><th>Ordem</th><th>Grupo</th><th class="hide-m">Onda</th><th>Clientes</th><th>R$ por cliente</th><th>Recuperável</th><th class="hide-m">Taxa de volta '+tip('taxa')+'</th></tr></thead><tbody>';
-    itens.forEach(function(x,i){h+='<tr data-seg="'+x.seg+'" data-n="'+x.n+'" data-rend="'+Math.round(x.rend)+'"><td>'+(i+1)+'º</td><td><i class="dot" style="background:'+SEG[x.seg].c+'"></i> '+esc(SEG[x.seg].n)+'</td><td class="hide-m">'+x.onda+'</td><td>'+nf.format(x.n)+'</td><td>'+brl(x.rend)+'</td><td>'+(af?'~':'')+compacto(x.total)+'</td><td class="hide-m">'+(x.taxa==null?'-':pct(x.taxa))+'</td></tr>';});
+    itens.forEach(function(x,i){h+='<tr data-seg="'+x.seg+'" data-n="'+x.n+'" data-rend="'+Math.round(x.rend)+'"><td>'+(i+1)+'º</td><td><i class="dot" style="background:'+SEG[x.seg].c+'"></i> '+esc(SEG[x.seg].n)+'</td><td class="hide-m on">'+x.onda+'</td><td>'+nf.format(x.n)+'</td><td>'+brl(x.rend)+'</td><td>'+(af?'~':'')+compacto(x.total)+'</td><td class="hide-m">'+(x.taxa==null?'-':pct(x.taxa))+'</td></tr>';});
     h+='</tbody></table></div><p class="nota">Conta: R$ por cliente = taxa real de volta do grupo × valor esperado de compra (média do grupo na lista). Recuperável = clientes do grupo no filtro × R$ por cliente. Grupos com menos de 3 clientes no filtro ficam fora.</p>';
   }
   h+=htmlInsights(t);
@@ -466,7 +468,7 @@ function htmlComparar(){
   else{
     h+='<div class="scroll"><table class="tb" id="cs-rep"><thead><tr><th>Representante</th><th>Carteira</th><th>Parados</th><th>% parada</th><th class="hide-m">Na lista</th><th>Recuperável '+tip('recuperavel')+'</th></tr></thead><tbody>';
     rows.forEach(function(x){var f=x.f,p=f.n?f.par/f.n:0;
-      h+='<tr data-rep="'+x.k+'" data-n="'+f.n+'" data-par="'+f.par+'" data-l="'+f.l+'"><td>'+esc(x.k==='__sem'?'Sem representante':nomeRep(x.k))+'</td><td>'+(f.n>=3?nf.format(f.n):'<3')+'</td><td>'+(f.par>=3?nf.format(f.par):(f.par?'<3':'0'))+'</td><td><span class="pb"><i style="width:'+Math.round(p*100)+'%"></i></span> '+(f.n>=3?pct(p):'<3')+'</td><td class="hide-m">'+nf.format(f.l)+'</td><td>'+(f.l?rsG(f.l,f.rc):'-')+'</td></tr>';});
+      h+='<tr data-rep="'+x.k+'" data-n="'+dn(f.n)+'" data-par="'+dn(f.par)+'" data-l="'+dn(f.l)+'"><td>'+esc(x.k==='__sem'?'Sem representante':nomeRep(x.k))+'</td><td>'+cn(f.n)+'</td><td>'+cn(f.par)+'</td><td><span class="pb"><i style="width:'+Math.round(p*100)+'%"></i></span> '+(f.n>=3?pct(p):'<3')+'</td><td class="hide-m">'+cn(f.l)+'</td><td>'+(f.l?rsG(f.l,f.rc):'-')+'</td></tr>';});
     h+='</tbody></table></div><p class="nota">Parados = sem comprar há mais de 90 dias. % parada = parados ÷ carteira. Recuperável = clientes da lista × R$ por cliente do grupo. “&lt;3” = grupo com menos de 3 clientes, sem valor em R$.</p>';
   }
   var gc=agrupar(function(l){return l[1]>=0&&CIDK[l[1]]!=='sem-cidade'?CIDK[l[1]]:null;}),cs=[];
@@ -476,7 +478,7 @@ function htmlComparar(){
   if(!cs.length)h+='<div class="vazio-msg" id="cs-cid-vazio">Nenhuma cidade com 3 ou mais clientes na lista neste filtro.</div>';
   else{
     h+='<div class="scroll"><table class="tb" id="cs-cid"><thead><tr><th>Cidade</th><th>UF</th><th>Carteira</th><th>Na lista</th><th>Recuperável</th></tr></thead><tbody>';
-    cs.forEach(function(x){h+='<tr data-cid="'+x.k+'" data-n="'+x.f.n+'" data-l="'+x.f.l+'"><td>'+esc(nomeCid(x.k))+'</td><td>'+esc(CUBO.cidades[CIDK.indexOf(x.k)].uf)+'</td><td>'+nf.format(x.f.n)+'</td><td>'+nf.format(x.f.l)+'</td><td>'+rsG(x.f.l,x.f.rc)+'</td></tr>';});
+    cs.forEach(function(x){h+='<tr data-cid="'+x.k+'" data-n="'+dn(x.f.n)+'" data-l="'+dn(x.f.l)+'"><td>'+esc(nomeCid(x.k))+'</td><td>'+esc(CUBO.cidades[CIDK.indexOf(x.k)].uf)+'</td><td>'+cn(x.f.n)+'</td><td>'+cn(x.f.l)+'</td><td>'+rsG(x.f.l,x.f.rc)+'</td></tr>';});
     h+='</tbody></table></div><p class="nota">Só entram cidades com 3 ou mais clientes na lista. Cidades menores ficam de fora para ninguém ser identificado.</p>';
   }
   return '<section class="card" id="cs-comparar">'+h+'</section>';
@@ -498,12 +500,12 @@ function htmlMatriz(){
     h+='<tr><th scope="row" class="rl">F'+f+(f===5?'+':'')+'</th>';
     for(r=1;r<=5;r++){
       var c=by[f+'|'+r],sg=SEG[c.seg],v=(c.n<3&&S.modo!=='clientes'&&S.modo!=='pct')?0:val(c),o=ondaDe(c.seg),main,sec,pq=c.n>0&&c.n<3,e=m[f+'|'+r].est;
-      if(S.modo==='clientes'){main=pq?'<3':nf.format(c.n);sec=c.n?rsC(c.n,c.v,e,mob):'-';}
-      else if(S.modo==='receita'){main=c.n?rsC(c.n,c.v,e,mob):'-';sec=nf.format(c.n)+' cl.';}
-      else if(S.modo==='ticket'){main=c.n?(pq?'<3':(e?'~':'')+compacto(c.v/c.n,mob)):'-';sec=nf.format(c.n)+' cl.';}
-      else{main=pct(tn?c.n/tn:0);sec=nf.format(c.n)+' cl.';}
-      h+='<td class="'+(c.n?'':'vazio ')+'is-'+S.modo+'" style="--sc:'+sg.c+';--i:'+(mx?(v/mx).toFixed(3):0)+'" data-seg="'+c.seg+'" data-f="'+f+'" data-r="'+r+'" data-n="'+c.n+'" data-v="'+(pq?0:Math.round(c.v))+'" '+
-        'aria-label="'+esc(sg.n)+', F'+f+', '+esc(RLAB[r][0])+': '+c.n+' clientes'+(pq?', valor oculto (menos de 3 clientes)':', '+brl(c.v)+' em 12 meses')+(o?', onda '+o:'')+'">'+
+      if(S.modo==='clientes'){main=cn(c.n);sec=c.n?rsC(c.n,c.v,e,mob):'-';}
+      else if(S.modo==='receita'){main=c.n?rsC(c.n,c.v,e,mob):'-';sec=cn(c.n)+' cl.';}
+      else if(S.modo==='ticket'){main=c.n?(pq?'<3':(e?'~':'')+compacto(c.v/c.n,mob)):'-';sec=cn(c.n)+' cl.';}
+      else{main=pq?'<3':pct(tn?c.n/tn:0);sec=cn(c.n)+' cl.';}
+      h+='<td class="'+(c.n?'':'vazio ')+'is-'+S.modo+'" style="--sc:'+sg.c+';--i:'+(mx?(v/mx).toFixed(3):0)+'" data-seg="'+c.seg+'" data-f="'+f+'" data-r="'+r+'" data-n="'+dn(c.n)+'" data-v="'+(pq?0:Math.round(c.v))+'" '+
+        'aria-label="'+esc(sg.n)+', F'+f+', '+esc(RLAB[r][0])+': '+cn(c.n)+' clientes'+(pq?', valor oculto (menos de 3 clientes)':', '+brl(c.v)+' em 12 meses')+(o?', onda '+o:'')+'">'+
         (o?'<span class="ob" title="Onda '+o+' do Sucesso do Cliente">'+o+'</span>':'')+
         '<span class="cn">'+esc(sg.n)+'</span><span class="cv">'+esc(main)+'</span><span class="c2">'+esc(sec)+'</span></td>';
     }
@@ -518,7 +520,7 @@ function htmlSegmentos(){
   var t=total();
   var h='<h2>Grupos da carteira</h2><p class="sub">Quantos clientes em cada grupo e quantos o Sucesso do Cliente está trabalhando.</p><div class="scroll"><table class="tb" id="cs-seg"><thead><tr><th>Grupo</th><th>Clientes</th><th>R$ 12 meses</th><th>Na lista</th><th class="hide-m">Onda</th></tr></thead><tbody>';
   SEGS.forEach(function(s){var a=t.porSeg[s.k],o=ONDA_SEG[s.k];
-    h+='<tr data-seg="'+s.k+'"><td><i class="dot" style="background:'+s.c+'"></i> '+esc(s.n)+'</td><td>'+nf.format(a.n)+'</td><td>'+(a.n?rsC(a.n,a.v,filtroAtivo()):'-')+'</td><td>'+(o?nf.format(a.l):'-')+'</td><td class="hide-m">'+(o||'-')+'</td></tr>';});
+    h+='<tr data-seg="'+s.k+'"><td><i class="dot" style="background:'+s.c+'"></i> '+esc(s.n)+'</td><td>'+cn(a.n)+'</td><td>'+(a.n?rsC(a.n,a.v,filtroAtivo()):'-')+'</td><td>'+(o?cn(a.l):'-')+'</td><td class="hide-m on">'+(o||'-')+'</td></tr>';});
   return '<section class="card" id="cs-segmentos">'+h+'</tbody></table></div><p class="nota">“Na lista” = clientes parados há mais de 90 dias que o Paulo pode trabalhar (já tirados os que não cabem no perfil).</p></section>';
 }
 function htmlLinhas(){
@@ -528,8 +530,8 @@ function htmlLinhas(){
     var h='<div><h3 class="sec">'+titulo+'</h3><div class="scroll"><table class="gd" id="'+id+'"><thead><tr><th>'+rotulo+'</th><th>Clientes</th><th>R$ 12 meses</th><th>Na lista</th><th>Recuperável 90 dias</th></tr></thead><tbody>';
     var tn=0,tv=0,tl=0,tc=0,te=false;
     chaves.forEach(function(q){var a=soma(q.f,q.r);tn+=a.n;tv+=a.v;tl+=a.l;tc+=a.rc;if(a.est)te=true;
-      h+='<tr data-k="'+q.k+'" data-n="'+a.n+'" data-l="'+a.l+'" data-c="'+Math.round(a.rc)+'"><td>'+q.t+'</td><td>'+nf.format(a.n)+'</td><td>'+(a.n?rsC(a.n,a.v,a.est):'-')+'</td><td'+(a.l?'':' class="z"')+'>'+(a.l?nf.format(a.l):'-')+'</td><td'+(a.l?'':' class="z"')+'>'+(a.l?rsG(a.l,a.rc):'-')+'</td></tr>';});
-    return h+'<tr class="tt"><td>Total</td><td>'+nf.format(tn)+'</td><td>'+(tn?rsC(tn,tv,te):'-')+'</td><td>'+nf.format(tl)+'</td><td>'+(tl?rsG(tl,tc):'-')+'</td></tr></tbody></table></div></div>';
+      h+='<tr data-k="'+q.k+'" data-n="'+dn(a.n)+'" data-l="'+dn(a.l)+'" data-c="'+(a.l>=3?Math.round(a.rc):0)+'"><td>'+q.t+'</td><td>'+cn(a.n)+'</td><td>'+(a.n?rsC(a.n,a.v,a.est):'-')+'</td><td'+(a.l?'':' class="z"')+'>'+(a.l?cn(a.l):'-')+'</td><td'+(a.l?'':' class="z"')+'>'+(a.l?rsG(a.l,a.rc):'-')+'</td></tr>';});
+    return h+'<tr class="tt"><td>Total</td><td>'+cn(tn)+'</td><td>'+(tn?rsC(tn,tv,te):'-')+'</td><td>'+cn(tl)+'</td><td>'+(tl?rsG(tl,tc):'-')+'</td></tr></tbody></table></div></div>';
   }
   var linhas=[5,4,3,2,1].map(function(f){return {k:'F'+f,f:f,r:0,t:'F'+f+(f===5?'+ (5 ou mais compras)':f===1?' (1 compra)':' ('+f+' compras)')};});
   var cols=[1,2,3,4,5].map(function(r){return {k:'R'+r,f:0,r:r,t:RLAB[r][0]};});
@@ -542,20 +544,20 @@ function gradeLote(l){
   var cel={},tot=0,f,r;for(f=1;f<=5;f++)for(r=1;r<=5;r++)cel[f+'|'+r]=0;
   CUBO.lista.forEach(function(x){if(!casa(x)||!ehLote(l.id,x))return;cel[x[3]+'|'+x[4]]+=x[5];tot+=x[5];});
   var rc=0;for(var k in cel){var p=k.split('|'),sg=GRADE[+p[0]][+p[1]];if(REC[sg])rc+=cel[k]*REC[sg].c;}
-  var h='<div class="lote" data-lote="'+esc(l.id)+'" data-n="'+tot+'" data-central="'+Math.round(rc)+'"><h3 class="sec">'+esc(l.nome)+' · '+nf.format(tot)+' clientes'+(tot>=3?', '+(filtroAtivo()?'~':'')+compacto(rc)+' recuperável':'')+'</h3><p class="sub">'+esc(l.regra)+'</p>'+
+  var h='<div class="lote" data-lote="'+esc(l.id)+'" data-n="'+dn(tot)+'" data-central="'+(tot>=3?Math.round(rc):0)+'"><h3 class="sec">'+esc(l.nome)+' · '+cn(tot)+' clientes'+(tot>=3?', '+(filtroAtivo()?'~':'')+compacto(rc)+' recuperável':'')+'</h3><p class="sub">'+esc(l.regra)+'</p>'+
     '<div class="scroll"><table class="gd"><thead><tr><th>Linha</th>'+[1,2,3,4,5].map(function(r){return '<th>'+RLAB[r][1]+'</th>';}).join('')+'<th>Total</th></tr></thead><tbody>';
   for(f=5;f>=1;f--){
     var s=0;for(r=1;r<=5;r++)s+=cel[f+'|'+r];
-    h+='<tr><td>F'+f+(f===5?'+':'')+'</td>'+[1,2,3,4,5].map(function(r){var n=cel[f+'|'+r];return '<td class="'+(n?'':'z')+'" data-f="'+f+'" data-r="'+r+'" data-n="'+n+'">'+(n?nf.format(n):'·')+'</td>';}).join('')+'<td>'+(s?nf.format(s):'·')+'</td></tr>';
+    h+='<tr><td>F'+f+(f===5?'+':'')+'</td>'+[1,2,3,4,5].map(function(r){var n=cel[f+'|'+r];return '<td class="'+(n?'':'z')+'" data-f="'+f+'" data-r="'+r+'" data-n="'+dn(n)+'">'+(n?cn(n):'·')+'</td>';}).join('')+'<td>'+(s?cn(s):'·')+'</td></tr>';
   }
-  h+='<tr class="tt"><td>Total</td>'+[1,2,3,4,5].map(function(r){var s=0;for(var f2=1;f2<=5;f2++)s+=cel[f2+'|'+r];return '<td>'+(s?nf.format(s):'·')+'</td>';}).join('')+'<td>'+nf.format(tot)+'</td></tr></tbody></table></div></div>';
+  h+='<tr class="tt"><td>Total</td>'+[1,2,3,4,5].map(function(r){var s=0;for(var f2=1;f2<=5;f2++)s+=cel[f2+'|'+r];return '<td>'+(s?cn(s):'·')+'</td>';}).join('')+'<td>'+cn(tot)+'</td></tr></tbody></table></div></div>';
   return h;
 }
 function htmlLotes(){
   var L=DATA.rfm.lotes;if(!L||!L.length)return '';
   var uni=0;CUBO.lista.forEach(function(x){if(casa(x)&&(ehLote('washington_f5f4',x)||ehLote('anapolis',x)))uni+=x[5];});
   var h='<h2>Lote 1 por célula da matriz '+tip('lote')+'</h2><p class="sub">Quantos clientes da lista do Paulo caem em cada célula, para cada parte do primeiro lote'+(filtroAtivo()?', dentro do filtro atual':'')+'. Contagens, com o R$ recuperável estimado no título.</p><div class="duas">'+L.map(gradeLote).join('')+'</div>';
-  h+='<p class="nota" id="cs-lote-uniao">Juntando as duas partes são <b>'+nf.format(uni)+'</b> clientes diferentes (alguns estão nas duas).</p>';
+  h+='<p class="nota" id="cs-lote-uniao">Juntando as duas partes são <b>'+cn(uni)+'</b> clientes diferentes (alguns estão nas duas).</p>';
   return '<section class="card" id="cs-lotes">'+h+'</section>';
 }
 function htmlOndas(){
@@ -564,9 +566,9 @@ function htmlOndas(){
   [1,2,3].forEach(function(o){
     var ss=DATA.rfm.ondas_segmentos.filter(function(s){return s.onda===o;}),n=0,c=0,b=0,a=0;
     ss.forEach(function(s){var q=t.porSeg[s.seg].l;n+=q;c+=q*REC[s.seg].c;b+=q*REC[s.seg].b;a+=q*REC[s.seg].a;});
-    h+='<div class="onda" data-onda="'+o+'" data-n="'+n+'" data-central="'+Math.round(c)+'"><h3>Onda '+o+' · '+esc(ONDA_TXT[o][0])+'</h3><p class="why">'+esc(ONDA_TXT[o][1])+'</p>'+
+    h+='<div class="onda" data-onda="'+o+'" data-n="'+dn(n)+'" data-central="'+(n>=3?Math.round(c):0)+'"><h3>Onda '+o+' · '+esc(ONDA_TXT[o][0])+'</h3><p class="why">'+esc(ONDA_TXT[o][1])+'</p>'+
       '<div class="big">'+(n>=3?(af?'~':'')+compacto(c):'<3')+'</div><p class="fx">recuperável em 90 dias'+(n>=3?', faixa '+compacto(b)+' a '+compacto(a):'')+'</p>'+
-      '<p><b>'+nf.format(n)+'</b> clientes</p><ul>'+ss.map(function(s){return '<li><span><i class="dot" style="background:'+SEG[s.seg].c+'"></i>'+esc(SEG[s.seg].n)+'</span><span>'+nf.format(t.porSeg[s.seg].l)+'</span></li>';}).join('')+'</ul></div>';
+      '<p><b>'+cn(n)+'</b> clientes</p><ul>'+ss.map(function(s){return '<li><span><i class="dot" style="background:'+SEG[s.seg].c+'"></i>'+esc(SEG[s.seg].n)+'</span><span>'+cn(t.porSeg[s.seg].l)+'</span></li>';}).join('')+'</ul></div>';
   });
   return '<section class="card" id="cs-ondas">'+h+'</div><p class="nota">Recuperável = taxa de volta de cada grupo nos testes passados × valor esperado de compra do cliente. É uma faixa, não uma promessa.</p>'+htmlTaxas()+'</section>';
 }
@@ -601,12 +603,12 @@ function sincFiltros(){
   var q=semAc(CIDBUSCA),li=document.getElementById('cs-cid-lista');
   if(li){
     var arr=CUBO.cidades.filter(function(c){return !q||semAc(c.nome).indexOf(q)>=0;}).sort(function(a,b){return (CIDN[b.k]||0)-(CIDN[a.k]||0)||(a.nome<b.nome?-1:1);});
-    li.innerHTML=arr.length?arr.map(function(c){var on=FILT.cidade.indexOf(c.k)>=0;return '<label class="ck"><input type="checkbox" data-dim="cidade" data-val="'+esc(c.k)+'"'+(on?' checked':'')+'><span>'+esc(c.nome)+' <small>'+c.uf+' · '+nf.format(CIDN[c.k]||0)+'</small></span></label>';}).join(''):'<p class="sub">Nenhuma cidade com esse nome.</p>';
+    li.innerHTML=arr.length?arr.map(function(c){var on=FILT.cidade.indexOf(c.k)>=0;return '<label class="ck"><input type="checkbox" data-dim="cidade" data-val="'+esc(c.k)+'"'+(on?' checked':'')+'><span>'+esc(c.nome)+' <small>'+c.uf+' · '+cn(CIDN[c.k]||0)+'</small></span></label>';}).join(''):'<p class="sub">Nenhuma cidade com esse nome.</p>';
   }
 }
 function barra(){
   var t=total(),T=totais(),af=filtroAtivo(),el=document.getElementById('cs-contador');
-  if(el)el.innerHTML='<b id="cs-n-filtro">'+nf.format(t.n)+'</b> '+(t.n===1?'cliente':'clientes')+' no filtro'+(af?' <span class="mut">de '+nf.format(T.n)+'</span>':'')+' · <b>'+nf.format(t.l)+'</b> na lista do Paulo';
+  if(el)el.innerHTML='<b id="cs-n-filtro">'+cn(t.n)+'</b> clientes no filtro'+(af?' <span class="mut">de '+nf.format(T.n)+'</span>':'')+' · <b>'+cn(t.l)+'</b> na lista do Paulo';
   var bt=document.getElementById('cs-limpar');if(bt)bt.disabled=!af;
 }
 

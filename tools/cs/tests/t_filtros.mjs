@@ -47,18 +47,18 @@ const reps = C.reps.map(r => r.k), cids = C.cidades.map(c => c.k);
 // ---------- 2b) ANTI-DIFERENCA: nenhum numero publicado, subtraido de outro, isola 1-2 clientes ----------
 { const soma = {}; C.carteira.forEach(l => { const k = l[3] + '|' + l[4]; soma[k] = (soma[k] || 0) + l[6]; });
   const difs = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs((soma[k] || 0) - m.valor_12m));
-  t('matriz - soma do cubo = ZERO em todas as 25 celulas', Math.max(...difs) < 0.011, Math.max(...difs));
+  { const at = {}; C.carteira.forEach(l => { if (l[6] > 0) { const k = l[3] + '|' + l[4]; at[k] = (at[k] || 0) + (l[7] < 10 ? 250 : 50); } }); const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs((soma[k] || 0) - m.valor_12m) - ((m.n < 10 ? 250 : 50) + (at[k] || 0) + .011)); t('matriz x soma do cubo: so ruido de arredondamento (meio passo da celula + meio passo de cada grupo)', Math.max(...dd) <= 0, Math.max(...dd)); }
   const snBuf = fs.readFileSync(ROOT + '/tools/cs/snapshots/2026-11.json'); const sn = JSON.parse(snBuf.toString('utf8'));
   const sha = (await import('crypto')).createHash('sha256').update(snBuf).digest('hex');
   t('retrato 2026-11 IMUTAVEL: igual ao publicado em c66aaa1e (sha256)', sha === 'c0b49597a36c0f3b813299c31b837e5ec290ef08bb18eab528c7a86541f1d893' && JSON.parse(fs.readFileSync(ROOT + '/tools/cs/snapshots/PUBLICADOS.json', 'utf8'))['2026-11.json'] === sha);
   { const atom = {}; C.carteira.forEach(l => { if (l[6] > 0) { const k = l[3] + '|' + l[4]; atom[k] = (atom[k] || 0) + (l[7] < 10 ? 250 : 50); } });
-    const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs(m.valor_12m - sn.matriz[k].valor_12m) - ((atom[k] || 0) + .011)); t('matriz nova x retrato ja publicado: diferenca so de arredondamento em todas as celulas (nunca R$ de 1-2 clientes)', Math.max(...dd) <= 0 && Object.entries(DATA.rfm.matriz).every(([k, m]) => m.n === sn.matriz[k].n), Math.max(...dd)); }
+    const dd = Object.entries(DATA.rfm.matriz).map(([k, m]) => Math.abs(m.valor_12m - sn.matriz[k].valor_12m) - ((m.n < 10 ? 250 : 50) + .011)); t('matriz nova x retrato ja publicado: diferenca de no maximo MEIO PASSO DA CELULA (R$ 250 se n<10, R$ 50) em todas as celulas', Math.max(...dd) <= 0 && Object.entries(DATA.rfm.matriz).every(([k, m]) => m.n === sn.matriz[k].n), Math.max(...dd)); }
   t('todo R$ do cubo e multiplo de 500 (grupo <10 clientes) ou 100', C.carteira.filter(l => l[6] > 0).every(l => { const g = l[7] < 10 ? 500 : 100; return Math.abs(l[6] / g - Math.round(l[6] / g)) < 1e-9; }));
   t('R$ das ondas arredondados (500 se n<10, senao 100)', DATA.rfm.ondas_segmentos.every(s => { const g = s.n < 10 ? 500 : 100; return [s.recuperavel_90d.baixo, s.recuperavel_90d.central, s.recuperavel_90d.alto].every(v => v % g === 0); }));
   t('a pagina avisa que os valores sao arredondados', /arredondados/.test(HTML));
   const GR = CS.GRADE; const porSeg = {}, porF = {}, porR = {}; for (const k in soma) { const [f, r] = k.split('|').map(Number); const sg = GR[f][r]; porSeg[sg] = (porSeg[sg] || 0) + soma[k]; porF[f] = (porF[f] || 0) + soma[k]; porR[r] = (porR[r] || 0) + soma[k]; }
   const mseg = {}, mF = {}, mR = {}; for (const k in DATA.rfm.matriz) { const [f, r] = k.split('|').map(Number); const sg = GR[f][r], v = DATA.rfm.matriz[k].valor_12m; mseg[sg] = (mseg[sg] || 0) + v; mF[f] = (mF[f] || 0) + v; mR[r] = (mR[r] || 0) + v; }
-  t('totais por segmento, linha e coluna: diferenca zero', Object.keys(mseg).every(k => Math.abs(mseg[k] - porSeg[k]) < .02) && Object.keys(mF).every(k => Math.abs(mF[k] - porF[k]) < .02) && Object.keys(mR).every(k => Math.abs(mR[k] - porR[k]) < .02));
+  t('totais por segmento, linha e coluna: so ruido de arredondamento (< R$ 5 mil)', Object.keys(mseg).every(k => Math.abs(mseg[k] - porSeg[k]) < 5000) && Object.keys(mF).every(k => Math.abs(mF[k] - porF[k]) < 5000) && Object.keys(mR).every(k => Math.abs(mR[k] - porR[k]) < 5000));
   // toda "atomo" de R$ (linha do cubo com R$) vem de 3+ clientes, e nenhuma linha de 1-2 clientes carrega R$
   t('todo atomo de R$ vem de 3+ clientes', C.carteira.filter(l => l[6] > 0).every(l => l[7] >= 3));
   // exaustivo (sem renderizar): para TODA combinacao rep x cidade x UF x onda x segmento, o R$ de cada celula = soma de atomos (>=3 clientes) + estimativa so de contagens publicas
@@ -92,11 +92,11 @@ CS.filtrar({ rep: ['washington'] }); // grava hash
 const nWash = Object.entries(esperadoC).filter(([k]) => k.startsWith('washington|')).reduce((a, [, v]) => a + v, 0);
 t('contador mostra N clientes no filtro', +d.getElementById('cs-n-filtro').textContent.replace(/\./g, '') === nWash && /no filtro/.test(txt('#cs-contador')), txt('#cs-contador'));
 t('KPI muda com o filtro', txt('#cs-kpis').includes(String(nWash)));
-t('matriz soma = filtro', [...d.querySelectorAll('#cs-mx td')].reduce((a, td) => a + +td.dataset.n, 0) === nWash);
-t('linhas F somam o filtro', [...d.querySelectorAll('#cs-linhas tr[data-k]')].reduce((a, tr) => a + +tr.dataset.n, 0) === nWash);
-t('colunas R somam o filtro', [...d.querySelectorAll('#cs-colunas tr[data-k]')].reduce((a, tr) => a + +tr.dataset.n, 0) === nWash);
-t('grupos (tabela) somam o filtro', [...d.querySelectorAll('#cs-seg tbody tr')].reduce((a, tr) => a + +tr.children[1].textContent.replace(/\./g, ''), 0) === nWash);
-t('ondas somam a lista do filtro', [...d.querySelectorAll('.onda')].reduce((a, o) => a + +o.dataset.n, 0) === CS.total().l);
+t('matriz soma = filtro (celulas de 1-2 clientes mascaradas como <3)', (() => { const g = CS.agrupar(() => 'x').x; const tn = Object.values(g).reduce((a, x) => a + x.n, 0); const vis = [...d.querySelectorAll('#cs-mx td')].reduce((a, td) => a + (td.dataset.n === '<3' ? 0 : +td.dataset.n), 0); const mask = [...d.querySelectorAll('#cs-mx td')].filter(td => td.dataset.n === '<3').length; return tn === nWash && vis <= nWash && vis + 2 * mask >= nWash; })());
+t('linhas F: total do filtro correto', +d.querySelector('#cs-linhas tr.tt td:nth-child(2)').textContent.replace(/\./g, '') === nWash);
+t('colunas R: total do filtro correto', +d.querySelector('#cs-colunas tr.tt td:nth-child(2)').textContent.replace(/\./g, '') === nWash);
+t('grupos (tabela) somam o filtro (mascarados contam como <3)', (() => { const c = [...d.querySelectorAll('#cs-seg tbody tr')]; const vis = c.reduce((a, tr) => a + (tr.children[1].textContent === '<3' ? 0 : +tr.children[1].textContent.replace(/\./g, '')), 0); const m = c.filter(tr => tr.children[1].textContent === '<3').length; return vis <= nWash && vis + 2 * m >= nWash; })());
+t('ondas somam a lista do filtro', [...d.querySelectorAll('.onda')].reduce((a, o) => a + (o.dataset.n === '<3' ? 1.5 : +o.dataset.n), 0) >= CS.total().l - 3 && CS.total().l > 0);
 t('comparativo por representante so tem o representante do filtro', d.querySelectorAll('#cs-rep tbody tr').length === 1 && d.querySelector('#cs-rep tbody tr').dataset.rep === 'washington');
 { const lw = fin.clientes.filter(c => sa(c.representante) === 'washington' && c.F >= 4).length; t('Lote 1 (Washington F4+) recalcula dentro do filtro = ' + lw, +d.querySelector('.lote[data-lote=washington_f5f4]').dataset.n === lw); }
 t('hash gravado', w.location.hash === '#rep=washington', w.location.hash);
@@ -151,15 +151,20 @@ function auditar(nome) {
   if (t0.n < 3 && MONEY.test(kp[1].querySelector('b').textContent)) viol.push(nome + ' KPI R$ 12m com n=' + t0.n);
   if (t0.l < 3 && MONEY.test(kp[3].querySelector('b').textContent)) viol.push(nome + ' KPI recuperavel com lista=' + t0.l);
   // matriz
-  dd.querySelectorAll('#cs-mx td').forEach(td => { const n = +td.dataset.n; if (n > 0 && n < 3 && (+td.dataset.v !== 0 || MONEY.test(td.textContent.replace(/\d+ cl\./, '')))) viol.push(nome + ' celula ' + td.dataset.f + '|' + td.dataset.r + ' n=' + n + ' ' + td.textContent); });
+  dd.querySelectorAll('#cs-mx td').forEach(td => { const n = td.dataset.n === '<3' ? 1.5 : +td.dataset.n; if (n > 0 && n < 3 && (+td.dataset.v !== 0 || MONEY.test(td.textContent.replace(/\d+ cl\./, '')))) viol.push(nome + ' celula ' + td.dataset.f + '|' + td.dataset.r + ' n=' + n + ' ' + td.textContent); });
   // grupos / linhas / colunas
-  dd.querySelectorAll('#cs-seg tbody tr').forEach(tr => { const n = +tr.children[1].textContent.replace(/\./g, ''); if (n > 0 && n < 3 && MONEY.test(tr.children[2].textContent)) viol.push(nome + ' grupo ' + tr.dataset.seg + ' n=' + n); });
-  dd.querySelectorAll('#cs-linhas tr[data-k], #cs-colunas tr[data-k]').forEach(tr => { const n = +tr.dataset.n, l = +tr.dataset.l; if (n > 0 && n < 3 && MONEY.test(tr.children[2].textContent)) viol.push(nome + ' linha/coluna ' + tr.dataset.k + ' R$12m n=' + n); if (l > 0 && l < 3 && MONEY.test(tr.children[4].textContent)) viol.push(nome + ' linha/coluna ' + tr.dataset.k + ' recuperavel l=' + l); });
-  dd.querySelectorAll('#cs-rep tbody tr').forEach(tr => { const l = +tr.dataset.l; if (l > 0 && l < 3 && MONEY.test(tr.lastElementChild.textContent)) viol.push(nome + ' comparativo ' + tr.dataset.rep + ' l=' + l); });
-  dd.querySelectorAll('#cs-cid tbody tr').forEach(tr => { if (+tr.dataset.l < 3) viol.push(nome + ' cidade ' + tr.dataset.cid + ' no top com l<3'); });
-  dd.querySelectorAll('.onda').forEach(o => { const n = +o.dataset.n; if (n < 3 && MONEY.test(o.querySelector('.big').textContent + o.querySelector('.fx').textContent)) viol.push(nome + ' onda ' + o.dataset.onda + ' n=' + n); });
-  dd.querySelectorAll('.lote').forEach(o => { const n = +o.dataset.n; if (n < 3 && MONEY.test(o.querySelector('h3').textContent)) viol.push(nome + ' lote ' + o.dataset.lote + ' n=' + n); });
+  dd.querySelectorAll('#cs-seg tbody tr').forEach(tr => { const n = tr.children[1].textContent === '<3' ? 1.5 : +tr.children[1].textContent.replace(/\./g, ''); if (n > 0 && n < 3 && MONEY.test(tr.children[2].textContent)) viol.push(nome + ' grupo ' + tr.dataset.seg + ' n=' + n); });
+  dd.querySelectorAll('#cs-linhas tr[data-k], #cs-colunas tr[data-k]').forEach(tr => { const pn = x => x === '<3' ? 1.5 : +x; const n = pn(tr.dataset.n), l = pn(tr.dataset.l); if (n > 0 && n < 3 && MONEY.test(tr.children[2].textContent)) viol.push(nome + ' linha/coluna ' + tr.dataset.k + ' R$12m n=' + n); if (l > 0 && l < 3 && MONEY.test(tr.children[4].textContent)) viol.push(nome + ' linha/coluna ' + tr.dataset.k + ' recuperavel l=' + l); });
+  dd.querySelectorAll('#cs-rep tbody tr').forEach(tr => { const l = tr.dataset.l === '<3' ? 1.5 : +tr.dataset.l; if (l > 0 && l < 3 && MONEY.test(tr.lastElementChild.textContent)) viol.push(nome + ' comparativo ' + tr.dataset.rep + ' l=' + l); });
+  dd.querySelectorAll('#cs-cid tbody tr').forEach(tr => { if (tr.dataset.l === '<3' || +tr.dataset.l < 3) viol.push(nome + ' cidade ' + tr.dataset.cid + ' no top com l<3'); });
+  dd.querySelectorAll('.onda').forEach(o => { const n = o.dataset.n === '<3' ? 1.5 : +o.dataset.n; if (n < 3 && (MONEY.test(o.querySelector('.big').textContent + o.querySelector('.fx').textContent) || +o.dataset.central !== 0)) viol.push(nome + ' onda ' + o.dataset.onda + ' n=' + n); });
+  dd.querySelectorAll('.lote').forEach(o => { const n = o.dataset.n === '<3' ? 1.5 : +o.dataset.n; if (n < 3 && (MONEY.test(o.querySelector('h3').textContent) || +o.dataset.central !== 0)) viol.push(nome + ' lote ' + o.dataset.lote + ' n=' + n); });
   dd.querySelectorAll('#cs-rank tbody tr').forEach(tr => { if (+tr.dataset.n < 3) viol.push(nome + ' ranking com n<3'); });
+  // CONTAGENS: nenhum 1 ou 2 como contagem de grupo em atributo nem em texto (so '<3')
+  dd.querySelectorAll('[data-n],[data-l],[data-par]').forEach(e => ['n', 'l', 'par'].forEach(a => { const v = e.getAttribute('data-' + a); if (v === '1' || v === '2') viol.push(nome + ' atributo data-' + a + '=' + v); }));
+  dd.querySelectorAll('#cs-main *, #cs-barra *, #cs-filtros *').forEach(e => { if (e.children.length || e.closest('.ob,.on,#cs-tipbox')) return; const tx = e.textContent.trim(); if (/^[12]$/.test(tx)) viol.push(nome + ' texto de contagem exato "' + tx + '" em <' + e.tagName + ' class=' + e.className + '>'); });
+  { const full = (dd.querySelector('#cs-barra').textContent + ' ' + dd.querySelector('#cs-main').textContent + ' ' + dd.querySelector('#cs-filtros').textContent); const m = full.match(/(^|[^\d.,\/R$])\b[12]\s+(clientes?|cl\.)/); if (m) viol.push(nome + ' texto "' + m[0] + '"'); }
+  dd.querySelectorAll('[aria-label]').forEach(e => { if (/(^|[^\d])[12] clientes/.test(e.getAttribute('aria-label'))) viol.push(nome + ' aria-label com contagem 1-2: ' + e.getAttribute('aria-label')); });
 }
 { const R = [null, ...reps], Ci = [null, ...cids], U = [null, 'GO', 'DF'];
   for (const r of R) for (const c of Ci) for (const u of U) {
@@ -188,7 +193,7 @@ x = JSON.parse(JSON.stringify(rfm0)); x.lista_matriz['5|1'].central = 10; t('ger
 
 // ---------- 8b) BLOQUEIO: gerador/adaptador recusam alterar retrato publicado ou publicar diferenca que isola clientes ----------
 { const snapDir = tmp + '/snap'; fs.mkdirSync(snapDir); const base = ROOT + '/tools/cs/snapshots/';
-  fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.copyFileSync(base + 'PUBLICADOS.json', snapDir + '/PUBLICADOS.json');
+  fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.copyFileSync(base + 'PUBLICADOS.json', snapDir + '/PUBLICADOS.json'); fs.copyFileSync(base + 'historico_publicado.json', snapDir + '/historico_publicado.json');
   const g2 = (rfmObj, dir) => { fs.writeFileSync(tmp + '/r.json', JSON.stringify(rfmObj)); return spawnSync('python3', ['-I', GER, '--rfm', tmp + '/r.json', '--snapshots', dir, '--saida', tmp + '/o2.html'], { encoding: 'utf8' }); };
   t('gerador aceita o retrato publicado intacto', g2(rfm0, snapDir).status === 0);
   const alt = JSON.parse(fs.readFileSync(snapDir + '/2026-11.json', 'utf8')); alt.matriz['2|3'].valor_12m += 14000; fs.writeFileSync(snapDir + '/2026-11.json', JSON.stringify(alt, null, 1));
@@ -198,6 +203,12 @@ x = JSON.parse(JSON.stringify(rfm0)); x.lista_matriz['5|1'].central = 10; t('ger
   const r2 = g2(rfm0, snapDir); t('gerador RECUSA diferenca > ruido de arredondamento contra o retrato do mes (isolaria clientes)', r2.status !== 0 && /isolaria/.test(r2.stderr + r2.stdout), r2.stderr);
   fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.copyFileSync(base + 'PUBLICADOS.json', snapDir + '/PUBLICADOS.json'); fs.unlinkSync(snapDir + '/2026-11.json');
   t('gerador RECUSA retrato publicado apagado', g2(rfm0, snapDir).status !== 0);
+  { fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.copyFileSync(base + 'PUBLICADOS.json', snapDir + '/PUBLICADOS.json'); fs.copyFileSync(base + 'historico_publicado.json', snapDir + '/historico_publicado.json');
+    t('gerador aceita retrato + historico publicados (vazamento conhecido so nas 3 celulas)', g2(rfm0, snapDir).status === 0);
+    const y = JSON.parse(JSON.stringify(rfm0)); y.matriz['4|5'].valor_12m += 3000; const rr = g2(y, snapDir); t('gerador RECUSA matriz nova que difere > meio passo de versao ja publicada (celula fora do vazamento conhecido)', rr.status !== 0, rr.stderr);
+    const hh = JSON.parse(fs.readFileSync(snapDir + '/historico_publicado.json', 'utf8')); hh.versoes.find(v => v.id === '0f77b787').vazado_conhecido = []; fs.writeFileSync(snapDir + '/historico_publicado.json', JSON.stringify(hh));
+    const r3 = g2(rfm0, snapDir); t('sem a lista de vazamento conhecido, a versao 0f77b787 (que ja vazou 3 celulas) e recusada: prova que o historico entra na diferenciacao', r3.status !== 0 && /0f77b787/.test(r3.stderr), r3.stderr);
+    fs.copyFileSync(base + 'historico_publicado.json', snapDir + '/historico_publicado.json'); }
   fs.copyFileSync(base + '2026-11.json', snapDir + '/2026-11.json'); fs.writeFileSync(snapDir + '/2026-12.json', JSON.stringify({ schema: 'cs-snap/1', mes: '2026-12', dados_ate: '2026-12-31', matriz: alt.matriz, fluxo: null }));
   t('gerador RECUSA retrato novo sem registro', g2(rfm0, snapDir).status !== 0);
   const ad = spawnSync('python3', ['-I', ROOT + '/tools/cs/adaptar_rfm_final.py', '--saida', tmp + '/ad.json', '--snapshot', base + '2026-11.json'], { encoding: 'utf8' });

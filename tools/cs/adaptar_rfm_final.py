@@ -234,14 +234,16 @@ def main():
     def arred(v, n):
         g = 500 if n < 10 else 100
         return float(round(v / g) * g)
+    real_cel = {}
+    for l_ in lin_c:
+        real_cel[f'{l_[3]}|{l_[4]}'] = real_cel.get(f'{l_[3]}|{l_[4]}', 0.0) + l_[6]
     for l_ in lin_c:
         if l_[6] > 0:
             l_[6] = arred(l_[6], l_[7])
-    soma_cel = {}
-    for l_ in lin_c:
-        soma_cel[f'{l_[3]}|{l_[4]}'] = soma_cel.get(f'{l_[3]}|{l_[4]}', 0.0) + l_[6]
+    # matriz = total real da celula arredondado pelo passo da CELULA (500 se n<10, senao 100): a diferenca para qualquer
+    # versao exata ja publicada e no maximo meio passo, e a soma dos grupos arredondados difere da matriz so por ruido de arredondamento.
     for k_, m_ in matriz.items():
-        m_['valor_12m'] = round(soma_cel.get(k_, 0.0), 2)
+        m_['valor_12m'] = arred_g(real_cel.get(k_, 0.0), m_['n'])
     cubo = {'reps': [{'k': k, 'nome': reps[k]} for k in rk], 'cidades': [{'k': k, 'nome': cids[k][0], 'uf': cids[k][1]} for k in ck],
             'ufs': ufs, 'min_clientes_rs': NMIN,
             'carteira': lin_c, 'lista': lin_l, 'descartados': {'carteira': desc_c, 'lista': desc_l},

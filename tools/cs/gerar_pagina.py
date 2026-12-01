@@ -110,10 +110,17 @@ def valida_cubo(c, matriz, lista_matriz):
     for k, m in matriz.items():
         if tot.get(k, [0, 0.0])[0] != m['n']:
             raise Erro(f'cubo.carteira: contagem da celula {k} nao soma a matriz')
-    # ANTI-DIFERENCA: o R$ da matriz tem de ser EXATAMENTE a soma do cubo, celula por celula (diferenca publicada = zero)
+    # R$ publicado = arredondado. Matriz (passo da celula) x soma dos grupos (passo de cada grupo): so pode haver RUIDO DE ARREDONDAMENTO.
+    atomos = {}
+    for l in c['carteira']:
+        if l[6] > 0:
+            k = f'{l[3]}|{l[4]}'; atomos[k] = atomos.get(k, 0.0) + (500 if l[7] < 10 else 100) / 2
     for k, m in matriz.items():
-        if abs(tot.get(k, [0, 0.0])[1] - m['valor_12m']) > 0.011:
-            raise Erro(f'cubo.carteira: R$ da celula {k} difere da matriz ({tot.get(k)} x {m["valor_12m"]}): subtracao isolaria clientes')
+        passo = 500 if m['n'] < 10 else 100
+        if abs(m['valor_12m'] / passo - round(m['valor_12m'] / passo)) > 1e-6:
+            raise Erro(f'matriz {k}: R$ precisa ser multiplo de {passo}')
+        if abs(tot.get(k, [0, 0.0])[1] - m['valor_12m']) > passo / 2 + atomos.get(k, 0.0) + 0.011:
+            raise Erro(f'cubo.carteira: R$ da celula {k} difere da matriz mais que o ruido de arredondamento: subtracao isolaria clientes')
     totl = {}
     for i, l in enumerate(c['lista']):
         o = f'cubo.lista[{i}]'
@@ -241,22 +248,45 @@ def confere_registro(pasta):
             raise Erro(f'{n}: retrato publicado foi APAGADO')
 
 
-def confere_retrato(f, snap, rfm):
-    """Diferenca entre um retrato JA publicado do mesmo mes e a matriz nova: so pode ser ruido de arredondamento
-    (nunca R$ de 1-2 clientes). Contagens tem de ser iguais."""
-    if snap['mes'] != rfm['dados_ate'][:7] or snap.get('revisao'):
-        return
-    atomos = {}
-    for l in rfm.get('cubo', {}).get('carteira', []):
-        if l[6] > 0:
-            k = f'{l[3]}|{l[4]}'; atomos[k] = atomos.get(k, 0.0) + (500 if l[7] < 10 else 100) / 2
-    for k, m in rfm['matriz'].items():
-        o = snap['matriz'][k]
+def passo_celula(n):
+    return 500 if n < 10 else 100
+
+
+def compara_matrizes(onde, antiga, nova, conhecidos=()):
+    """Matriz ja publicada x matriz nova: contagens iguais e R$ so com diferenca de MEIO PASSO DA CELULA (nao soma de grupos)."""
+    for k, m in nova.items():
+        o = antiga[k]
         if o['n'] != m['n']:
-            raise Erro(f'{f}: contagem da celula {k} difere do retrato publicado')
-        tol = atomos.get(k, 0.0) + 0.011
+            raise Erro(f'{onde}: contagem da celula {k} difere da versao ja publicada')
+        if k in conhecidos:
+            continue
+        tol = passo_celula(m['n']) / 2 + 0.011
         if abs(o['valor_12m'] - m['valor_12m']) > tol:
-            raise Erro(f'{f}: R$ da celula {k} difere do retrato publicado em {abs(o["valor_12m"] - m["valor_12m"]):.2f} (> ruido de arredondamento {tol:.0f}): a diferenca isolaria clientes')
+            raise Erro(f'{onde}: R$ da celula {k} difere da versao ja publicada em {abs(o["valor_12m"] - m["valor_12m"]):.2f} (> meio passo {tol:.0f}): a diferenca isolaria clientes')
+
+
+def confere_retrato(f, snap, rfm, legado):
+    """Retratos (TODAS as revisoes) do mesmo mes x matriz nova. Retrato novo (nao legado) tem de estar arredondado pelo mesmo passo."""
+    if os.path.basename(f) not in legado:
+        for k, m in snap['matriz'].items():
+            p = passo_celula(m['n'])
+            if abs(m['valor_12m'] / p - round(m['valor_12m'] / p)) > 1e-6:
+                raise Erro(f'{f}: retrato novo precisa ter R$ arredondado (multiplo de {p}) na celula {k}')
+    if snap['mes'] == rfm['dados_ate'][:7]:
+        compara_matrizes(f, snap['matriz'], rfm['matriz'])
+
+
+def confere_historico(pasta, rfm):
+    """Versoes ja publicadas da pagina (historico do Git/Pages): conjunto de diferenciacao. Celulas com vazamento CONHECIDO e
+    inevitavel (ja no historico) so podem ser as listadas; qualquer outra diferenca acima de meio passo recusa."""
+    hp = os.path.join(pasta, 'historico_publicado.json')
+    if not os.path.exists(hp):
+        return []
+    h = json.load(open(hp, encoding='utf-8'))
+    for v in h['versoes']:
+        if h['mes'] == rfm['dados_ate'][:7]:
+            compara_matrizes('versao publicada ' + v['id'], v['matriz'], rfm['matriz'], v.get('vazado_conhecido', []))
+    return h.get('snapshots_exatos_legado', [])
 
 
 def main():
@@ -274,9 +304,10 @@ def main():
         snaps = []
         if a.snapshots:
             confere_registro(a.snapshots)
-            for f in sorted(glob.glob(os.path.join(a.snapshots, '????-??.json'))):
+            legado = confere_historico(a.snapshots, rfm)
+            for f in sorted(glob.glob(os.path.join(a.snapshots, '????-??*.json'))):
                 s = json.load(open(f, encoding='utf-8')); valida_snap(s, f); snaps.append(s)
-                confere_retrato(f, s, rfm)
+                confere_retrato(f, s, rfm, legado)
     except Erro as e:
         sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: ' + str(e))
     dados = {'rfm': rfm, 'status': status, 'snapshots': snaps}
