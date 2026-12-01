@@ -863,7 +863,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-01.1';
+var PAGINA_VERSAO = '2026-12-01.2';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -1103,9 +1103,10 @@ function jaSalvo(corpo, j) { // 409 "conflito" em que o valor atual é exatament
   return j.conflitos.every(function (c) { var env = valorEnviado(corpo, c.campo); return env !== undefined && normCmp(c.campo, env) === normCmp(c.campo, c.atual); });
 }
 async function executar(e, keepalive) {
-  S.emVoo[e.id] = true; livroVoo(e.id); invalidaLead(e.dealId); atualizarSelo();
+  S.emVoo[e.id] = true; livroVoo(e.id); invalidaLead(e.dealId); atualizarSelo(); var _tEx = rumAgora();
   try {
     var j = await api('/lead/' + e.dealId + e.caminho, e.corpo || {}, null, null, { idem: e.id, keepalive: keepalive });
+    if (j && j._status >= 200 && j._status < 300 && j.ok !== false) rumAdd(e.tipo === 'ganho' ? 'ganho' : 'salvo', rumAgora() - _tEx);
     if (e.tipo === 'campos' && jaSalvo(e.corpo, j)) return Object.assign({}, j, { ok: true, confirmado: true, _status: 200, naoConfirmados: [], _jaSalvo: true });
     return j;
   } finally { delete S.emVoo[e.id]; atualizarSelo(); }
@@ -1188,6 +1189,7 @@ function saidaOk(e, j) {
     else { if (Lg) { aplicarResposta(Lg, j); renderLead(); } avisar(titulo + ' qualificado.' + (j.mensagem ? ' ' + j.mensagem : ''), 'ok', tinha ? { rot: 'Escolher representante', f: function () { abrirEscolhaRep(e.dealId); } } : null); }
     carregarAguardando(true); carregarPerdasCtx(); carregar(true, 'tarefas'); return;
   }
+  if (e.tipo === 'nota') { var Ln = S.L && S.L.dealId === e.dealId && S.L.lead ? S.L : null; if (Ln) { notaPendTira(Ln, e.meta && e.meta.pendId); if (j && j.lead) Ln.lead = livroLead(j.lead, Ln.dealId, 'nota'); renderLead(); setNota(Ln, 'ok', 'Nota salva.'); setTimeout(function () { if (Ln.notaEst && Ln.notaEst.tipo === 'ok') setNota(Ln, '', ''); }, 4000); } carregar(true, 'tarefas'); return; }
   if (e.tipo === 'tarefa') livroObserva(j && j.lead, e.dealId); // a resposta de sucesso do próprio pedido já pode mostrar o efeito
   if (e.tipo === 'tarefa' && /\/concluir$/.test(e.caminho || '')) atrasConcluida(e.dealId, livroAplica(j && j.lead, e.dealId));
   var L = S.L; if (L && L.dealId === e.dealId && L.lead) { if (j.lead) { aplicarResposta(L, j); limparEditsIguais(L); redesenhar(L); setEstado(L, 'ok', e.tipo === 'tarefa' ? 'Tarefa concluída. Salvo ✓' : 'Salvo ✓ (enviado quando a conexão voltou)'); } else carregarLead(L, true); }
@@ -1198,6 +1200,7 @@ function saidaOk(e, j) {
 function saidaRecusada(e, j) {
   if (e.tipo === 'ganho') { var Lr = S.L && S.L.dealId === e.dealId && S.L.lead ? S.L : null; limpaQualificando(); if (Lr) { resolverGanho(Lr, j); return; } delete S.qualif[e.dealId]; redesenharTudo(); avisar((e.meta.titulo || 'Lead') + ': não consegui qualificar. ' + ((j && j.mensagem) || 'O servidor não aceitou.'), 'erro', { rot: 'Abrir o lead', f: function () { abrirLead(e.dealId, null); } }); return; }
   var m = (j && j.mensagem) || 'O servidor não aceitou.';
+  if (e.tipo === 'nota') { var Lr2 = S.L && S.L.dealId === e.dealId && S.L.lead ? S.L : null; if (Lr2) { notaPendTira(Lr2, e.meta && e.meta.pendId); if (!String(Lr2.notaTexto || '').trim() && e.meta && e.meta.texto) { Lr2.notaTexto = e.meta.texto; notaRascGravar(Lr2.dealId, e.meta.texto); } renderLead(); setNota(Lr2, 'erro', m + ' O texto voltou para a caixa.'); } else { try { notaRascGravar(e.dealId, (e.meta && e.meta.texto) || ''); } catch (x) { logFalha('nota recusada: guardar o texto', x); } } }
   if (e.tipo === 'tarefa') { livroResultado(e.id, 'recusa', j); if (S.livro[e.id]) livroReverte(S.livro[e.id]); }
   if (e.tipo === 'perdido') { delete S.ocultos[e.dealId]; redesenharTudo(); }
   if (e.tipo === 'campos') { var rest = lerSaida(); var temGanho = rest.some(function (x) { return x.dealId === e.dealId && x.tipo === 'ganho'; }); if (temGanho) gravarSaida(rest.filter(function (x) { return !(x.dealId === e.dealId && x.tipo === 'ganho'); })); if (temGanho || S.qualif[e.dealId]) { delete S.qualif[e.dealId]; redesenharTudo(); } e.reabrirGanho = temGanho || !!(S.L && S.L.ganhoRodando && S.L.dealId === e.dealId); } // campos recusado: o ganho que vinha logo atrás NUNCA sai sem os campos corrigidos
@@ -1230,7 +1233,7 @@ function ociosoMs() { var ref = document.hidden && S.ocultoDesde ? Math.min(S.oc
 function rascunhoValido(k) { try { var o = JSON.parse(localStorage.getItem(k) || 'null'); return !!(o && o.e && Object.keys(o.e).length && Date.now() - (o.t || 0) < 3 * 86400000); } catch (e) { logFalha('rascunho ilegível: não conta', e); return false; } } // 17.5 (auditor): só rascunho com conteúdo e dentro da validade (3 dias, igual lerRascunho/contarRascunhos) segura o teto de 3 min e a recarga por versão
 function podarRascunhos() { try { var mortos = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf((SH_P+'rasc_')) === 0 && !rascunhoValido(k)) mortos.push(k); } mortos.forEach(function (k) { lsDel(k); }); return mortos.length; } catch (e) { logFalha('podar rascunhos: só limpeza', e); return 0; } } // ao entrar: chaves vencidas, vazias ou ilegíveis saem
 function temRascunho() { try { var meu = S.L ? rascKey(S.L.dealId) : null; var real = !!(S.L && calcDiff(S.L).length); for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf((SH_P+'rasc_')) === 0) { if (!rascunhoValido(k)) continue; if (k === meu && !real && Object.keys(S.L.edits).length) continue; /* só o rascunho DESTE lead gerado por campo tocado e devolvido ao original; rascunho vindo de outro lugar segura */ return true; } } } catch (e) { logFalha('l303 só pergunta se há rascunho: na dúvida a página trata como se houvesse (não recarrega sozinha)', e); return true; } return !!(S.L && (S.L.ocupado || calcDiff(S.L).length)); } // 17.5: campo tocado e devolvido ao valor original NÃO é rascunho (calcDiff); rascunho vencido/vazio/ilegível também não
-function podeRecarregarSozinha() { return !temRascunho() && !lerSaida().length && !S.ocupado && !(S.L && S.L.ocupado) && $('painelLead').classList.contains('hide') && $('modalGanho').classList.contains('hide'); }
+function podeRecarregarSozinha() { return !temRascunho() && !lerSaida().length && !S.ocupado && !(S.L && (S.L.ocupado || S.L.salvandoCampos)) && $('painelLead').classList.contains('hide') && $('modalGanho').classList.contains('hide'); }
 function parseVersao(v) { var m = /^(\d{4})-(\d{2})-(\d{2})\.(\d+)([A-Za-z]?)$/.exec(String(v || '')); return m ? [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), m[5] ? m[5].toUpperCase().charCodeAt(0) - 64 : 0] : null; } // 17.6A: sufixo de letra opcional ('17.6' < '17.6A' < '17.6B' < '17.7'); sem isso a página 17.6A não saberia comparar e nunca avisaria de versão mais nova
 function versaoMaisNova(a, b) { var x = parseVersao(a), y = parseVersao(b); if (!x || !y) return false; for (var i = 0; i < 5; i++) { if (x[i] !== y[i]) return x[i] > y[i]; } return false; } // 'AAAA-MM-DD.N': o dia e depois o N como número ('.10' é maior que '.9')
 S.recargaMem = null;
@@ -1730,8 +1733,9 @@ async function carregar(silencioso, modo) {
   var meu = ++S.reqSeq; S.carregando = meu; S.ctrlCarregar = new AbortController(); S.conferindo = !silencioso || fresco || soTarefas; tickRelogio(); if (!S.tem) vigiaCarregando();
   var bt = $('bAtualizar'); if (fresco) { bt.textContent = 'Atualizando...'; bt.disabled = true; }
   try {
-    var j = await api('/dados' + (fresco ? '?fresco=1' : soTarefas ? '?frescoTarefas=1' : ''), null, S.ctrlCarregar);
+    var _tD = rumAgora(); var j = await api('/dados' + (fresco ? '?fresco=1' : soTarefas ? '?frescoTarefas=1' : ''), null, S.ctrlCarregar);
     if (S.reqSeq !== meu) return; // resposta de um pedido que não é o mais recente: descarta (fora de ordem)
+    if (j && j.ok && !fresco) rumAdd('dados', rumAgora() - _tD);
     if (j._status === 401) { sessaoCaiu('Senha não confere.'); return; }
     if (j._status === 429) { j.ok = false; j.mensagem = j.mensagem || 'O sistema pediu um tempo (muitas consultas). Tento de novo sozinha.'; } // 17.5: 429 em /dados é limite passageiro, nunca derruba a sessão (a trava de senha errada é outra rota)
     if (j._status === 409) { mostrar('s-off'); return; }
@@ -2350,6 +2354,18 @@ function msgErro(j) {
   if (st >= 500) return 'O sistema falhou agora. O que você digitou continua aqui. Tente de novo.';
   return 'Não consegui concluir. Tente de novo.';
 }
+// ---- 01/12 Hoje RAPIDA fase 1: VIGIA DE REALIDADE (RUM). Mede no aparelho do SDR e manda em lote, de forma leve (fetch keepalive, nunca bloqueia): só nome da ação + milissegundos (sem nome de lead, sem telefone, sem texto).
+// visual = clique até a mudança aparecer na tela; salvo = envio até a resposta confirmada (a janela de 5 s de desfazer fica de fora, é por desenho); abrir_lead; dados = carregar /dados; ganho = clique até a resposta do Ganho; atribuir.
+var RUM = { q: [], off: false, ult: 0 };
+function rumAdd(a, ms) { try { if (RUM.off || !isFinite(ms) || ms < 0 || ms > 600000) return; RUM.q.push({ a: a, ms: Math.round(ms) }); if (RUM.q.length > 200) RUM.q.splice(0, RUM.q.length - 200); if (RUM.q.length >= 40) rumEnviar(); } catch (e) { logFalha('rum: medir nunca atrapalha', e); } }
+function rumAgora() { try { return performance.now(); } catch (e) { return Date.now(); } }
+function rumVisual(t0) { try { var f = window.requestAnimationFrame || function (c) { return setTimeout(c, 16); }; f(function () { rumAdd('visual', rumAgora() - t0); }); } catch (e) { logFalha('rum visual', e); } }
+function rumEnviar() {
+  try { if (RUM.off || !RUM.q.length || !S.token) return; var lote = RUM.q.splice(0, 50); RUM.ult = Date.now();
+    fetch(API + '/rum', { method: 'POST', keepalive: true, headers: { 'Authorization': 'Bearer ' + S.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ m: lote }) }).then(function (r) { return r && r.json ? r.json() : null; }).then(function (j) { if (j && j.rum === false) RUM.off = true; }, function () { /* amostra perdida: aceitável */ });
+  } catch (e) { logFalha('rum: enviar nunca atrapalha', e); }
+}
+try { setInterval(rumEnviar, 58000); document.addEventListener('visibilitychange', function () { if (document.hidden) rumEnviar(); }); window.addEventListener('pagehide', rumEnviar); } catch (e) { logFalha('rum: ganchos', e); }
 async function chamarLead(L, caminho, corpo, idAlvo, fila) {
   var alvo = idAlvo || L.dealId; var j;
   if (fila) j = await enviarAcao({ dealId: alvo, caminho: caminho, corpo: corpo || {}, tipo: fila.tipo, meta: fila.meta, antes: fila.antes });
@@ -2379,8 +2395,8 @@ function buscarLead(id) { // várias chamadas para o mesmo lead reaproveitam a m
   var hh = S.hint && S.hint[id]; var p = api('/lead/' + encodeURIComponent(id) + (hh ? '?c=1&p=' + (hh.p || 0) + '&o=' + (hh.o || 0) : '')).then(function (j) { if (j && typeof j === 'object') j._t0 = t0; if (j && j.ok && j.lead && !(S.inval[id] > t0)) guardaPre(id, j); return j; }, function () { return { _status: 0, ok: false }; }).then(function (j) { if (S.preProm[id] === p) delete S.preProm[id]; return j; });
   S.preProm[id] = p; return p;
 }
-function prefetchLead(id) { // pré-carga: no máximo 1 em voo, 1,5 s entre uma e outra, nunca durante gravação nem com a leitura do lead real em andamento
-  if (!S.token || S.preProm[id] || S.preVoo || S.leadReal > 0 || Object.keys(S.emVoo).length || (S.L && S.L.ocupado) || (S.pre[id] && Date.now() - S.pre[id].t < 5000) || Date.now() - (S.preUlt || 0) < 1500) return;
+function prefetchLead(id) { // pré-carga: no máximo 1 em voo, 1,5 s entre uma e outra, nunca com a leitura do lead real em andamento (01/12: continua DURANTE gravação; a leitura iniciada antes de uma escrita nunca é usada: invalidaLead/S.inval)
+  if (!S.token || S.preProm[id] || S.preVoo || S.leadReal > 0 || (S.pre[id] && Date.now() - S.pre[id].t < 5000) || Date.now() - (S.preUlt || 0) < 1500) return;
   S.preVoo = true; S.preUlt = Date.now();
   buscarLead(id).then(function () { S.preVoo = false; }, function () { S.preVoo = false; });
 }
@@ -2389,7 +2405,7 @@ function redeBoa() { try { var cn = navigator.connection; if (cn && (cn.saveData
 function proximoDaColuna(opener) { var e = opener && opener.closest ? opener.closest('[data-deal]') : null; var n = e ? e.nextElementSibling : null; while (n && !n.getAttribute('data-deal')) n = n.nextElementSibling; return n ? Number(n.getAttribute('data-deal')) : null; }
 function prefetchProximo(L) { // abriu um lead: deixa o próximo da mesma coluna pronto (só com rede boa e sem gravação em andamento)
   if (L.proxFeito) return; var espera = Math.max(800, 1500 - (Date.now() - (S.preUlt || 0)) + 50);
-  setTimeout(function () { if (S.L !== L || L.proxFeito || L.ocupado || Object.keys(S.emVoo).length || !redeBoa()) return; if (S.leadReal > 0) return; var id = proximoDaColuna(L.opener); if (id) { L.proxFeito = true; prefetchLead(id); } }, espera);
+  setTimeout(function () { if (S.L !== L || L.proxFeito || !redeBoa()) return; if (S.leadReal > 0) return; var id = proximoDaColuna(L.opener); if (id) { L.proxFeito = true; prefetchLead(id); } }, espera);
 }
 function marcaAtualiza(on) { var a = $('leadAtualiza'); if (!a) return; if (a.classList.contains('so-leitor')) { if (!on) return; a.classList.remove('so-leitor'); a.textContent = 'Atualizando...'; } a.classList.toggle('hide', !on); }
 function limpaTarefa(t) { return String(t || '').replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s*\|\s*[^|]*$/, ''); }
@@ -2438,7 +2454,7 @@ function rodapeEsqueleto() { // 17.5 (CLS): o rodapé do lead nasce com a MESMA 
   var rd = $('leadRodape'); rd.textContent = ''; var row = el('div', 'row esqueleto'); row.setAttribute('aria-hidden', 'true'); [['forte', 'Salvar'], ['sec', 'Marcar como Ganho / Qualificado'], ['sec', 'Marcar como Perdido']].forEach(function (b) { var x = el('button', b[0], b[1]); x.type = 'button'; x.disabled = true; x.tabIndex = -1; row.appendChild(x); }); rd.appendChild(row);
 }
 async function abrirLead(dealId, opener, item, ctx) {
-  var painel = $('painelLead'); var mesmo = S.L && S.L.dealId === dealId && S.L.lead;
+  var painel = $('painelLead'); var mesmo = S.L && S.L.dealId === dealId && S.L.lead; var _tAb = mesmo ? 0 : rumAgora();
   var L = mesmo ? S.L : { dealId: dealId, lead: null, opcoes: (S.listas && S.listas.opcoes) || {}, motivos: (S.listas && S.listas.motivos) || [], responsaveis: (S.listas && S.listas.responsaveis) || [], edits: lerRascunho(dealId), forcar: {}, origemCampo: {}, mostrar: [], todos: false, ocupado: false, estado: null, receita: null, receitaCnpj: '', perdidoAberto: false, refs: {} };
   marcarAbertoNaLista(dealId, !!(item && (item.feito || item.estado === 'feito')));
   if (!mesmo) limpaQualificando(); L.opener = opener || L.opener || null; L.item = item || L.item || null; L.ctx = ctx || L.ctx || null; S.L = L; painel.classList.remove('hide'); S.leadAbertoEm = Date.now();
@@ -2447,7 +2463,7 @@ async function abrirLead(dealId, opener, item, ctx) {
   var cache = S.pre[dealId]; var fresco = cache && Date.now() - cache.t < 3000;
   var pintouCache = false; if (!mesmo && cache) { aplicarResposta(L, cache.j, 'S.pre'); limparEditsIguais(L); recomputarMostrar(L); mesmo = true; pintouCache = true; L.revalidado = !!fresco; }
   $('leadTitulo').textContent = mesmo ? (L.lead.titulo || 'Lead') : ((L.item && L.item.empresa) || 'Carregando o lead...'); $('leadRodape').textContent = ''; if (!mesmo && !(L.item && L.item._closer)) rodapeEsqueleto();
-  if (mesmo) renderLead(); else renderCardInfo(L);
+  if (mesmo) renderLead(); else renderCardInfo(L); L.rumAbrir = _tAb; if (pintouCache && L.rumAbrir) { rumAdd('abrir_lead', rumAgora() - L.rumAbrir); L.rumAbrir = 0; }
   try { $('leadTitulo').focus({ preventScroll: true }); } catch (e) { logFalha('l1207 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ }
   prefetchProximo(L);
   if (hoje2FilaLigado() && !(L.item && L.item._closer)) hoje2Cartao(L);   // 1 pedido leve ao banco próprio; pinta já se ainda não há nada e, em qualquer caso, mostra 'Sincronizando…' / 'Não consegui salvar'
@@ -2466,9 +2482,10 @@ async function carregarLead(L, silencioso) {
     var b = el('button', null, 'Tentar de novo'); b.type = 'button'; b.style.marginLeft = '8px'; b.onclick = function () { renderCardInfo(L); carregarLead(L, false); }; cx.appendChild(b); c.insertBefore(cx, c.firstChild); try { b.focus({ preventScroll: true }); } catch (e) { logFalha('l1221 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } return;
   }
   if (silencioso && L.ocupado) return;
+  if (L.lead && (L.salvandoCampos || (L.campoFimEm && typeof j._t0 === 'number' && j._t0 < L.campoFimEm))) return; // 01/12: leitura iniciada ANTES de a gravação terminar pode estar velha: a versão local vence
   livroObserva(j.lead, L.dealId, j._t0); // antes de comparar: a leitura iniciada depois da observação pode tirar a lápide (tarefa reaberta no CRM)
   if (silencioso && L.lead && !L.modalAberto) { var igual = false; try { igual = JSON.stringify(L.lead) === JSON.stringify(livroAplica(j.lead, L.dealId)); } catch (e0) { logFalha('comparar lead igual: na dúvida redesenha', e0); igual = false; } if (igual) { aplicarResposta(L, j, 'carregarLead'); return; } } // 17/11 (.3): o dado do lead não mudou: não redesenha o painel (nada pisca nem atualiza de novo)
-  aplicarResposta(L, j, 'carregarLead'); limparEditsIguais(L); recomputarMostrar(L); redesenhar(L); if (L.h2) h2EstadoLead(L);
+  aplicarResposta(L, j, 'carregarLead'); limparEditsIguais(L); recomputarMostrar(L); redesenhar(L); if (L.h2) h2EstadoLead(L); if (L.rumAbrir) { rumAdd('abrir_lead', rumAgora() - L.rumAbrir); L.rumAbrir = 0; }
   // 12/11 (Robert, lead 46964046): o cartão ATRASADA veio de um instantâneo (até alguns minutos de idade) e o Agendor já não tem a tarefa aberta (ex.: a automação fechou ao mudar de etapa). Em vez de deixar "2 tarefas atrasadas" sem tarefa nenhuma ao abrir, avisa e atualiza a lista na hora.
   // 17/11 (.3): NUNCA recarrega a página aqui (antes: location.reload() com o lead aberto, em ciclo). O grupo atrasado já resolvido sai da tela localmente, uma vez por lead; o servidor confirma ao fechar.
   try { var it = L.item; S.atrasFant = S.atrasFant || {}; if (it && typeof it.n === 'number' && it.n > 0 && Array.isArray(it.passos) && L.lead && L.lead.status === 'andamento' && !(L.lead.tarefas || []).some(function (t) { return !t.feita; }) && !S.atrasFant[L.dealId]) { S.atrasFant[L.dealId] = true; ocultaGrupoAtrasado(L.dealId); S.atualizaPendente = true; } } catch (e) { logFalha('l1226 grupo atrasado já resolvido: só tira da tela', e); }
@@ -2662,7 +2679,7 @@ function aplicarReceita(L) {
   }
   redesenhar(L); setEstado(L, '', L.modalAberto ? 'Preenchi pela Receita. Confira os campos.' : 'Preenchi pela Receita. Confira e clique em Salvar.');
 }
-function atualizarSalvar(L) { var b = L.refs && L.refs.salvar; if (!b) return; if (!$('modalGanho').classList.contains('hide')) return; /* 17.5 (CLS): com o pop-up de Ganho aberto o rótulo do Salvar (atrás) não muda a cada seleção (o rodapé crescia 50 px e deslocava a tela); fecharGanho refaz tudo */ var n = calcDiff(L).length; b.textContent = n ? 'Salvar (' + n + (n === 1 ? ' alteração)' : ' alterações)') : 'Salvar'; b.disabled = !n || L.ocupado; }
+function atualizarSalvar(L) { var b = L.refs && L.refs.salvar; if (!b) return; if (!$('modalGanho').classList.contains('hide')) return; /* 17.5 (CLS): com o pop-up de Ganho aberto o rótulo do Salvar (atrás) não muda a cada seleção (o rodapé crescia 50 px e deslocava a tela); fecharGanho refaz tudo */ var n = calcDiff(L).length; b.textContent = n ? (L.salvandoCampos ? 'Salvando… (' : 'Salvar (') + n + (n === 1 ? ' alteração)' : ' alterações)') : 'Salvar'; b.disabled = !n || L.ocupado; } // 01/12: durante a gravação o botão continua LIGADO (L.salvandoCampos não desliga)
 
 function renderRodape(L) {
   var rd = $('leadRodape'); rd.textContent = ''; var lead = L.lead; var ac = acoesDe(L);
@@ -2726,6 +2743,7 @@ async function carregarMotivosCloser(L) {
 // ---- salvar campos (otimista) ----
 async function salvarCampos(L) { // botão Salvar do painel
   if (L.ocupado || S.L !== L) return;
+  if (L.salvandoCampos) { L.salvarDepois = true; setEstado(L, 'salvando', 'Salvando… o que você mudou agora será salvo em seguida.'); return; } // 01/12: o botão segue ligado; a 2ª ordem entra atrás da 1ª
   var bad = null; todosCampos(L.lead).forEach(function (f) { if (!Object.prototype.hasOwnProperty.call(L.edits, f.k)) return; var m = validarCampo(L, f); if (m && !bad) bad = f; });
   if (bad) { renderLead(); var inp = document.getElementById('lf_' + bad.k.replace(/\./g, '_')); var dt = $('leadCorpo').querySelector('details.dados-opcional'); if (dt) { dt.open = true; L.dadosAberto = true; } if (inp) { try { inp.focus(); inp.dispatchEvent(new Event('blur')); } catch (e) { logFalha('l1443 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } } setEstado(L, 'erro', 'Confira o campo marcado em vermelho antes de salvar.'); return; }
   await enviarCampos(L);
@@ -2733,25 +2751,32 @@ async function salvarCampos(L) { // botão Salvar do painel
 // grava só o que mudou, com atualização otimista; devolve 'ok' | 'erro' | 'nada'
 function campoApi(k) { var p = k.split('.'); if (p[0] === 'e' && p[1] === 'end') return 'empresa.endereco.' + p[2]; if (p[0] === 'e') return 'empresa.' + p[1]; if (p[0] === 'n') return 'negocio.' + p[1]; if (p[0] === 'p') return 'pessoa.' + p[2]; return k; }
 function campoDeApi(L, campo) { var p = String(campo).split('.'); if (p[0] === 'empresa' && p[1] === 'endereco') return 'e.end.' + p[2]; if (p[0] === 'empresa') return 'e.' + p[1]; if (p[0] === 'negocio') return 'n.' + p[1]; if (p[0] === 'pessoa') { var pp = pessoaPrincipal(L.lead); return pp ? 'p.' + pp.id + '.' + p[1] : null; } return null; }
+// 01/12 Hoje RAPIDA fase 1: Salvar NÃO desliga o botão nem trava a edição enquanto grava. Uma gravação por vez por lead (a 2ª espera a 1ª, na ordem); o que o SDR mudou durante o envio fica (versão local vence leitura velha) e sai logo atrás.
 async function enviarCampos(L) {
+  while (L.campoVoo) { try { await L.campoVoo; } catch (e) { logFalha('campos: espera da gravação anterior', e); } }
+  var pr = enviarCamposUm(L); L.campoVoo = pr;
+  try { return await pr; } finally { if (L.campoVoo === pr) L.campoVoo = null; L.campoFimEm = Date.now(); if (L.salvarDepois) { L.salvarDepois = false; if (S.L === L && calcDiff(L).length) setTimeout(function () { if (S.L === L && !L.salvandoCampos) salvarCampos(L); }, 0); } }
+}
+async function enviarCamposUm(L) {
   var diff = calcDiff(L); if (!diff.length) { return 'nada'; }
   var corpo = montarCorpo(diff); if (L.confirmaTelefone) corpo.confirmaTelefone = true; var antes = copia(L.lead); var edits = {};
   L.baseConf = L.baseConf || {}; corpo.base = {}; diff.forEach(function (d) { if (!Object.prototype.hasOwnProperty.call(L.baseConf, d.k)) L.baseConf[d.k] = baseDe(L, d.k); corpo.base[campoApi(d.k)] = L.baseConf[d.k]; edits[d.k] = L.edits[d.k]; }); // o valor que a página LEU: se mudou no Agendor, o servidor avisa em vez de sobrescrever
   diff.forEach(function (d) { gravarLocal(L.lead, d.k, d.v); }); // aparece na hora
-  L.ocupado = true; redesenhar(L); setEstado(L, 'salvando', 'Salvando… já mostrei na tela.');
-  var j = await chamarLead(L, '/campos', corpo, null, { tipo: 'campos', meta: { titulo: L.lead.titulo, edits: edits } }); if (!j) { L.ocupado = false; return 'erro'; } L.ocupado = false;
+  L.salvandoCampos = true; var _tV = rumAgora(); redesenhar(L); rumVisual(_tV); setEstado(L, 'salvando', 'Salvando… já mostrei na tela.');
+  var _mudou = function (k) { return Object.prototype.hasOwnProperty.call(L.edits, k) && L.edits[k] !== edits[k]; }; // o SDR mudou ESTE campo durante o envio: a versão dele fica
+  var j = await chamarLead(L, '/campos', corpo, null, { tipo: 'campos', meta: { titulo: L.lead.titulo, edits: edits } }); if (!j) { L.salvandoCampos = false; return 'erro'; } L.salvandoCampos = false;
   if (!j._enfileirado) diff.forEach(function (d) { delete L.baseConf[d.k]; }); // resolvido (confirmado ou recusado): a próxima edição lê o valor do servidor de novo
-  if (j._enfileirado) { diff.forEach(function (d) { delete L.edits[d.k]; }); gravarRascunho(L); if (S.L === L) { redesenhar(L); setEstado(L, 'salvando', 'Sem conexão. Guardei a alteração neste aparelho e envio sozinho quando a rede voltar.'); } return 'fila'; }
+  if (j._enfileirado) { diff.forEach(function (d) { if (!_mudou(d.k)) delete L.edits[d.k]; }); gravarRascunho(L); if (S.L === L) { redesenhar(L); setEstado(L, 'salvando', 'Sem conexão. Guardei a alteração neste aparelho e envio sozinho quando a rede voltar.'); } return 'fila'; }
   if (j.ok && j.confirmado !== false) {
     var nao = (Array.isArray(j.naoConfirmados) ? j.naoConfirmados : []).map(function (x) { return String(x).split('.').pop(); }); aplicarResposta(L, j);
     diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) < 0 && !(j.lead && j.lead.observacaoSdr != null)) gravouNoServidor(L, d.k, d.v); }); // base de TODOS os campos salvos = o que foi gravado
-    diff.forEach(function (d) { var nome = d.k.split('.').pop(); if (nao.indexOf(nome) >= 0) return; delete L.edits[d.k]; });
+    diff.forEach(function (d) { var nome = d.k.split('.').pop(); if (nao.indexOf(nome) >= 0) return; if (!_mudou(d.k)) delete L.edits[d.k]; });
     gravarRascunho(L); L.receita = null; L.receitaCnpj = '';
-    if (S.L === L) { redesenhar(L); setEstado(L, nao.length ? 'erro' : 'ok', nao.length ? 'Não consegui salvar tudo: ' + nao.join(', ') + '. O que você digitou continua aqui.' : (j.empresaVinculada ? 'Salvo ✓ (o negócio foi ligado à empresa que já tinha esse CNPJ' + (j.empresaVinculada.jaCliente ? '; atenção: essa empresa já é cliente' : '') + ')' : (j.telefones && j.telefones.substituidoEm && j.telefones.substituidoEm.length ? 'Telefone trocado ✓ (o novo substituiu o antigo)' : 'Salvo ✓')), nao.length ? function () { (L.modalAberto ? confirmarGanho : salvarCampos)(L); } : null); notaAvisos(L, j); }
+    if (S.L === L) { if (tocandoCampo()) atualizarSalvar(L); else redesenhar(L); setEstado(L, nao.length ? 'erro' : 'ok', nao.length ? 'Não consegui salvar tudo: ' + nao.join(', ') + '. O que você digitou continua aqui.' : (j.empresaVinculada ? 'Salvo ✓ (o negócio foi ligado à empresa que já tinha esse CNPJ' + (j.empresaVinculada.jaCliente ? '; atenção: essa empresa já é cliente' : '') + ')' : (j.telefones && j.telefones.substituidoEm && j.telefones.substituidoEm.length ? 'Telefone trocado ✓ (o novo substituiu o antigo)' : 'Salvo ✓')), nao.length ? function () { (L.modalAberto ? confirmarGanho : salvarCampos)(L); } : null); notaAvisos(L, j); }
     if (!j.lead) carregarLead(L, true);
     return nao.length ? 'erro' : 'ok';
   }
-  L.lead = antes; // desfaz na tela; o que ele digitou fica nos campos
+  L.lead = antes; // desfaz na tela; o que ele digitou fica nos campos (L.edits nunca é tocado aqui)
   if (j._status === 409 && j.erro === 'conflito' && Array.isArray(j.conflitos) && j.conflitos.length) { if (S.L === L) { redesenhar(L); mostrarConflitos(L, j); } return 'erro'; }
   if (j._status === 409 && j.erro === 'telefone_duplicado') { if (S.L === L) { redesenhar(L); confirmarTelefoneDup(L, j); } return 'erro'; }
   if (j._status === 409 && (j.erro === 'cnpj_duplicado' || j.erro === 'cnpj_varias_empresas' || j.erro === 'empresa_com_outro_negocio')) { if (S.L === L) { redesenhar(L); avisoEmpresaExistente(L, j); } return 'erro'; }   // 17/11 (Robert #2759): repetir o envio daria o mesmo erro para sempre: em vez de 'Tentar de novo', abre a empresa existente ou corrige o CNPJ
@@ -2959,12 +2984,13 @@ async function enviarGanho(L) { // só o POST /ganho (usado no "Tentar de novo" 
 function resolverGanho(L, j) { // resposta final do /ganho: mostra o resultado ou reabre exatamente onde está o problema
   if (L.rep && L.rep.aguardandoGanho) L.rep = null; L.ganhoRodando = false; delete S.qualif[L.dealId]; setQualificando(L, false); redesenharTudo();
   if (j.erro === 'faltando' || (!j.ok && faltandoGrupos(j.faltando).length)) { // 422: o Agendor ainda pede dados
-    if (j.lead) aplicarResposta(L, j); var ch = chavesDe(j); L.lead.faltando = j.faltando || L.lead.faltando; if (ch) L.lead.faltandoChaves = ch;
+    if (j.lead) aplicarResposta(L, j); else { delete S.ocultos[L.dealId]; invalidaLead(L.dealId); carregarLead(L, false); } var ch = chavesDe(j); L.lead.faltando = j.faltando || L.lead.faltando; if (ch) L.lead.faltandoChaves = ch;
     abrirGanho(L, j.faltando, true, ch); setEstado(L, 'erro', j.mensagem || 'Ainda faltam dados. Os campos que faltam estão marcados.'); return;
   }
   var titulo = L.lead.titulo || 'Lead';
   if (j.repasseDesligado) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { desligado: true, mensagem: j.mensagem }; msg(j.mensagem || (titulo + ': Ganho registrado ✓'), 'ok'); mostrarGanhoModal(L); carregar(true, 'tarefas'); return; }
-  if (j.repassePendente) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { pendente: true, ate: Date.now() + 60000 }; msg(titulo + ': Ganho registrado ✓', 'ok'); if (!L.repAntes) mostrarGanhoModal(L); carregar(true, 'tarefas'); aguardarArena(L); return; }
+  if (j.repasseFalhou) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { desligado: true, mensagem: j.mensagem }; msg(j.mensagem || (titulo + ': Ganho registrado, mas o envio ao time de vendas não concluiu.'), 'erro'); avisar(titulo + ': ' + (j.mensagem || 'o envio ao time de vendas não concluiu.'), 'erro', { rot: 'Abrir o lead', f: function () { abrirLead(L.dealId, null); } }); mostrarGanhoModal(L); carregar(true, 'tarefas'); return; } // 01/12: 2º plano esgotou (o Robert já foi avisado); nunca fica em silêncio
+  if (j.repassePendente) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { pendente: true, aceito: !!j.aceito, ate: Date.now() + 60000 }; msg(titulo + (j.aceito ? ': Ganho registrado · repassando…' : ': Ganho registrado ✓'), 'ok'); if (!L.repAntes) mostrarGanhoModal(L); carregar(true, 'tarefas'); aguardarArena(L); return; }
   if (j.ok !== false && j._status < 300) {
     S.ocultos[L.dealId] = true; redesenharTudo();   /* 16/11 (Robert #2035): qualificado confirmado pelo servidor: o lead sai da tela NA HORA (a leitura em camadas do servidor demorava a refletir) */
     aplicarResposta(L, j); msg(j.mensagem || (titulo + ': Ganho registrado ✓'), 'ok'); carregar(true, 'tarefas'); carregarAguardando(true);
@@ -2984,9 +3010,23 @@ async function postRep(arenaId, r) {
     var j; try { j = await api('/lead/' + arenaId + '/representante', corpo, null, null, { idem: novaChave() }); } catch (e) { logFalha('l1658 catch', e);  j = { _status: 0, ok: false }; }
     if (j._status === 401) { sair('Senha não confere.'); return null; }
     if (j._status === 409 && j.precisaConfirmar) { if (!window.confirm((j.mensagem || 'Este lead já está com um representante.') + ' Trocar mesmo?')) return { cancelado: true }; corpo = { repId: r.id, confirmaTroca: true }; continue; }
+    if (j.aceito && j.ok !== false && j._status < 300) acompanharAtrib(arenaId, r); // 01/12: o servidor aceitou e confere por trás; a tela já mostra 'Agora é de X'; aqui só se acompanha até confirmar (ou avisar a falha, nunca em silêncio)
     return j;
   }
   return { ok: false, _status: 409, mensagem: 'Não consegui trocar o representante.' };
+}
+function acompanharAtrib(arenaId, r) {
+  var n = 0; var nome = r && r.nome || 'o representante';
+  (function tick() {
+    if (n++ >= 45) { avisar('A atribuição a ' + nome + ' ainda não foi confirmada no Agendor. O sistema continua tentando e o Robert é avisado se não concluir. Confira em "Aguardando representante".', 'aviso'); carregarAguardando(true); return; }
+    setTimeout(async function () {
+      var j = null; try { j = await api('/lead/' + arenaId + '/representante', { repId: r.id, poll: true }, null, null, { idem: novaChave() }); } catch (e) { logFalha('atribuição: conferência por trás', e); j = null; }
+      if (!j || j._status === 0 || j._status === 429 || j._status >= 500 && j._status !== 502) { tick(); return; } if (j._status === 401) return;
+      if (j.aceito) { tick(); return; }
+      if (j.ok !== false && j._status < 300 && j.confirmado !== false) { soltaRepPend(arenaId); msg('Agora é de ' + nome + ' ✓ (confirmado no Agendor)', 'ok'); try { var bx = document.querySelector('#modalGanho .estado, #leadRodape .estado'); if (bx && /confirmando por trás/.test(bx.textContent)) { bx.textContent = 'Confirmado no sistema ✓'; bx.className = 'estado ok'; } } catch (e) { logFalha('atribuição: texto do estado é conforto', e); } carregarAguardando(true); return; }
+      avisar('NÃO consegui passar o lead para ' + nome + '. ' + (j.mensagem || '') + ' Ele continua em "Aguardando representante".', 'erro'); carregarAguardando(true);
+    }, n === 1 ? 1500 : 2500);
+  })();
 }
 function confirmaRep(titulo, r) { if (semAcaoRep(r)) return true; return window.confirm('Passar "' + (titulo || 'este lead') + '" para ' + r.nome + '?' + (r.tipo === 'rep' ? ' Essa pessoa será avisada.' : '')); }
 function renderRepStep(L) { // depois do Ganho: "Quem atende esta loja?" (a Bia distribuir é o padrão; escolher um representante é opcional)
@@ -3006,7 +3046,7 @@ function renderRepStep(L) { // depois do Ganho: "Quem atende esta loja?" (a Bia 
   } else if (rp.pendente && L.lead && L.lead.sucesso) {
     c.appendChild(el('p', null, 'A Bia está concluindo o envio do cliente para a Reativação.')); c.appendChild(el('p', 'sub', 'Isso leva cerca de 1 minuto. Você já escolheu quem fica com ele; não precisa fazer mais nada.'));
   } else if (rp.pendente) {
-    c.appendChild(el('p', null, 'A Bia está concluindo o envio ao time de vendas.')); c.appendChild(el('p', 'sub', 'Isso leva cerca de 1 minuto. Depois dele, escolha o representante aqui ou na aba "Aguardando representante".'));
+    c.appendChild(el('p', null, rp.aceito ? 'Ganho registrado · repassando ao time de vendas…' : 'A Bia está concluindo o envio ao time de vendas.')); c.appendChild(el('p', 'sub', 'Isso leva cerca de 1 minuto. Depois dele, escolha o representante aqui ou na aba "Aguardando representante".'));
     var at = el('button', 'forte', 'Atualizar'); at.type = 'button'; at.onclick = function () { if (Date.now() < rp.ate) { setEstado(L, '', 'Ainda dentro de 1 minuto. Espere um pouco e clique de novo.'); return; } enviarGanho(L); }; row.appendChild(at); c.appendChild(botaoBia(false));
   } else if (rp.desligado) {
     c.appendChild(el('p', null, rp.mensagem || 'O envio ao time de vendas está desligado agora.')); c.appendChild(botaoBia(true));
@@ -3038,7 +3078,7 @@ function aplicarRepAntes(L, ra) { // o Felipe já escolheu quem atende enquanto 
   if ($('modalGanho').classList.contains('hide')) L.modalAberto = false; escolherRep(L, ra, true);
 }
 function aguardarArena(L) { // repasse ainda rodando: confere sozinho a cada 4 s (até ~80 s) e segue quando o negócio do time de vendas nasce; sem clicar em "Atualizar"
-  var n = 0; (function tick() { if (!L.rep || !L.rep.pendente) return; if (n++ >= 20) { msg((L.lead && L.lead.titulo || 'Lead') + ': o servidor ainda não confirmou a qualificação. Atualize a página; nada foi perdido.', 'aviso'); return; } setTimeout(async function () { if (!L.rep || !L.rep.pendente) return; var j = null; try { j = await api('/lead/' + L.dealId + '/ganho', {}, null, null, { idem: novaChave() }); } catch (e) { logFalha('l1711 tenta de novo em 4 s (até 20 vezes) e depois avisa', e);  j = null; /* seguro: tenta de novo em 4 s (até 20 vezes) e depois avisa */ } if (j && j._status === 401) return; if (j && j.ok !== false && j._status < 300 && j.arena && j.arena.dealId) resolverGanho(L, j); else tick(); }, 4000); })();
+  var n = 0; var maxN = L.rep && L.rep.aceito ? 50 : 20; var passo = L.rep && L.rep.aceito ? 2000 : 4000; (function tick() { if (!L.rep || !L.rep.pendente) return; if (n++ >= maxN) { msg((L.lead && L.lead.titulo || 'Lead') + ': o servidor ainda não confirmou a qualificação. Atualize a página; nada foi perdido.', 'aviso'); return; } setTimeout(async function () { if (!L.rep || !L.rep.pendente) return; var j = null; try { j = await api('/lead/' + L.dealId + '/ganho', { poll: true }, null, null, { idem: novaChave() }); } catch (e) { logFalha('l1711 tenta de novo em 4 s (até 20 vezes) e depois avisa', e);  j = null; /* seguro: tenta de novo em 4 s (até 20 vezes) e depois avisa */ } if (j && j._status === 401) return; if (j && j.ok !== false && j._status < 300 && j.arena && j.arena.dealId) resolverGanho(L, j); else if (j && (j.repasseFalhou || j.repasseDesligado || j.erro === 'faltando')) resolverGanho(L, j); else tick(); }, passo); })();
 }
 function secaoRep(L) {
   var s = el('div', 'secao secao-rep'); s.setAttribute('data-fk', 'secao-rep'); s.appendChild(el('h3', null, (L.lead && L.lead.funil === 'closer') ? 'Passar para representante' : 'Representante')); if (L.lead && L.lead.funil === 'closer') s.appendChild(el('p', 'sub', 'O representante escolhido vira o dono do negócio e recebe o aviso. Você deixa de ser o dono.')); var sel = el('select'); sel.setAttribute('aria-label', 'Escolher quem recebe'); var o0 = el('option', null, 'Escolha quem recebe...'); o0.value = ''; sel.appendChild(o0);
@@ -3191,22 +3231,27 @@ function secaoNota(L) {
   L.refs.notaEstado = el('div', 'estado nota-estado hide'); L.refs.notaEstado.setAttribute('role', 'status'); L.refs.notaEstado.setAttribute('aria-live', 'polite'); s.appendChild(L.refs.notaEstado);
   if (L.notaEst) setNota(L, L.notaEst.tipo, L.notaEst.texto, L.notaEst.retry);
   var ns = (L.lead.notas || []).slice(0, 3);
-  if (ns.length) { var ul = el('ul', 'nota-lista'); ns.forEach(function (n) { var li = el('li'); li.appendChild(el('span', 'nq', n.quando || '')); li.appendChild(document.createTextNode(String(n.texto || '').slice(0, 200))); ul.appendChild(li); }); s.appendChild(ul); }
+  var pn = (L.notasPend || []).filter(function (q) { return !ns.some(function (n) { return String(n.texto || '') === String(q.texto || '').slice(0, 200); }); }); // 01/12: nota 'salvando' (otimista) até o servidor confirmar; some quando a nota real chega
+  if (pn.length || ns.length) { var ul = el('ul', 'nota-lista'); pn.concat(ns).slice(0, 4).forEach(function (n) { var li = el('li'); if (n.salvando) li.className = 'nota-salvando'; li.appendChild(el('span', 'nq', n.quando || '')); li.appendChild(document.createTextNode(String(n.texto || '').slice(0, 200))); if (n.salvando) li.appendChild(el('span', 'sub', ' · salvando…')); ul.appendChild(li); }); s.appendChild(ul); }
   else s.appendChild(el('p', 'sub', 'Nenhuma nota ainda.'));
   return s;
 }
+// 01/12 Hoje RAPIDA fase 1: a NOTA limpa a caixa na hora e aparece como 'salvando…'; o envio vai pela caixa de saída (sobrevive a aba fechada/rede caída, x-idem, ordem por lead). O botão NÃO desliga. Recusa definitiva: o texto volta para a caixa (se ela estiver vazia) com aviso.
+function notaPendTira(L, id) { L.notasPend = (L.notasPend || []).filter(function (q) { return q.id !== id; }); }
 async function salvarNota(L) {
-  if (L.notaOcupada) return; var tx = String(L.notaTexto || '').trim();
+  var tx = String(L.notaTexto || '').trim();
   if (!tx) { setNota(L, 'erro', 'Escreva a nota.'); return; } if (tx.length > NOTA_MAX) { setNota(L, 'erro', 'A nota passou de ' + NOTA_MAX + ' caracteres.'); return; }
-  L.notaOcupada = true; if (S.L === L) renderLead(); setNota(L, 'salvando', 'Salvando...');
-  var j; try { j = await chamarLead(L, '/nota', { texto: tx }); } catch (e) { logFalha('l1833 catch', e);  j = { _status: 0, ok: false }; }
-  L.notaOcupada = false; if (!j) { if (S.L === L) renderLead(); return; } // 401: já saiu para o login, o texto fica guardado
+  var _tV = rumAgora(); var q0 = new Date(); var pend = { id: 'p' + novaChave(), quando: ('0' + q0.getDate()).slice(-2) + '/' + ('0' + (q0.getMonth() + 1)).slice(-2) + ' ' + ('0' + q0.getHours()).slice(-2) + ':' + ('0' + q0.getMinutes()).slice(-2), texto: tx, salvando: true };
+  L.notasPend = [pend].concat(L.notasPend || []); L.notaTexto = ''; notaRascGravar(L.dealId, ''); setNota(L, '', ''); if (S.L === L) renderLead(); rumVisual(_tV);
+  var j; try { j = await chamarLead(L, '/nota', { texto: tx }, null, { tipo: 'nota', meta: { titulo: L.lead.titulo, texto: tx, pendId: pend.id } }); } catch (e) { logFalha('l1833 catch', e);  j = { _status: 0, ok: false }; }
+  if (!j) { notaPendTira(L, pend.id); if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } if (S.L === L) renderLead(); return; } // 401: já saiu para o login, o texto fica guardado
+  if (j._enfileirado) { if (!lerSaida().some(function (x) { return x.meta && x.meta.pendId === pend.id; })) { notaPendTira(L, pend.id); if (S.L === L) renderLead(); } return; } // na caixa de saída (rede/ordem): sai sozinha; saidaOk/saidaRecusada fecham o 'salvando…' (a nota idêntica já na fila não entra duas vezes)
+  notaPendTira(L, pend.id);
   if (j.ok !== false && j._status < 300 && j.confirmado !== false) {
-    if (L.notaTexto === tx || !String(L.notaTexto || '').trim()) { L.notaTexto = ''; notaRascGravar(L.dealId, ''); } // se ele já começou outra nota, não apaga
     if (j.lead) L.lead = livroLead(j.lead, L.dealId, 'nota'); else { var q = new Date(); L.lead.notas = [{ id: 'novo', quando: ('0' + q.getDate()).slice(-2) + '/' + ('0' + (q.getMonth() + 1)).slice(-2) + ' ' + ('0' + q.getHours()).slice(-2) + ':' + ('0' + q.getMinutes()).slice(-2), texto: tx.slice(0, 200) }].concat(L.lead.notas || []).slice(0, 3); }
     L.notaEst = { tipo: 'ok', texto: j.jaEstava ? 'Essa nota já estava salva.' : 'Nota salva.', retry: null }; if (S.L === L) renderLead();
     setTimeout(function () { if (L.notaEst && L.notaEst.tipo === 'ok') setNota(L, '', ''); }, 4000);
-  } else { L.notaEst = { tipo: 'erro', texto: msgErro(j), retry: function () { salvarNota(L); } }; if (S.L === L) renderLead(); }
+  } else { if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } L.notaEst = { tipo: 'erro', texto: msgErro(j) + ' O texto voltou para a caixa.', retry: function () { salvarNota(L); } }; if (S.L === L) renderLead(); }
 }
 // concluir: aparece feita na hora; a ação fica guardada na caixa de saída e só sai depois de 5 s (dá tempo de desfazer); se a aba fechar, ela sai mesmo assim
 function guardarAcaoAdiada(def, atrasoMs) {
@@ -3578,7 +3623,7 @@ document.addEventListener('keydown', function (e) {
 desenharTopo = seguro('desenharTopo', desenharTopo); desenharControle = seguro('desenharControle', desenharControle); desenharBlocos = seguro('desenharBlocos', desenharBlocos); desenharFila = seguro('desenharFila', desenharFila); desenharAguardando = seguro('desenharAguardando', desenharAguardando); renderLead = seguro('renderLead', renderLead); renderGanho = seguro('renderGanho', renderGanho);
 cartao = seguro('cartao', cartao, function (it) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (it && it.empresa) || 'Item')); f.appendChild(el('div', 'pas', 'Não consegui mostrar os detalhes deste item.')); return f; });
 cartaoAtrasado = seguro('cartaoAtrasado', cartaoAtrasado, function (g) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (g && g.empresa) || 'Item')); return f; });
-window.__shTeste = { SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
+window.__shTeste = { enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
 (async function () {
   var t = lsGet((SH_P+'tok'));
   if (t) { var ok = await entrar(t, true); if (ok) return; }
