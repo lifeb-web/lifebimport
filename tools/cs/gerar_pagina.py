@@ -66,14 +66,65 @@ def valida_celulas(m, onde):
     chaves = [f'{f}|{r}' for f in range(1, 6) for r in range(1, 6)]
     so_chaves(m, chaves, onde, chaves)
     for k, c in m.items():
-        so_chaves(c, ['n', 'central'], f'{onde}.{k}', ['n', 'central'])
-        num(c['n'], f'{onde}.{k}.n', True); num(c['central'], f'{onde}.{k}.central')
+        so_chaves(c, ['n'], f'{onde}.{k}', ['n'])   # SO contagem: nenhum R$ por celula de lista/lote
+        num(c['n'], f'{onde}.{k}.n', True)
+
+
+def valida_cubo(c, matriz, lista_matriz):
+    """Cubo agregado (representante x cidade x UF x F x R). REGRA DURA: linha com R$ so existe com 3+ clientes."""
+    so_chaves(c, ['reps', 'cidades', 'ufs', 'min_clientes_rs', 'carteira', 'lista', 'descartados', 'cobertura'], 'cubo',
+              ['reps', 'cidades', 'ufs', 'carteira', 'lista'])
+    nmin = c.get('min_clientes_rs', 3)
+    if nmin < 3:
+        raise Erro('cubo: min_clientes_rs deve ser >= 3')
+    for i, r in enumerate(c['reps']):
+        so_chaves(r, ['k', 'nome'], f'cubo.reps[{i}]', ['k', 'nome']); texto(r['k'], 'cubo.rep.k'); texto(r['nome'], 'cubo.rep.nome')
+    for i, r in enumerate(c['cidades']):
+        so_chaves(r, ['k', 'nome', 'uf'], f'cubo.cidades[{i}]', ['k', 'nome', 'uf']); texto(r['k'], 'cubo.cid.k'); texto(r['nome'], 'cubo.cid.nome')
+        if r['uf'] not in c['ufs']:
+            raise Erro('cubo: UF desconhecida')
+    nr, nc, nu = len(c['reps']), len(c['cidades']), len(c['ufs'])
+    def dims(l, onde):
+        r, ci, u, F, R = l[:5]
+        if not (-1 <= r < nr and -1 <= ci < nc and -1 <= u < nu and 1 <= F <= 5 and 1 <= R <= 5):
+            raise Erro(f'{onde}: indice fora do intervalo')
+        for v in l[5:]:
+            num(v, onde, False)
+    tot = {}
+    for i, l in enumerate(c['carteira']):
+        o = f'cubo.carteira[{i}]'
+        if len(l) != 8:
+            raise Erro(o + ': esperado [rep,cid,uf,F,R,n,v,nv]')
+        dims(l, o); n, v, nv = l[5:]
+        if v > 0 and nv < nmin:
+            raise Erro(f'{o}: R$ de grupo com menos de {nmin} clientes')
+        if n > 0 and 0 < n < nmin and v != 0:
+            raise Erro(f'{o}: R$ numa celula com n<{nmin}')
+        if n > 0 and n >= nmin and nv != n:
+            raise Erro(o + ': nv deve ser n')
+        k = f'{l[3]}|{l[4]}'; t = tot.setdefault(k, [0, 0.0]); t[0] += n; t[1] += v
+    for k, m in matriz.items():
+        if tot.get(k, [0, 0.0])[0] != m['n']:
+            raise Erro(f'cubo.carteira: contagem da celula {k} nao soma a matriz')
+    # R$: linhas agrupadas do nivel 4 podem ficar na celula de outro membro do MESMO grupo; confere o total
+    totv = sum(t[1] for t in tot.values()); mv = sum(m['valor_12m'] for m in matriz.values())
+    if totv > mv + 5.0:
+        raise Erro(f'cubo.carteira: R$ total {totv} maior que a matriz {mv}')
+    totl = {}
+    for i, l in enumerate(c['lista']):
+        o = f'cubo.lista[{i}]'
+        if len(l) != 6:
+            raise Erro(o + ': esperado [rep,cid,uf,F,R,n] (so contagem)')
+        dims(l, o); totl[f'{l[3]}|{l[4]}'] = totl.get(f'{l[3]}|{l[4]}', 0) + l[5]
+    for k, m in lista_matriz.items():
+        if totl.get(k, 0) != m['n']:
+            raise Erro(f'cubo.lista: celula {k} nao soma lista_matriz')
 
 
 def valida_rfm(d):
     so_chaves(d, ['schema', 'dados_ate', 'historico_desde', 'erp_desde', 'janela_valor_dias', 'janela_meses',
                   'f_mensal_menor_pct', 'escopo', 'fonte', 'matriz', 'lista_matriz', 'ondas_segmentos', 'taxas',
-                  'calibracao', 'fonte_carteira', 'fonte_lista', 'lotes', 'lotes_uniao_n'], 'rfm',
+                  'calibracao', 'fonte_carteira', 'fonte_lista', 'lotes', 'lotes_uniao_n', 'cubo'], 'rfm',
               ['schema', 'dados_ate', 'matriz', 'ondas_segmentos', 'escopo'])
     if d['schema'] != 'cs-rfm/2':
         raise Erro('rfm: schema deve ser cs-rfm/2')
@@ -108,6 +159,8 @@ def valida_rfm(d):
         if t['voltaram'] > t['n'] or t['taxa_bruta'] > 1 or t['taxa_usada'] > 1:
             raise Erro(f'rfm.taxas.{seg}: valores impossiveis')
     valida_matriz(d['matriz'], 'rfm.matriz')
+    if 'cubo' in d:
+        valida_cubo(d['cubo'], d['matriz'], d['lista_matriz'])
     vistos = set()
     for i, s in enumerate(d['ondas_segmentos']):
         o = f'rfm.ondas_segmentos[{i}]'

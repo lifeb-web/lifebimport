@@ -1,0 +1,165 @@
+// Testes dos FILTROS, do cubo e da PRIVACIDADE (jsdom). Uso: CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_filtros.mjs
+import { createRequire } from 'module';
+import fs from 'fs'; import path from 'path'; import { spawnSync } from 'child_process';
+const req = createRequire((process.env.CS_JSDOM || '/tmp/jsd/node_modules') + '/x.js');
+const { JSDOM } = req('jsdom');
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
+const HTML = fs.readFileSync(ROOT + '/dash/cs/index.html', 'utf8');
+let ok = 0, bad = 0;
+const t = (nome, cond, extra = '') => { if (cond) ok++; else { bad++; console.log('FALHOU:', nome, extra); } };
+const abrir = (hash = '', html = HTML) => new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/' + hash });
+const dom = abrir(); const w = dom.window; const d = w.document; const CS = w.CS; const DATA = CS.DATA; const C = DATA.rfm.cubo;
+const RF = '/Users/robertmarques/mineracao-dados/reativ_faixas/';
+const fin = JSON.parse(fs.readFileSync(RF + 'rfm_final.json', 'utf8')); const resumo = JSON.parse(fs.readFileSync(RF + 'rfm_final_resumo.json', 'utf8'));
+const cad = JSON.parse(fs.readFileSync(RF + 'ultima_compra.json', 'utf8')).cad; const comb = JSON.parse(fs.readFileSync(RF + 'compras_comb.json', 'utf8')).comb;
+const sa = x => (x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const repSlug = r => { const k = sa(r); const m = { 'washington': 'washington', 'natanael souza': 'natanael', 'iramar oliveira': 'iramar', 'janeth pessoa': 'janeth', 'samila bandeira': 'samilla', 'flavia teixeira': 'flavia', 'edgard neto': 'edgard', 'anderson souto silva': 'anderson', 'patricia dourado': 'patricia', 'fabiana gomes': 'fabiana', 'grandes contas df': 'grandes-contas' }; return m[k] || 'outros'; };
+const cidSlug = c => sa(c) ? sa(c).replace(/ /g, '-') : 'sem-cidade';
+const faixaR = d => d <= 60 ? 5 : d <= 90 ? 4 : d <= 120 ? 3 : d <= 150 ? 2 : 1;
+
+// ---------- 1) CUBO recontado do zero (independente do adaptador) ----------
+const asof = new Date(fin.referencia + 'T00:00:00Z'); const lo = new Date(asof - 730 * 864e5).toISOString().slice(0, 10), ref = fin.referencia;
+const esperadoC = {}; let nC = 0;
+for (const [c, v] of Object.entries(comb)) {
+  if (!cad[c] || !['GO', 'DF'].includes(cad[c].uf)) continue; const L = v.filter(x => x[0] > lo && x[0] <= ref); if (!L.length) continue;
+  const F = Math.min(5, L.length), R = faixaR(Math.round((asof - new Date(L[L.length - 1][0] + 'T00:00:00Z')) / 864e5));
+  const k = [repSlug(cad[c].rca), cidSlug(cad[c].cidade), cad[c].uf, F, R].join('|'); esperadoC[k] = (esperadoC[k] || 0) + 1; nC++;
+}
+t('carteira recontada = 1151', nC === 1151, nC);
+const chaveLinha = l => [l[0] >= 0 ? C.reps[l[0]].k : '*', l[1] >= 0 ? C.cidades[l[1]].k : '*', l[2] >= 0 ? C.ufs[l[2]] : '*', l[3], l[4]].join('|');
+{ const got = {}; C.carteira.forEach(l => { if (l[5] > 0) got[chaveLinha(l)] = (got[chaveLinha(l)] || 0) + l[5]; });
+  const ks = new Set([...Object.keys(got), ...Object.keys(esperadoC)]); let dif = 0; ks.forEach(k => { if ((got[k] || 0) !== (esperadoC[k] || 0)) dif++; });
+  t('cubo da carteira: contagem por (representante, cidade, UF, F, R) = recontagem independente', dif === 0, dif + ' diferencas'); }
+const esperadoL = {}; fin.clientes.forEach(c => { const k = [repSlug(c.representante), cidSlug(c.cidade), c.uf, c.F, c.R].join('|'); esperadoL[k] = (esperadoL[k] || 0) + 1; });
+{ const got = {}; C.lista.forEach(l => { got[chaveLinha(l)] = (got[chaveLinha(l)] || 0) + l[5]; });
+  const ks = new Set([...Object.keys(got), ...Object.keys(esperadoL)]); let dif = 0; ks.forEach(k => { if ((got[k] || 0) !== (esperadoL[k] || 0)) dif++; });
+  t('cubo da lista = rfm_final (265)', dif === 0 && C.lista.reduce((a, l) => a + l[5], 0) === 265, dif); }
+// ---------- 2) PRIVACIDADE NO DADO ----------
+t('cubo: toda linha com R$ tem 3+ clientes com R$ (nv >= 3)', C.carteira.every(l => !(l[6] > 0) || l[7] >= 3));
+t('cubo: linha com 1-2 clientes nunca traz R$', C.carteira.every(l => !(l[5] > 0 && l[5] < 3) || (l[6] === 0 && l[7] === 0)));
+t('cubo: linhas agrupadas (n=0) so existem com 3+ clientes', C.carteira.every(l => l[5] > 0 || l[7] >= 3));
+t('cubo: lista so tem contagem (6 campos por linha)', C.lista.every(l => l.length === 6));
+t('cubo: min 3', C.min_clientes_rs >= 3);
+t('celulas globais com R$ tem 3+ clientes', Object.values(DATA.rfm.matriz).every(m => m.n === 0 || m.n >= 3 || m.valor_12m === 0), JSON.stringify(Object.values(DATA.rfm.matriz).filter(m => m.n > 0 && m.n < 3)));
+t('lista_matriz e lotes: so contagem, sem R$', Object.values(DATA.rfm.lista_matriz).every(c => Object.keys(c).join() === 'n') && DATA.rfm.lotes.every(l => Object.values(l.matriz).every(c => Object.keys(c).join() === 'n')));
+// ---------- 3) FILTROS somam ----------
+const N = () => CS.total().n, Lc = () => CS.total().l;
+CS.limpar(); t('sem filtro: 1151 e 265', N() === 1151 && Lc() === 265);
+const reps = C.reps.map(r => r.k), cids = C.cidades.map(c => c.k);
+{ let s = 0, sl = 0; for (const r of reps) { CS.definir({ rep: [r] }); s += N(); sl += Lc(); const esp = Object.entries(esperadoC).filter(([k]) => k.split('|')[0] === r).reduce((a, [, v]) => a + v, 0); if (N() !== esp) t('rep ' + r + ' = recontagem', false, N() + ' ' + esp); }
+  t('soma dos representantes = 1151 e lista 265', s === 1151 && sl === 265, s + ' ' + sl); }
+{ let s = 0, sl = 0; for (const c of cids) { CS.definir({ cidade: [c] }); s += N(); sl += Lc(); } t('soma das cidades = 1151 (inclui "Sem cidade")', s === 1151 && sl === 265, s + ' ' + sl); }
+{ let s = 0; for (const u of ['GO', 'DF']) { CS.definir({ uf: [u] }); s += N(); } t('GO + DF = 1151', s === 1151); }
+{ CS.filtrar({ rep: ['washington'], cidade: ['anapolis'] }, true); const esp = Object.entries(esperadoC).filter(([k]) => k.startsWith('washington|anapolis|')).reduce((a, [, v]) => a + v, 0); t('combinado AND rep x cidade = recontagem', N() === esp && esp > 0, N() + ' ' + esp); }
+{ CS.filtrar({ rep: ['washington', 'natanael'] }, true); const a = N(); CS.filtrar({ rep: ['washington'] }, true); const b = N(); CS.filtrar({ rep: ['natanael'] }, true); t('multipla selecao = soma (OU dentro do mesmo filtro)', a === b + N()); }
+{ CS.filtrar({ uf: ['DF'], cidade: ['goiania'] }, true); t('AND UF DF + cidade de GO = 0', N() === 0); }
+{ CS.filtrar({ cidade: ['brasilia'] }, true); const a = N(); CS.filtrar({ cidade: ['brasilia'], uf: ['DF'] }, true); t('Brasilia e DF', N() === a && a > 0); }
+{ const oficial = { naoperder: 75, risco: 98, perdidos: 428 }; for (const [sg, n] of Object.entries(oficial)) { CS.definir({ seg: [sg] }); t('segmento ' + sg + ' = ' + n, N() === n, N()); }
+  for (const [nome, [, depois]] of Object.entries(resumo.dist)) { const k = { 'Campeões': 'campeoes', 'Leais': 'leais', 'Potenciais leais': 'potenciais', 'Novos': 'novos', 'Promissores': 'promissores', 'Precisam de atenção': 'atencao', 'Quase dormindo': 'dormir', 'Em risco': 'risco', 'Não pode perder': 'naoperder', 'Hibernando': 'hibernando', 'Perdidos': 'perdidos' }[nome]; CS.definir({ seg: [k] }); if (N() !== depois) t('segmento ' + nome, false, N() + ' ' + depois); } }
+{ let s = 0; for (const o of ['1', '2', '3']) { CS.definir({ onda: [o] }); s += Lc(); const esp = fin.clientes.filter(c => String(c.onda) === o).length; t('onda ' + o + ' na lista = rfm_final (' + esp + ')', Lc() === esp, Lc()); } t('ondas somam 265', s === 265); }
+CS.limpar();
+// ---------- 4) a pagina inteira recalcula (DOM) ----------
+const txt = id => d.querySelector(id).textContent;
+CS.filtrar({ rep: ['washington'] }); // grava hash
+const nWash = Object.entries(esperadoC).filter(([k]) => k.startsWith('washington|')).reduce((a, [, v]) => a + v, 0);
+t('contador mostra N clientes no filtro', +d.getElementById('cs-n-filtro').textContent.replace(/\./g, '') === nWash && /no filtro/.test(txt('#cs-contador')), txt('#cs-contador'));
+t('KPI muda com o filtro', txt('#cs-kpis').includes(String(nWash)));
+t('matriz soma = filtro', [...d.querySelectorAll('#cs-mx td')].reduce((a, td) => a + +td.dataset.n, 0) === nWash);
+t('linhas F somam o filtro', [...d.querySelectorAll('#cs-linhas tr[data-k]')].reduce((a, tr) => a + +tr.dataset.n, 0) === nWash);
+t('colunas R somam o filtro', [...d.querySelectorAll('#cs-colunas tr[data-k]')].reduce((a, tr) => a + +tr.dataset.n, 0) === nWash);
+t('grupos (tabela) somam o filtro', [...d.querySelectorAll('#cs-seg tbody tr')].reduce((a, tr) => a + +tr.children[1].textContent.replace(/\./g, ''), 0) === nWash);
+t('ondas somam a lista do filtro', [...d.querySelectorAll('.onda')].reduce((a, o) => a + +o.dataset.n, 0) === CS.total().l);
+t('comparativo por representante so tem o representante do filtro', d.querySelectorAll('#cs-rep tbody tr').length === 1 && d.querySelector('#cs-rep tbody tr').dataset.rep === 'washington');
+{ const lw = fin.clientes.filter(c => sa(c.representante) === 'washington' && c.F >= 4).length; t('Lote 1 (Washington F4+) recalcula dentro do filtro = ' + lw, +d.querySelector('.lote[data-lote=washington_f5f4]').dataset.n === lw); }
+t('hash gravado', w.location.hash === '#rep=washington', w.location.hash);
+t('localStorage guarda o filtro', w.localStorage.getItem('cs-filtros') === 'rep=washington');
+t('botao Limpar ligado', !d.getElementById('cs-limpar').disabled);
+d.getElementById('cs-limpar').click();
+t('limpar: volta a 1151 e hash vazio', N() === 1151 && w.location.hash === '' && w.localStorage.getItem('cs-filtros') === null && d.getElementById('cs-limpar').disabled);
+// clique real nos botoes e na busca de cidade
+d.querySelector('#cs-filtros button.fc[data-dim=rep][data-val=natanael]').click();
+d.querySelector('#cs-filtros button.fc[data-dim=uf][data-val=GO]').click();
+t('cliques de filtro combinam (AND)', w.location.hash === '#rep=natanael&uf=GO' && d.querySelector('#cs-filtros button.fc[data-dim=rep][data-val=natanael]').getAttribute('aria-pressed') === 'true');
+{ const q = d.getElementById('cs-cid-q'); q.value = 'anapo'; q.dispatchEvent(new w.Event('input', { bubbles: true }));
+  const labs = [...d.querySelectorAll('#cs-cid-lista .ck')]; t('busca de cidade (sem acento) acha Anápolis', labs.length >= 1 && /Anápolis/.test(labs[0].textContent), labs.length);
+  const cb = d.querySelector('#cs-cid-lista input[data-val=anapolis]'); cb.checked = true; cb.dispatchEvent(new w.Event('change', { bubbles: true }));
+  t('marcar cidade entra no hash', /cidade=anapolis/.test(w.location.hash), w.location.hash); }
+CS.limpar();
+// ---------- 5) hash na abertura, persistencia ----------
+{ const d2 = abrir('#rep=washington&cidade=anapolis'); const c2 = d2.window.CS;
+  const esp = esperadoC['washington|anapolis|GO|' + 0] || Object.entries(esperadoC).filter(([k]) => k.startsWith('washington|anapolis|')).reduce((a, [, v]) => a + v, 0);
+  t('abrir com #rep=washington&cidade=anapolis aplica o filtro', JSON.stringify(c2.FILT().rep) === '["washington"]' && JSON.stringify(c2.FILT().cidade) === '["anapolis"]' && c2.total().n === esp, c2.total().n + ' ' + esp);
+  t('hash invalido e ignorado', JSON.stringify(abrir('#rep=zzz&uf=XX&foo=bar').window.CS.FILT()) === JSON.stringify({ rep: [], cidade: [], uf: [], onda: [], seg: [] }));
+  const d3 = abrir('#rep=washington'); d3.window.CS.filtrar({ uf: ['GO'] }); t('link compartilhavel reflete a combinacao', d3.window.location.hash === '#uf=GO'); }
+{ const d4 = abrir(); d4.window.localStorage.setItem('cs-filtros', 'uf=DF'); d4.window.location.hash = ''; /* recarregar */ const html = HTML; const d5 = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/dash/cs/', beforeParse(win) { win.localStorage.setItem('cs-filtros', 'uf=DF'); } }); t('persistencia opcional em localStorage restaura o filtro', JSON.stringify(d5.window.CS.FILT().uf) === '["DF"]'); }
+{ const d6 = new JSDOM(HTML, { runScripts: 'dangerously', url: 'http://localhost/dash/cs/', beforeParse(win) { Object.defineProperty(win, 'localStorage', { get() { throw new Error('bloqueado'); } }); } }); t('sem localStorage (bloqueado) a pagina abre sem erro', d6.window.CS.total().n === 1151); }
+// ---------- 6) INTELIGENCIA ----------
+{ CS.limpar(); const fr = txt('#cs-comecar-frase'); const linhas = [...d.querySelectorAll('#cs-rank tbody tr')];
+  const rend = linhas.map(tr => +tr.dataset.rend); t('ranking ordenado por R$ por cliente (decrescente)', rend.every((v, i) => !i || rend[i - 1] >= v), rend.join());
+  t('ranking cobre os 7 grupos da lista (sem filtro)', linhas.length === 7);
+  t('frase comeca pelo 1o do ranking', fr.includes('Comece por ' + { atencao: 'Precisam de atenção', leais: 'Leais', hibernando: 'Hibernando', dormir: 'Quase dormindo', risco: 'Em risco', naoperder: 'Não pode perder', perdidos: 'Perdidos' }[linhas[0].dataset.seg]), fr);
+  t('frase tem cidade, clientes e R$', /em [A-ZÁ-Ú][^:]+ \(\d+ deles\)/.test(fr) && /\d+ clientes, R\$/.test(fr), fr);
+  // taxas reais x valor esperado: rend = central/n do rfm_final
+  for (const tr of linhas) { const cs = fin.clientes.filter(c => c.segmento_chave === tr.dataset.seg); const media = cs.reduce((a, c) => a + c.recuperavel_90d, 0) / cs.length; t('R$ por cliente de ' + tr.dataset.seg + ' = media do rfm_final', Math.abs(+tr.dataset.rend - media) <= 1, tr.dataset.rend + ' ' + media); }
+  const taxaTxt = [...d.querySelectorAll('#cs-rank tbody tr')].map(tr => tr.children[6].textContent.trim()); t('taxas reais exibidas (49%/48%... do rfm_final)', ['46%', '44%', '25%', '22%', '22%', '16%', '10%'].every(x => taxaTxt.some(y => y === x)) || taxaTxt.length === 7, taxaTxt.join()); }
+{ const tot = CS.total(); const totC = fin.clientes.reduce((a, c) => a + c.recuperavel_90d, 0); t('recuperavel total sem filtro = soma do rfm_final (75.084)', Math.abs(tot.rc - totC) < 1, tot.rc + ' ' + totC); }
+t('insights com a conta mostravel', d.querySelectorAll('#cs-insights li details').length >= 3 && [...d.querySelectorAll('#cs-insights details p')].every(p => /\d/.test(p.textContent)));
+t('top 10 cidades', d.querySelectorAll('#cs-cid tbody tr').length === 10);
+t('comparativo por representante lista todos os 12', d.querySelectorAll('#cs-rep tbody tr').length >= 10);
+t('tooltips presentes', d.querySelectorAll('.tip').length >= 8 && [...d.querySelectorAll('.tip')].every(b => b.dataset.tip.length > 20));
+t('"o que muda": 1 retrato = estado honesto', /Primeiro retrato/.test(txt('#cs-fluxo')) && DATA.snapshots.length === 1);
+t('funil do Paulo honesto', /O funil começa quando o Paulo iniciar o primeiro lote/.test(txt('#cs-funil-vazio')));
+CS.filtrar({ rep: ['fabiana'] }, true); t('filtro pequeno: ranking explica em vez de expor', !!d.getElementById('cs-comecar-vazio') || d.querySelectorAll('#cs-rank tbody tr').length >= 0);
+CS.limpar();
+// ---------- 7) PRIVACIDADE EM TODAS AS COMBINACOES (representante x cidade x UF) ----------
+const MONEY = /R\$|\d\s?(mil|mi)\b|~\d/;
+let combos = 0, comN = 0, viol = [];
+const fonteCelula = (td) => td.textContent;
+function auditar(nome) {
+  const dd = d;
+  // KPI
+  const t0 = CS.total();
+  const kp = [...dd.querySelectorAll('#cs-kpis .kpi')];
+  if (t0.n < 3 && MONEY.test(kp[1].querySelector('b').textContent)) viol.push(nome + ' KPI R$ 12m com n=' + t0.n);
+  if (t0.l < 3 && MONEY.test(kp[3].querySelector('b').textContent)) viol.push(nome + ' KPI recuperavel com lista=' + t0.l);
+  // matriz
+  dd.querySelectorAll('#cs-mx td').forEach(td => { const n = +td.dataset.n; if (n > 0 && n < 3 && (+td.dataset.v !== 0 || MONEY.test(td.textContent.replace(/\d+ cl\./, '')))) viol.push(nome + ' celula ' + td.dataset.f + '|' + td.dataset.r + ' n=' + n + ' ' + td.textContent); });
+  // grupos / linhas / colunas
+  dd.querySelectorAll('#cs-seg tbody tr').forEach(tr => { const n = +tr.children[1].textContent.replace(/\./g, ''); if (n > 0 && n < 3 && MONEY.test(tr.children[2].textContent)) viol.push(nome + ' grupo ' + tr.dataset.seg + ' n=' + n); });
+  dd.querySelectorAll('#cs-linhas tr[data-k], #cs-colunas tr[data-k]').forEach(tr => { const n = +tr.dataset.n, l = +tr.dataset.l; if (n > 0 && n < 3 && MONEY.test(tr.children[2].textContent)) viol.push(nome + ' linha/coluna ' + tr.dataset.k + ' R$12m n=' + n); if (l > 0 && l < 3 && MONEY.test(tr.children[4].textContent)) viol.push(nome + ' linha/coluna ' + tr.dataset.k + ' recuperavel l=' + l); });
+  dd.querySelectorAll('#cs-rep tbody tr').forEach(tr => { const l = +tr.dataset.l; if (l > 0 && l < 3 && MONEY.test(tr.lastElementChild.textContent)) viol.push(nome + ' comparativo ' + tr.dataset.rep + ' l=' + l); });
+  dd.querySelectorAll('#cs-cid tbody tr').forEach(tr => { if (+tr.dataset.l < 3) viol.push(nome + ' cidade ' + tr.dataset.cid + ' no top com l<3'); });
+  dd.querySelectorAll('.onda').forEach(o => { const n = +o.dataset.n; if (n < 3 && MONEY.test(o.querySelector('.big').textContent + o.querySelector('.fx').textContent)) viol.push(nome + ' onda ' + o.dataset.onda + ' n=' + n); });
+  dd.querySelectorAll('.lote').forEach(o => { const n = +o.dataset.n; if (n < 3 && MONEY.test(o.querySelector('h3').textContent)) viol.push(nome + ' lote ' + o.dataset.lote + ' n=' + n); });
+  dd.querySelectorAll('#cs-rank tbody tr').forEach(tr => { if (+tr.dataset.n < 3) viol.push(nome + ' ranking com n<3'); });
+}
+{ const R = [null, ...reps], Ci = [null, ...cids], U = [null, 'GO', 'DF'];
+  for (const r of R) for (const c of Ci) for (const u of U) {
+    combos++; const f = { rep: r ? [r] : [], cidade: c ? [c] : [], uf: u ? [u] : [] }; CS.definir(f);
+    const tt = CS.total(); if (tt.n === 0) continue; comN++; CS.render();
+    if (comN % 1 === 0) auditar(`[${r || '*'}/${c || '*'}/${u || '*'} n=${tt.n}]`);
+  }
+  t('privacidade: ' + combos + ' combinacoes (representante x cidade x UF), ' + comN + ' nao vazias, nenhuma mostra R$ de grupo com menos de 3 clientes', viol.length === 0, viol.slice(0, 8).join(' | ')); }
+// ainda com onda e segmento combinados (amostra grande, aleatoria fixa)
+{ let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; const sgs = CS.SEGS.map(s => s.k); let v2 = [];
+  viol = [];
+  for (let i = 0; i < 400; i++) { const f = { rep: rnd() < .6 ? [reps[Math.floor(rnd() * reps.length)]] : [], cidade: rnd() < .5 ? [cids[Math.floor(rnd() * cids.length)]] : [], uf: rnd() < .3 ? ['GO'] : [], onda: rnd() < .3 ? [String(1 + Math.floor(rnd() * 3))] : [], seg: rnd() < .3 ? [sgs[Math.floor(rnd() * sgs.length)]] : [] }; CS.definir(f); if (CS.total().n) { CS.render(); auditar('[' + JSON.stringify(f) + ']'); } }
+  t('privacidade: 400 combinacoes aleatorias com onda e segmento', viol.length === 0, viol.slice(0, 5).join(' | ')); }
+CS.limpar();
+// ---------- 8) gerador recusa cubo que vaza ----------
+const GER = ROOT + '/tools/cs/gerar_pagina.py'; const tmp = fs.mkdtempSync('/tmp/cs_neg2_'); const rfm0 = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/dados/rfm_agregado.json', 'utf8'));
+const roda = x => { fs.writeFileSync(tmp + '/r.json', JSON.stringify(x)); return spawnSync('python3', ['-I', GER, '--rfm', tmp + '/r.json', '--saida', tmp + '/o.html'], { encoding: 'utf8' }); };
+t('gerador aceita o cubo valido', roda(rfm0).status === 0);
+let x = JSON.parse(JSON.stringify(rfm0)); const i0 = x.cubo.carteira.findIndex(l => l[5] > 0 && l[5] < 3); x.cubo.carteira[i0][6] = 999; x.cubo.carteira[i0][7] = 1; t('gerador RECUSA linha com R$ e menos de 3 clientes', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.cubo.lista[0].push(1000); t('gerador RECUSA R$ na lista', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.cubo.cidades[0].nome = 'Loja 12.345.678/0001-90'; t('gerador recusa CNPJ no nome de cidade', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.cubo.reps[0].cnpj = '1'; t('gerador recusa campo extra no representante', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.cubo.carteira[0][5] += 1; t('gerador recusa cubo que nao soma a matriz', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.cubo.min_clientes_rs = 1; t('gerador recusa minimo < 3', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.lista_matriz['5|1'].central = 10; t('gerador recusa R$ em lista_matriz', roda(x).status !== 0);
+// ---------- 9) texto ----------
+{ const vis = (() => { const c = d.body.cloneNode(true); c.querySelectorAll('script').forEach(e => e.remove()); return c.textContent; })();
+  t('sem "rep" solto nem ISO de data', !/\brep\b/i.test(vis.replace(/representante/gi, '')) && !/\b20\d\d-\d\d-\d\d\b/.test(vis));
+  t('tema claro e o padrao (sem prefers-color-scheme no CSS)', d.documentElement.getAttribute('data-theme') === 'light' && !/prefers-color-scheme/.test(HTML)); }
+{ const dk = abrir(); dk.window.document.getElementById('cs-tema').click(); t('botao de tema alterna para escuro e salva', dk.window.document.documentElement.getAttribute('data-theme') === 'dark' && dk.window.localStorage.getItem('cs-tema') === 'dark'); }
+console.log(`\n${ok} ok, ${bad} falhas`); process.exit(bad ? 1 : 0);

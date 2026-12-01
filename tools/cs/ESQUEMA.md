@@ -41,3 +41,8 @@ O retrato do mês sai do `adaptar_rfm_final.py --snapshot` (mesmo critério). 20
 
 ## Testes
 `CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_cs.mjs` (jsdom, totais, privacidade, gerador, isolamento), `python3 tools/cs/tests/t_contraste.py`, `python3 -I tools/cs/tests/t_status.py`, `node tools/cs/tests/shot.mjs <pasta>` (Chromium headless, 2 larguras x 2 temas, um por vez).
+
+## Cubo e filtros (01/12/2026, cs-rfm/2 com `cubo`)
+`cubo` = `{reps, cidades, ufs, min_clientes_rs:3, carteira:[[rep,cid,uf,F,R,n,v,nv]], lista:[[rep,cid,uf,F,R,n]], descartados, cobertura}` (indices nas listas; -1 = agrupado).
+Regra dura: linha com R$ so existe com 3+ clientes (`nv>=3`). Linha com 1-2 clientes traz so a contagem; o R$ dela sobe para uma linha agrupada (rep+UF+F+R, depois rep+F+R, depois F+R, depois grupo da grade) que so existe com 3+ clientes. O que nao alcanca 3 fica sem R$ proprio e a pagina estima pela media da celula (marcado com ~). A lista so tem contagens: o R$ recuperavel e clientes x media do grupo (central/n de ondas_segmentos). Gerador RECUSA violacao. Testes: tools/cs/tests/t_filtros.mjs (recontagem independente, somas, hash, privacidade em todas as combinacoes rep x cidade x UF).
+Atualizar: mesmo fluxo de sempre (adaptar_rfm_final.py ja grava o cubo).

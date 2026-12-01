@@ -135,6 +135,7 @@ t('1 snapshot: mensagem de primeiro retrato', (DATA.snapshots.length >= 2) || /P
   const html3 = HTML.replace(/var DATA = [\s\S]*?;\n\n\/\/ MESMA grade/, 'var DATA = ' + JSON.stringify(D3).replace(/<\//g, '<\\/') + ';\n\n// MESMA grade');
   const w3 = abrir(html3).window.document; t('sem status: mensagem de aguardando', !!w3.getElementById('cs-funil-vazio')); }
 // --- PRIVACIDADE
+const PERM = new Set(); [...DATA.rfm.cubo.reps.map(r => r.nome), ...DATA.rfm.cubo.cidades.map(c => c.nome)].forEach(n => n.split(/[\s()]+/).forEach(p => { if (p) PERM.add(p.toLowerCase()); }));
 const texto = d.documentElement.outerHTML + '\n' + HTML;
 t('sem CNPJ formatado', !/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/.test(texto));
 t('sem 11+ digitos seguidos', !/\d{11,}/.test(texto));
@@ -151,11 +152,11 @@ t('sem fetch/XHR', !/fetch\(|XMLHttpRequest|sendBeacon/.test(HTML));
   t('rfm_final: nenhum numero de CNPJ/telefone (so digitos) no HTML', ![...digs].some(x => texto.replace(/\D+/g, ' ').includes(x)));
   const pal = new Set(); fin.clientes.forEach(c => [c.empresa, c.contato].forEach(v => String(v || '').split(/\s+/).forEach(p => { if (p.length >= 6) pal.add(p.toLowerCase()); })));
   const livres2 = ['promessa', 'central', 'sucesso', 'cliente', 'carteira', 'recuperável', 'hibernando', 'frequência', 'recência', 'histórico', 'segundo', 'supermercado', 'atacado', 'drogaria', 'farmácia', 'mercado'];
-  const a3 = [...pal].filter(p => !livres2.includes(p) && new RegExp('(^|[^\\p{L}])' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\p{L}]|$)', 'u').test(vis.toLowerCase()));
+  const a3 = [...pal].filter(p => !livres2.includes(p) && !PERM.has(p) && new RegExp('(^|[^\\p{L}])' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\p{L}]|$)', 'u').test(vis.toLowerCase()));
   t('rfm_final: nenhuma palavra de nome de empresa/contato no texto visivel (' + pal.size + ' palavras)', a3.length === 0, a3.slice(0, 10).join(','));
   // o texto da pagina so contem estas palavras de pessoas/lugares, de proposito: Washington (representante pedido) e Anapolis
   const proprios = [...new Set((vis.match(/(?<![\p{L}])\p{Lu}\p{Ll}{3,}(?![\p{L}])/gu) || []))]; const permitidos = new Set(['Washington', 'Anápolis', 'Paulo', 'Bruno', 'Omie', 'Winthor', 'Agendor', 'Dash', 'Geral', 'Life', 'Sucesso', 'Cliente', 'Matriz', 'Esta', 'Página', 'Dados', 'Só', 'Limites', 'Mostrar', 'Clientes', 'Quantos', 'Linhas', 'Colunas', 'Campeões', 'Leais', 'Potenciais', 'Novos', 'Promissores', 'Precisam', 'Quase', 'Em', 'Não', 'Hibernando', 'Perdidos', 'Onda', 'Todas', 'Grupo', 'Grupos', 'Linha', 'Coluna', 'Total', 'Como', 'Pedidos', 'Histórico', 'Recência', 'Frequência', 'Resultado', 'Recuperável', 'Cada', 'Compra', 'Valor', 'Valores', 'Voltaram', 'Taxa', 'Quanto', 'Teste', 'Começar', 'Conversa', 'Por', 'Perdido', 'Reativou', 'Respondeu', 'Voltou', 'Fila', 'Cadência', 'Voltam', 'Compraram', 'Atualizado', 'Fonte', 'Primeiro', 'Movimento', 'Juntando', 'Funil', 'Quando', 'Ainda', 'Cerca', 'Hoje', 'Janela', 'Nos', 'Antes', 'Os', 'Mesmo', 'Dormir', 'Atenção', 'Risco', 'Perder', 'Sem', 'Mudança', 'Lote', 'Quem', 'Clientes', 'Estimativa', 'Frequencia', 'Antes']);
-  const estranhos = proprios.filter(p => !permitidos.has(p)); t('so palavras capitalizadas esperadas no texto visivel (nenhum nome proprio de cliente): ' + estranhos.slice(0, 15).join(','), estranhos.length === 0); }
+  const estranhos = proprios.filter(p => !permitidos.has(p) && !PERM.has(p.toLowerCase()) && !['Tema', 'Limpar', 'Copiar', 'Filtros', 'Buscar', 'Cidade', 'Estado', 'Onda', 'Grupo', 'Representante', 'Ordem', 'Leituras', 'Comece', 'Comparativo', 'Carteira', 'Matriz', 'Neste', 'Junte', 'Eles', 'Combine', 'Vêm', 'Proteção', 'Conta', 'Cada', 'Sem', 'Juntando', 'Quantos', 'Contagens', 'Vale', 'Amplie', 'Mostrando', 'Parados', 'Recuperável', 'Nenhum', 'Nenhuma', 'Top', 'Cidades', 'Representante', 'Dá'].includes(p)); t('so palavras capitalizadas esperadas no texto visivel (nenhum nome proprio de cliente): ' + estranhos.slice(0, 15).join(','), estranhos.length === 0); }
 // nomes reais (local): CSV da lista e CNPJs do ERP
 const CSV = '/Users/robertmarques/Dropbox/DOCUMENTOS/Mineração Leads SDR/Listas Prontas/Paulo - Sucesso do Cliente v2 (RFM)/apoio_paulo_v2_rfm.csv';
 if (fs.existsSync(CSV)) {
@@ -166,7 +167,7 @@ if (fs.existsSync(CSV)) {
   t('nenhum nome/CNPJ/telefone/dealId da lista real aparece (linhas testadas: ' + rows.length + ')', achou.length === 0, JSON.stringify(achou.slice(0, 5)));
   const palavras = new Set(); for (const r of rows) for (const v of [r[0], r[3]]) (v || '').split(/\s+/).forEach(p => { if (p.length >= 6) palavras.add(p.toLowerCase()); });
   const livres = ['promessa', 'central', 'sucesso', 'cliente', 'carteira', 'recuperável', 'hibernando', 'frequência', 'recência', 'histórico', 'segundo', 'supermercado'];
-  const ach2 = [...palavras].filter(p => !livres.includes(p) && new RegExp('\\b' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(vis.toLowerCase()));
+  const ach2 = [...palavras].filter(p => !livres.includes(p) && !PERM.has(p) && new RegExp('\\b' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(vis.toLowerCase()));
   t('nenhuma palavra de nome de empresa/contato no texto visivel (' + palavras.size + ' palavras)', ach2.length === 0, ach2.slice(0, 10).join(','));
 } else console.log('AVISO: CSV real ausente, teste de nomes pulado');
 for (const arq of ['compras_dia.json', 'compras_comb.json']) { const cd = RF + arq;

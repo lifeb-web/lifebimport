@@ -22,6 +22,85 @@ NOME_SEG = {'Campeões': 'campeoes', 'Leais': 'leais', 'Potenciais leais': 'pote
 FONTE = {'só ERP (Omie+Winthor)': 'so_erp', 'ERP + histórico mensal do Bruno': 'erp_bruno', 'só histórico mensal do Bruno': 'so_bruno'}
 
 
+NMIN = 3  # nenhuma celula com R$ pode ter menos de 3 clientes
+REP_NOMES = {'WASHINGTON': ('washington', 'Washington'), 'NATANAEL SOUZA': ('natanael', 'Natanael Souza'),
+             'IRAMAR OLIVEIRA': ('iramar', 'Iramar Oliveira'), 'JANETH PESSOA': ('janeth', 'Janeth Pessoa'),
+             'SAMILA BANDEIRA': ('samilla', 'Sâmilla Bandeira'), 'FLAVIA TEIXEIRA': ('flavia', 'Flávia Teixeira'),
+             'EDGARD NETO': ('edgard', 'Edgard Neto'), 'ANDERSON SOUTO SILVA': ('anderson', 'Anderson Souto Silva'),
+             'PATRICIA DOURADO': ('patricia', 'Patrícia Dourado'), 'FABIANA GOMES': ('fabiana', 'Fabiana Gomes'),
+             'GRANDES CONTAS DF': ('grandes-contas', 'Grandes Contas (DF)')}
+REP_OUTROS = ('outros', 'Outros (sem representante de campo)')
+PALAVRAS = {'GOIAS': 'Goiás', 'GOIANIA': 'Goiânia', 'ANAPOLIS': 'Anápolis', 'BRASILIA': 'Brasília', 'ABADIANIA': 'Abadiânia',
+  'AGUAS': 'Águas', 'ALEXANIA': 'Alexânia', 'ARAGOIANIA': 'Aragoiânia', 'CATALAO': 'Catalão', 'GOIANAPOLIS': 'Goianápolis',
+  'GOIANESIA': 'Goianésia', 'GOUVELANDIA': 'Gouvelândia', 'ITABERAI': 'Itaberaí', 'ITAUCU': 'Itauçu', 'JARAGUA': 'Jaraguá',
+  'JATAI': 'Jataí', 'LUZIANIA': 'Luziânia', 'MINACU': 'Minaçu', 'MOSSAMEDES': 'Mossâmedes', 'MUTUNOPOLIS': 'Mutunópolis',
+  'NEROPOLIS': 'Nerópolis', 'IGUACU': 'Iguaçu', 'PARAUNA': 'Paraúna', 'PIRENOPOLIS': 'Pirenópolis', 'QUIRINOPOLIS': 'Quirinópolis',
+  'SANCLERLANDIA': 'Sanclerlândia', 'FE': 'Fé', 'SAO': 'São', 'SIMAO': 'Simão', 'SILVANIA': 'Silvânia', 'SIMOLANDIA': 'Simolândia',
+  'TEREZOPOLIS': 'Terezópolis', 'TURVELANDIA': 'Turvelândia', 'URUACU': 'Uruaçu', 'VALPARAISO': 'Valparaíso',
+  'BURITINOPOLIS': 'Buritinópolis', 'BRITANIA': 'Britânia', 'CAIAPONIA': 'Caiapônia', 'CROMINIA': 'Cromínia',
+  'DOVERLANDIA': 'Doverlândia', 'FIRMINOPOLIS': 'Firminópolis', 'HIDROLANDIA': 'Hidrolândia', 'IPORA': 'Iporá',
+  'ITAPIRAPUA': 'Itapirapuã', 'ITARUMA': 'Itarumã', 'CRIXAS': 'Crixás', 'PORTELANDIA': 'Portelândia',
+  'SERRANOPOLIS': 'Serranópolis', 'PARANAIGUARA': 'Paranaiguara', 'DE': 'de', 'DO': 'do', 'DA': 'da'}
+
+
+def rep_de(nome):
+    return REP_NOMES.get(semacento(nome).upper(), REP_OUTROS)
+
+
+def cidade_de(nome, uf):
+    t = semacento(nome).upper()
+    if not t:
+        return ('sem-cidade', 'Sem cidade no cadastro', uf)
+    nm = ' '.join(PALAVRAS.get(w, w.capitalize()) for w in t.split())
+    return (t.lower().replace(' ', '-'), nm, uf)
+
+
+def monta_cubo(itens, nmedidas):
+    """itens: (rep, cidade, uf, F, R, medidas[nmedidas]). Retorna linhas [rep,cid,uf,F,R,n,*medidas,nv].
+    Linha com n>=3 sai com R$ e nv=n. Linha com n<3 sai SO com a contagem (R$=0, nv=0) e o R$ dela vai para uma linha
+    'agrupada' (cidade/UF/representante = -1), que so existe com 3+ clientes: nivel 1 (rep,UF,F,R), nivel 2 (rep,F,R),
+    nivel 3 (F,R). O que nao alcancar 3 clientes nem no nivel 3 e descartado do R$ (a contagem fica) e contado em 'descartados'."""
+    cel = {}
+    for rep, cid, uf, F, R, ms in itens:
+        a = cel.setdefault((rep, cid, uf, F, R), [0] + [0.0] * nmedidas)
+        a[0] += 1
+        for i, m in enumerate(ms):
+            a[i + 1] += m
+    linhas = []; pend = []
+    for (rep, cid, uf, F, R), a in cel.items():
+        if a[0] >= NMIN:
+            linhas.append([rep, cid, uf, F, R, a[0]] + [round(x, 2) for x in a[1:]] + [a[0]])
+        else:
+            linhas.append([rep, cid, uf, F, R, a[0]] + [0] * nmedidas + [0])
+            pend.append((rep, cid, uf, F, R, a))
+    descartados = 0
+
+    def subir(pend, chave, fazer):
+        grupos = {}
+        for p in pend:
+            grupos.setdefault(chave(p), []).append(p)
+        resto = []
+        for k, g in grupos.items():
+            n = sum(x[5][0] for x in g)
+            if n >= NMIN:
+                soma = [sum(x[5][i + 1] for x in g) for i in range(nmedidas)]
+                big = max(g, key=lambda x: x[5][0])
+                linhas.append(fazer(k, big) + [0] + [round(x, 2) for x in soma] + [n])
+            else:
+                resto += g
+        return resto
+    seg = lambda p: GRADE[p[3]][p[4]]
+    # nivel 1: (representante, UF, F, R) | 2: (representante, F, R) | 3: (F, R) | 4: grupo (segmento) da grade; o que nao alcancar 3 clientes ai fica SEM R$ proprio (a pagina estima pela media da celula).
+    # No nivel 4 o R$ fica na celula do maior membro (a contagem nunca muda: linha agrupada tem n=0).
+    p1 = subir(pend, lambda p: (p[0], p[2], p[3], p[4]), lambda k, g: [k[0], -1, k[1], k[2], k[3]])
+    p2 = subir(p1, lambda p: (p[0], p[3], p[4]), lambda k, g: [k[0], -1, -1, k[1], k[2]])
+    p3 = subir(p2, lambda p: (p[3], p[4]), lambda k, g: [-1, -1, -1, k[0], k[1]])
+    p4 = subir(p3, lambda p: seg(p), lambda k, g: [-1, -1, -1, g[3], g[4]])
+    descartados = sum(x[5][0] for x in p4)
+    linhas.sort(key=lambda l: (l[0], l[1], l[2], l[3], l[4]))
+    return linhas, descartados
+
+
 def faixa_r(d):
     return 5 if d <= 60 else 4 if d <= 90 else 3 if d <= 120 else 2 if d <= 150 else 1
 
@@ -52,6 +131,7 @@ def main():
 
     # carteira GO/DF (24 meses)
     matriz = {f'{f}|{r}': {'n': 0, 'valor_12m': 0.0} for f in range(1, 6) for r in range(1, 6)}
+    itens_c = []
     por_cnpj = {}; fonte_cart = {'so_erp': 0, 'erp_bruno': 0, 'so_bruno': 0}
     for c, v in comb.items():
         if c not in cad or cad[c]['uf'] not in ('GO', 'DF'):
@@ -63,6 +143,7 @@ def main():
         v12 = sum(x[1] for x in L if x[0] > c12)
         m = matriz[f'{F}|{R}']; m['n'] += 1; m['valor_12m'] += v12
         por_cnpj[c] = (F, R, v12)
+        itens_c.append((rep_de(cad[c]['rca']), cidade_de(cad[c]['cidade'], cad[c]['uf']), cad[c]['uf'], F, R, [v12]))
         s = srcs.get(c, 'mine'); fonte_cart[{'mine': 'so_erp', 'mine+bruno': 'erp_bruno', 'bruno': 'so_bruno'}[s]] += 1
     for m in matriz.values():
         m['valor_12m'] = round(m['valor_12m'], 2)
@@ -77,7 +158,9 @@ def main():
 
     # lista do Paulo (agregada)
     lista_m = vazia(); segs = {}; wash = vazia(); anap = vazia(); fonte_lista = {'so_erp': 0, 'erp_bruno': 0, 'so_bruno': 0}
+    itens_l = []
     for c in fin['clientes']:
+        itens_l.append((rep_de(c['representante']), cidade_de(c['cidade'], c['uf']), c['uf'], c['F'], c['R'], [c['recuperavel_90d'], c['recuperavel_baixa'], c['recuperavel_alta']]))
         k = f"{c['F']}|{c['R']}"
         if c['cnpj'] in por_cnpj and por_cnpj[c['cnpj']][:2] != (c['F'], c['R']):
             sys.exit('ERRO: F/R de um cliente da lista difere da recontagem (rodar rfm6_final.py de novo?)')
@@ -102,13 +185,35 @@ def main():
              for k, v in fin['taxas'].items()}
 
     def soma_m(m):
-        return {k: {'n': v['n'], 'central': int(v['central'])} for k, v in m.items()}
+        return {k: {'n': v['n']} for k, v in m.items()}
     lotes = [
         {'id': 'washington_f5f4', 'nome': 'Washington: linhas F5 e F4', 'matriz': soma_m(wash),
          'regra': 'Clientes da lista do Paulo na carteira do Washington com 4 ou mais compras (linhas F5+ e F4).'},
         {'id': 'anapolis', 'nome': 'Anápolis', 'matriz': soma_m(anap),
          'regra': 'Clientes da lista do Paulo com cidade Anápolis, de qualquer linha.'}]
     uniao = sum(1 for c in fin['clientes'] if (semacento(c['representante']) == 'washington' and c['F'] >= 4) or semacento(c['cidade']) == 'anapolis')
+
+    # CUBO agregado (representante x cidade x UF x F x R); privacidade: ver monta_cubo
+    reps = {}; cids = {}
+    for it in itens_c + itens_l:
+        reps[it[0][0]] = it[0][1]; cids[it[1][0]] = (it[1][1], it[1][2])
+    rk = sorted(reps, key=lambda k: (k == 'outros', reps[k])); ck = sorted(cids, key=lambda k: (k == 'sem-cidade', cids[k][0]))
+    ri = {k: i for i, k in enumerate(rk)}; ci = {k: i for i, k in enumerate(ck)}; ufs = ['GO', 'DF']
+    def idx(itens):
+        return [(ri[r[0]], ci[c[0]], ufs.index(u), F, R, ms) for r, c, u, F, R, ms in itens]
+    lin_c, desc_c = monta_cubo(idx(itens_c), 1)
+    # lista: SO contagens (nenhum R$ por celula; o R$ recuperavel e calculado na pagina = clientes x media do grupo)
+    cel_l = {}
+    for r_, c_, u_, F_, R_, _ms in idx(itens_l):
+        cel_l[(r_, c_, u_, F_, R_)] = cel_l.get((r_, c_, u_, F_, R_), 0) + 1
+    lin_l = sorted([list(k) + [n] for k, n in cel_l.items()]); desc_l = 0
+    cubo = {'reps': [{'k': k, 'nome': reps[k]} for k in rk], 'cidades': [{'k': k, 'nome': cids[k][0], 'uf': cids[k][1]} for k in ck],
+            'ufs': ufs, 'min_clientes_rs': NMIN,
+            'carteira': lin_c, 'lista': lin_l, 'descartados': {'carteira': desc_c, 'lista': desc_l},
+            'cobertura': {'clientes': len(itens_c),
+                          'com_cidade': sum(1 for i in itens_c if i[1][0] != 'sem-cidade'),
+                          'com_representante_de_campo': sum(1 for i in itens_c if i[0][0] != 'outros'),
+                          'com_uf': len(itens_c)}}
 
     saida = {
         'schema': 'cs-rfm/2', 'dados_ate': ref, 'historico_desde': (asof - datetime.timedelta(days=729)).isoformat(),
@@ -117,11 +222,11 @@ def main():
         'fonte': 'ERPs até ' + ref + ' e histórico mensal 2024 a ago/2025 (planilha do Bruno)',
         'matriz': matriz, 'lista_matriz': soma_m(lista_m), 'ondas_segmentos': segs_onda, 'taxas': taxas,
         'calibracao': fin['calibracao'], 'fonte_carteira': fonte_cart, 'fonte_lista': fonte_lista,
-        'lotes': lotes, 'lotes_uniao_n': uniao,
+        'lotes': lotes, 'lotes_uniao_n': uniao, 'cubo': cubo,
     }
     os.makedirs(os.path.dirname(os.path.abspath(a.saida)), exist_ok=True)
     json.dump(saida, open(a.saida, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    print('gravado', a.saida, '| carteira', total, '| lista', sum(s['n'] for s in segs_onda), '| lotes', [sum(v['n'] for v in l['matriz'].values()) for l in lotes], 'uniao', uniao)
+    print('gravado', a.saida, '| carteira', total, '| lista', sum(s['n'] for s in segs_onda), '| lotes', [sum(v['n'] for v in l['matriz'].values()) for l in lotes], 'uniao', uniao, '| cubo', len(lin_c), len(lin_l), 'descartados', desc_c, desc_l, cubo['cobertura'])
     if a.snapshot:
         os.makedirs(os.path.dirname(os.path.abspath(a.snapshot)), exist_ok=True)
         json.dump({'schema': 'cs-snap/1', 'mes': ref[:7], 'dados_ate': ref, 'matriz': matriz, 'fluxo': None},
