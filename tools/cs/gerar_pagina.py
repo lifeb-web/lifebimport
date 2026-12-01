@@ -62,17 +62,51 @@ def valida_matriz(m, onde):
         num(c['n'], f'{onde}.{k}.n', True); num(c['valor_12m'], f'{onde}.{k}.valor_12m')
 
 
+def valida_celulas(m, onde):
+    chaves = [f'{f}|{r}' for f in range(1, 6) for r in range(1, 6)]
+    so_chaves(m, chaves, onde, chaves)
+    for k, c in m.items():
+        so_chaves(c, ['n', 'central'], f'{onde}.{k}', ['n', 'central'])
+        num(c['n'], f'{onde}.{k}.n', True); num(c['central'], f'{onde}.{k}.central')
+
+
 def valida_rfm(d):
-    so_chaves(d, ['schema', 'dados_ate', 'historico_desde', 'janela_valor_dias', 'escopo', 'fonte', 'matriz',
-                  'ondas_segmentos'], 'rfm', ['schema', 'dados_ate', 'matriz', 'ondas_segmentos', 'escopo'])
-    if d['schema'] != 'cs-rfm/1':
-        raise Erro('rfm: schema deve ser cs-rfm/1')
-    for k in ('dados_ate', 'historico_desde'):
+    so_chaves(d, ['schema', 'dados_ate', 'historico_desde', 'erp_desde', 'janela_valor_dias', 'janela_meses',
+                  'f_mensal_menor_pct', 'escopo', 'fonte', 'matriz', 'lista_matriz', 'ondas_segmentos', 'taxas',
+                  'calibracao', 'fonte_carteira', 'fonte_lista', 'lotes', 'lotes_uniao_n'], 'rfm',
+              ['schema', 'dados_ate', 'matriz', 'ondas_segmentos', 'escopo'])
+    if d['schema'] != 'cs-rfm/2':
+        raise Erro('rfm: schema deve ser cs-rfm/2')
+    for k in ('dados_ate', 'historico_desde', 'erp_desde'):
         if k in d and not DATA_RE.match(d[k]):
             raise Erro(f'rfm.{k}: data AAAA-MM-DD')
     for k in ('escopo', 'fonte'):
         if k in d:
             texto(d[k], 'rfm.' + k)
+    for k in ('janela_valor_dias', 'janela_meses', 'f_mensal_menor_pct', 'calibracao', 'lotes_uniao_n'):
+        if k in d:
+            num(d[k], 'rfm.' + k)
+    for k in ('fonte_carteira', 'fonte_lista'):
+        if k in d:
+            so_chaves(d[k], ['so_erp', 'erp_bruno', 'so_bruno'], 'rfm.' + k, ['so_erp', 'erp_bruno', 'so_bruno'])
+            for q in d[k]:
+                num(d[k][q], f'rfm.{k}.{q}', True)
+    if 'lista_matriz' in d:
+        valida_celulas(d['lista_matriz'], 'rfm.lista_matriz')
+    for i, l in enumerate(d.get('lotes', [])):
+        o = f'rfm.lotes[{i}]'
+        so_chaves(l, ['id', 'nome', 'regra', 'matriz'], o, ['id', 'nome', 'regra', 'matriz'])
+        for k in ('id', 'nome', 'regra'):
+            texto(l[k], f'{o}.{k}')
+        valida_celulas(l['matriz'], o + '.matriz')
+    for seg, t in (d.get('taxas') or {}).items():
+        if seg not in SEGS:
+            raise Erro(f'rfm.taxas.{seg}: segmento desconhecido')
+        so_chaves(t, ['voltaram', 'n', 'taxa_bruta', 'taxa_usada'], f'rfm.taxas.{seg}', ['voltaram', 'n', 'taxa_bruta', 'taxa_usada'])
+        for k in t:
+            num(t[k], f'rfm.taxas.{seg}.{k}', k in ('voltaram', 'n'))
+        if t['voltaram'] > t['n'] or t['taxa_bruta'] > 1 or t['taxa_usada'] > 1:
+            raise Erro(f'rfm.taxas.{seg}: valores impossiveis')
     valida_matriz(d['matriz'], 'rfm.matriz')
     vistos = set()
     for i, s in enumerate(d['ondas_segmentos']):
@@ -93,7 +127,7 @@ def valida_rfm(d):
 
 
 def valida_status(d, rfm):
-    so_chaves(d, ['schema', 'exemplo', 'atualizado_em', 'desde', 'segmentos'], 'status',
+    so_chaves(d, ['schema', 'atualizado_em', 'desde', 'segmentos'], 'status',
               ['schema', 'atualizado_em', 'segmentos'])
     if d['schema'] != 'cs-status/1':
         raise Erro('status: schema deve ser cs-status/1')

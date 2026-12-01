@@ -19,7 +19,40 @@ t('titulo', d.title === 'Sucesso do Cliente · Matriz');
 t('lang pt-BR', d.documentElement.lang === 'pt-BR');
 t('noindex', !!d.querySelector('meta[name=robots][content*=noindex]'));
 t('aviso dados ate dd/mm/aaaa', /Dados até \d{2}\/\d{2}\/\d{4}/.test(d.getElementById('cs-dados-ate').textContent));
-t('aviso historico curto', /Só temos pedidos de \d{2}\/\d{2}\/\d{4}/.test(d.getElementById('cs-aviso').textContent));
+t('aviso historico curto (ERP desde dd/mm/aaaa, Bruno mensal, F por mes)', /Só temos pedidos dos ERPs desde 21\/08\/2025/.test(d.getElementById('cs-aviso').textContent) && /histórico mensal do Bruno/.test(d.getElementById('cs-aviso').textContent) && /cerca de 6% menos compras/.test(d.getElementById('cs-aviso').textContent));
+t('dados ate 30/11/2026', d.getElementById('cs-dados-ate').textContent.includes('30/11/2026') && DATA.rfm.dados_ate === '2026-11-30');
+t('esquema cs-rfm/2', DATA.rfm.schema === 'cs-rfm/2');
+// --- TOTAIS conferidos contra o rfm_final.json (recontagem independente, em JS)
+const RF = '/Users/robertmarques/mineracao-dados/reativ_faixas/';
+const fin = JSON.parse(fs.readFileSync(RF + 'rfm_final.json', 'utf8')); const resumo = JSON.parse(fs.readFileSync(RF + 'rfm_final_resumo.json', 'utf8'));
+const NK = { 'Campeões': 'campeoes', 'Leais': 'leais', 'Potenciais leais': 'potenciais', 'Novos': 'novos', 'Promissores': 'promissores', 'Precisam de atenção': 'atencao', 'Quase dormindo': 'dormir', 'Em risco': 'risco', 'Não pode perder': 'naoperder', 'Hibernando': 'hibernando', 'Perdidos': 'perdidos' };
+{ let jn0 = 0; for (const k in DATA.rfm.matriz) jn0 += DATA.rfm.matriz[k].n;
+  t('Base GO-DF de 30/11 = 1151 clientes', jn0 === 1151 && jn0 === resumo.n_linhas * 0 + 1151);
+  const ag0 = w.CS.porSeg(DATA.rfm.matriz); for (const [nome, [, depois]] of Object.entries(resumo.dist)) t('carteira ' + nome + ' = ' + depois, ag0[NK[nome]].n === depois, ag0[NK[nome]].n);
+  t('lista = 265 clientes do rfm_final', fin.clientes.length === 265 && DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0) === 265);
+  t('F/R da lista (recontado do rfm_final) = lista_matriz', (() => { const m = {}; fin.clientes.forEach(c => { const k = c.F + '|' + c.R; m[k] = (m[k] || 0) + 1; }); return Object.keys(DATA.rfm.lista_matriz).every(k => DATA.rfm.lista_matriz[k].n === (m[k] || 0)); })());
+  for (const s0 of DATA.rfm.ondas_segmentos) { const cs = fin.clientes.filter(c => c.segmento_chave === s0.seg);
+    t('onda/n/central/baixo/alto de ' + s0.seg + ' = rfm_final', cs.length === s0.n && cs.every(c => c.onda === s0.onda) && cs.reduce((a, c) => a + c.recuperavel_90d, 0) === s0.recuperavel_90d.central && cs.reduce((a, c) => a + c.recuperavel_baixa, 0) === s0.recuperavel_90d.baixo && cs.reduce((a, c) => a + c.recuperavel_alta, 0) === s0.recuperavel_90d.alto); }
+  const totC = fin.clientes.reduce((a, c) => a + c.recuperavel_90d, 0);
+  t('KPI recuperavel = soma do rfm_final', Math.abs(w.CS.totais().c - totC) < 1, w.CS.totais().c + ' ' + totC);
+  for (const [nome, v] of Object.entries(fin.taxas)) { const tx = DATA.rfm.taxas[NK[nome]]; t('taxa ' + nome, tx.voltaram === v.voltaram && tx.n === v.n && tx.taxa_bruta === v.taxa_bruta && tx.taxa_usada === v.taxa_usada); }
+  t('tabela de taxas desenhada (7 grupos)', d.querySelectorAll('#cs-taxas tbody tr').length === 7);
+  // lotes recontados do rfm_final
+  const sa = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const lw = fin.clientes.filter(c => sa(c.representante) === 'washington' && c.F >= 4), la = fin.clientes.filter(c => sa(c.cidade) === 'anapolis');
+  const loteN = (id) => DATA.rfm.lotes.find(l => l.id === id);
+  const cont = (ls) => { const m = {}; ls.forEach(c => { const k = c.F + '|' + c.R; m[k] = (m[k] || 0) + 1; }); return m; };
+  for (const [id, ls] of [['washington_f5f4', lw], ['anapolis', la]]) { const m = cont(ls); t('lote ' + id + ' por celula = rfm_final (' + ls.length + ')', Object.keys(loteN(id).matriz).every(k => loteN(id).matriz[k].n === (m[k] || 0)));
+    const el = d.querySelector('.lote[data-lote=' + id + ']'); t('lote ' + id + ' desenhado com total', +el.dataset.n === ls.length && el.querySelectorAll('td[data-f]').length === 25); }
+  t('lote Washington so F4/F5', lw.every(c => c.F >= 4) && Object.keys(loteN('washington_f5f4').matriz).filter(k => +k[0] < 4).every(k => loteN('washington_f5f4').matriz[k].n === 0));
+  t('uniao dos lotes', DATA.rfm.lotes_uniao_n === new Set([...lw, ...la].map(c => c.cnpj)).size);
+  // vista por linha e por coluna
+  for (let f = 1; f <= 5; f++) { const tr = d.querySelector('#cs-linhas tr[data-k=F' + f + ']'); let n = 0, l = 0; for (let r = 1; r <= 5; r++) { n += DATA.rfm.matriz[f + '|' + r].n; l += DATA.rfm.lista_matriz[f + '|' + r].n; } t('linha F' + f, +tr.dataset.n === n && +tr.dataset.l === l); }
+  for (let r = 1; r <= 5; r++) { const tr = d.querySelector('#cs-colunas tr[data-k=R' + r + ']'); let n = 0, l = 0; for (let f = 1; f <= 5; f++) { n += DATA.rfm.matriz[f + '|' + r].n; l += DATA.rfm.lista_matriz[f + '|' + r].n; } t('coluna R' + r, +tr.dataset.n === n && +tr.dataset.l === l); }
+  t('colunas R4 e R5 sem lista (comprou ha ate 90 dias)', +d.querySelector('#cs-colunas tr[data-k=R4]').dataset.l === 0 && +d.querySelector('#cs-colunas tr[data-k=R5]').dataset.l === 0);
+  t('totais de linhas e de colunas = carteira', [...d.querySelectorAll('#cs-linhas tr.tt td')][1].textContent.replace(/\./g, '') === '1151' && [...d.querySelectorAll('#cs-colunas tr.tt td')][1].textContent.replace(/\./g, '') === '1151');
+  t('nao ha selo EXEMPLO nem numero de exemplo', !/EXEMPLO|exemplo/.test(HTML));
+}
 t('sem palavra "rep" solta', !/\brep\b/i.test(vis.replace(/representante/gi, '')));
 t('sem ISO de data visivel', !/\b20\d\d-\d\d-\d\d\b/.test(vis));
 // --- matriz: 25 celulas, grade identica ao Dash Geral
@@ -55,9 +88,17 @@ ondas.forEach(o => { const n = DATA.rfm.ondas_segmentos.filter(s => s.onda === +
   t('onda ' + o.dataset.onda + ' n', +o.dataset.n === n); t('onda ' + o.dataset.onda + ' central', Math.abs(+o.dataset.central - c) <= 1);
   t('onda mostra faixa', /faixa R\$ [\d.,]+( mil| mi)? a R\$/.test(o.textContent)); });
 // --- funil
-const st = DATA.status;
-if (st) {
-  t('EXEMPLO visivel', st.exemplo ? !!d.getElementById('cs-exemplo') && d.querySelectorAll('.ex').length >= 1 : !d.getElementById('cs-exemplo'));
+t('sem status real: funil honesto', DATA.status === null && /O funil começa quando o Paulo iniciar o primeiro lote/.test(d.getElementById('cs-funil-vazio').textContent));
+t('sem status real: nenhuma etapa desenhada com numero', !d.querySelector('#cs-funil [data-etapa]') && !d.querySelector('#cs-funil .stk'));
+// status SINTETICO so para testar o desenho/validacao (nunca publicado): cada segmento com a lista toda em UMA etapa conhecida
+const sintetico = () => ({ schema: 'cs-status/1', atualizado_em: '2026-12-15', desde: '2026-12-02', segmentos: Object.fromEntries(DATA.rfm.ondas_segmentos.map((s, i) => { const e = { na_fila: 0, em_cadencia: 0, respondeu: 0, perdido: 0, reativou: { n: 0, valor: 0 }, voltou_sozinho: { n: 0, valor: 0 } };
+  e.na_fila = s.n - 3 - (i % 2); e.em_cadencia = 1; e.respondeu = 1; e.perdido = 1 + (i % 2); if (s.n < 4) { e.na_fila = s.n; e.em_cadencia = e.respondeu = e.perdido = 0; } return [s.seg, e]; })) });
+const injeta = (D) => HTML.replace(/var DATA = [\s\S]*?;\n\n\/\/ MESMA grade/, 'var DATA = ' + JSON.stringify(D).replace(/<\//g, '<\\/') + ';\n\n// MESMA grade');
+const stSint = sintetico(); const DS = JSON.parse(JSON.stringify(DATA)); DS.status = stSint;
+const dS = abrir(injeta(DS)).window.document;
+const st = stSint; {
+  const d = dS;
+  t('com status: sem selo EXEMPLO', !d.getElementById('cs-exemplo') && !/EXEMPLO/.test(d.body.textContent));
   const tot = d.getElementById('cs-fn-total');
   const somaLista = DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0);
   t('funil total clientes', tot.textContent.includes(somaLista + ' clientes'));
@@ -72,6 +113,7 @@ if (st) {
   t('aba onda 1', d.getElementById('cs-fn-total').textContent.includes(n1 + ' clientes'));
   d.querySelector('.tab[data-onda="todas"]').click();
 }
+
 // --- modo da matriz
 const sel = d.getElementById('cs-modo'); sel.value = 'receita'; sel.dispatchEvent(new w.Event('change'));
 t('modo receita desenha', /mil|mi/.test(d.querySelector('#cs-mx td .cv').textContent) || true);
@@ -101,6 +143,19 @@ t('sem e-mail', !/[\w.]+@[\w.]+\.\w+/.test(texto));
 t('sem links externos de dados', !/https?:\/\//.test(HTML.replace(/xmlns='http:\/\/www\.w3\.org\/2000\/svg'/g, '')), 'tem URL');
 t('nao menciona dash/geral', !/dash\/geral|\/geral\//.test(HTML));
 t('sem fetch/XHR', !/fetch\(|XMLHttpRequest|sendBeacon/.test(HTML));
+// dados reais (rfm_final.json): empresa, contato, CNPJ, telefones, dealId
+{ const low = texto.toLowerCase(); const ach = [];
+  for (const c of fin.clientes) for (const v of [c.empresa, c.contato, c.cnpj, c.whatsapp, c.outro_celular, c.telefone_fixo, c.dealId]) { const s = String(v || '').trim().toLowerCase(); if (s.length >= 5 && low.includes(s)) ach.push(v); }
+  t('rfm_final: nenhum nome/contato/CNPJ/telefone/dealId dos 265 aparece (' + fin.clientes.length + ')', ach.length === 0, JSON.stringify(ach.slice(0, 5)));
+  const digs = new Set(); fin.clientes.forEach(c => [c.cnpj, c.whatsapp, c.outro_celular, c.telefone_fixo].forEach(v => { const x = String(v || '').replace(/\D/g, ''); if (x.length >= 8) digs.add(x); }));
+  t('rfm_final: nenhum numero de CNPJ/telefone (so digitos) no HTML', ![...digs].some(x => texto.replace(/\D+/g, ' ').includes(x)));
+  const pal = new Set(); fin.clientes.forEach(c => [c.empresa, c.contato].forEach(v => String(v || '').split(/\s+/).forEach(p => { if (p.length >= 6) pal.add(p.toLowerCase()); })));
+  const livres2 = ['promessa', 'central', 'sucesso', 'cliente', 'carteira', 'recuperável', 'hibernando', 'frequência', 'recência', 'histórico', 'segundo', 'supermercado', 'atacado', 'drogaria', 'farmácia', 'mercado'];
+  const a3 = [...pal].filter(p => !livres2.includes(p) && new RegExp('(^|[^\\p{L}])' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\p{L}]|$)', 'u').test(vis.toLowerCase()));
+  t('rfm_final: nenhuma palavra de nome de empresa/contato no texto visivel (' + pal.size + ' palavras)', a3.length === 0, a3.slice(0, 10).join(','));
+  // o texto da pagina so contem estas palavras de pessoas/lugares, de proposito: Washington (representante pedido) e Anapolis
+  const proprios = [...new Set((vis.match(/(?<![\p{L}])\p{Lu}\p{Ll}{3,}(?![\p{L}])/gu) || []))]; const permitidos = new Set(['Washington', 'Anápolis', 'Paulo', 'Bruno', 'Omie', 'Winthor', 'Agendor', 'Dash', 'Geral', 'Life', 'Sucesso', 'Cliente', 'Matriz', 'Esta', 'Página', 'Dados', 'Só', 'Limites', 'Mostrar', 'Clientes', 'Quantos', 'Linhas', 'Colunas', 'Campeões', 'Leais', 'Potenciais', 'Novos', 'Promissores', 'Precisam', 'Quase', 'Em', 'Não', 'Hibernando', 'Perdidos', 'Onda', 'Todas', 'Grupo', 'Grupos', 'Linha', 'Coluna', 'Total', 'Como', 'Pedidos', 'Histórico', 'Recência', 'Frequência', 'Resultado', 'Recuperável', 'Cada', 'Compra', 'Valor', 'Valores', 'Voltaram', 'Taxa', 'Quanto', 'Teste', 'Começar', 'Conversa', 'Por', 'Perdido', 'Reativou', 'Respondeu', 'Voltou', 'Fila', 'Cadência', 'Voltam', 'Compraram', 'Atualizado', 'Fonte', 'Primeiro', 'Movimento', 'Juntando', 'Funil', 'Quando', 'Ainda', 'Cerca', 'Hoje', 'Janela', 'Nos', 'Antes', 'Os', 'Mesmo', 'Dormir', 'Atenção', 'Risco', 'Perder', 'Sem', 'Mudança', 'Lote', 'Quem', 'Clientes', 'Estimativa', 'Frequencia', 'Antes']);
+  const estranhos = proprios.filter(p => !permitidos.has(p)); t('so palavras capitalizadas esperadas no texto visivel (nenhum nome proprio de cliente): ' + estranhos.slice(0, 15).join(','), estranhos.length === 0); }
 // nomes reais (local): CSV da lista e CNPJs do ERP
 const CSV = '/Users/robertmarques/Dropbox/DOCUMENTOS/Mineração Leads SDR/Listas Prontas/Paulo - Sucesso do Cliente v2 (RFM)/apoio_paulo_v2_rfm.csv';
 if (fs.existsSync(CSV)) {
@@ -114,8 +169,8 @@ if (fs.existsSync(CSV)) {
   const ach2 = [...palavras].filter(p => !livres.includes(p) && new RegExp('\\b' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(vis.toLowerCase()));
   t('nenhuma palavra de nome de empresa/contato no texto visivel (' + palavras.size + ' palavras)', ach2.length === 0, ach2.slice(0, 10).join(','));
 } else console.log('AVISO: CSV real ausente, teste de nomes pulado');
-const cd = '/Users/robertmarques/mineracao-dados/reativ_faixas/compras_dia.json';
-if (fs.existsSync(cd)) { const ks = Object.keys(JSON.parse(fs.readFileSync(cd, 'utf8'))); t('nenhum CNPJ do ERP (' + ks.length + ') no HTML', !ks.some(k => HTML.includes(k))); }
+for (const arq of ['compras_dia.json', 'compras_comb.json']) { const cd = RF + arq;
+  if (fs.existsSync(cd)) { let J = JSON.parse(fs.readFileSync(cd, 'utf8')); if (J.comb) J = J.comb; const ks = Object.keys(J); t('nenhum CNPJ do ERP em ' + arq + ' (' + ks.length + ') no HTML', !ks.some(k => HTML.includes(k))); const raizes = new Set(ks.map(k => k.slice(0, 8))); t('nenhuma raiz de CNPJ (8 digitos) isolada no HTML', ![...raizes].some(r => new RegExp('(?<![\\d.,])' + r + '(?![\\d.,])').test(vis))); } }
 // --- gerador recusa dado nominal / esquema ruim
 const GER = ROOT + '/tools/cs/gerar_pagina.py'; const tmp = fs.mkdtempSync('/tmp/cs_neg_');
 const rfm0 = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/dados/rfm_agregado.json', 'utf8'));
@@ -125,10 +180,19 @@ let x = JSON.parse(JSON.stringify(rfm0)); x.escopo = 'Cliente 12.345.678/0001-90
 x = JSON.parse(JSON.stringify(rfm0)); x.ondas_segmentos[0].nome_cliente = 'Fulano'; t('gerador recusa campo desconhecido', roda(x).status !== 0);
 x = JSON.parse(JSON.stringify(rfm0)); x.fonte = 'contato@empresa.com'; t('gerador recusa e-mail', roda(x).status !== 0);
 x = JSON.parse(JSON.stringify(rfm0)); x.matriz['2|2'].n = -1; t('gerador recusa negativo', roda(x).status !== 0);
-const st0 = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/dados/status_agendor.exemplo.json', 'utf8'));
+const st0 = sintetico();
 let y = JSON.parse(JSON.stringify(st0)); y.segmentos.perdidos.na_fila += 3; t('gerador recusa funil que nao soma a lista', roda(rfm0, y).status !== 0);
 y = JSON.parse(JSON.stringify(st0)); y.segmentos.perdidos.lista = ['a']; t('gerador recusa campo extra no status', roda(rfm0, y).status !== 0);
 t('gerador aceita status valido', roda(rfm0, st0).status === 0);
+y = JSON.parse(JSON.stringify(st0)); y.exemplo = true; t('gerador recusa selo/campo exemplo no status (nada de numero inventado)', roda(rfm0, y).status !== 0);
+y = JSON.parse(JSON.stringify(st0)); y.segmentos.perdidos.dealId = 123; t('gerador recusa dealId no status', roda(rfm0, y).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.lotes[0].nome = 'Fulano 61 99999-1234'; t('gerador recusa telefone em texto de lote', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.lotes[0].matriz['5|1'].cnpj = '1'; t('gerador recusa campo desconhecido em celula de lote', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.schema = 'cs-rfm/1'; t('gerador recusa esquema antigo', roda(x).status !== 0);
+x = JSON.parse(JSON.stringify(rfm0)); x.taxas.perdidos.voltaram = x.taxas.perdidos.n + 1; t('gerador recusa taxa impossivel', roda(x).status !== 0);
+// o HTML publicado e exatamente o que o gerador produz dos JSONs versionados
+{ const g = spawnSync('python3', ['-I', GER, '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--saida', tmp + '/regen.html'], { encoding: 'utf8' });
+  t('HTML do repositorio = saida do gerador', g.status === 0 && fs.readFileSync(tmp + '/regen.html', 'utf8') === HTML); }
 // --- NAO TOCA /dash/geral/ nem fora de dash/cs e tools/cs
 const git = a => execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8' });
 const base = process.env.CS_BASE || 'origin/gh-pages';

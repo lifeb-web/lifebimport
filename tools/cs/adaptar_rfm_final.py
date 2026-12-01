@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Adaptador DEFINITIVO (substitui adaptar_rfm_resumo.py): gera o esquema AGREGADO 'cs-rfm/2' (ver tools/cs/ESQUEMA.md)
+a partir de rfm_final.json (lista do Paulo, 265) + compras_comb.json (historico combinado ERP + Bruno mensal) +
+ultima_compra.json (UF) + rfm_final_resumo.json (conferencia).
+
+Carteira = GO/DF com compra na janela de 24 meses (mesma regra de rfm6_final.py: foto24). F = dias de compra (ERP) ou
+meses com faturamento (historico mensal do Bruno), 5 = 5 ou mais. R pela grade fixa do Dash Geral.
+SAIDA: so numeros agregados. Le CNPJ/nome em memoria; NUNCA grava CNPJ, nome, telefone, dealId, cidade de cliente.
+Uso: python3 -I tools/cs/adaptar_rfm_final.py --saida tools/cs/dados/rfm_agregado.json [--snapshot tools/cs/snapshots/2026-11.json]
+"""
+import argparse, datetime, json, os, sys
+
+PASTA = '/Users/robertmarques/mineracao-dados/reativ_faixas/'
+GRADE = {5: {1: 'naoperder', 2: 'naoperder', 3: 'leais', 4: 'leais', 5: 'campeoes'},
+         4: {1: 'risco', 2: 'risco', 3: 'leais', 4: 'leais', 5: 'campeoes'},
+         3: {1: 'risco', 2: 'risco', 3: 'atencao', 4: 'potenciais', 5: 'potenciais'},
+         2: {1: 'perdidos', 2: 'hibernando', 3: 'dormir', 4: 'potenciais', 5: 'potenciais'},
+         1: {1: 'perdidos', 2: 'hibernando', 3: 'dormir', 4: 'promissores', 5: 'novos'}}
+NOME_SEG = {'Campeões': 'campeoes', 'Leais': 'leais', 'Potenciais leais': 'potenciais', 'Novos': 'novos',
+            'Promissores': 'promissores', 'Precisam de atenção': 'atencao', 'Quase dormindo': 'dormir',
+            'Em risco': 'risco', 'Não pode perder': 'naoperder', 'Hibernando': 'hibernando', 'Perdidos': 'perdidos'}
+FONTE = {'só ERP (Omie+Winthor)': 'so_erp', 'ERP + histórico mensal do Bruno': 'erp_bruno', 'só histórico mensal do Bruno': 'so_bruno'}
+
+
+def faixa_r(d):
+    return 5 if d <= 60 else 4 if d <= 90 else 3 if d <= 120 else 2 if d <= 150 else 1
+
+
+def semacento(t):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', t or '') if unicodedata.category(c) != 'Mn').lower().strip()
+
+
+def vazia():
+    return {f'{f}|{r}': {'n': 0, 'central': 0} for f in range(1, 6) for r in range(1, 6)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--saida', required=True)
+    ap.add_argument('--snapshot')
+    ap.add_argument('--pasta', default=PASTA)
+    a = ap.parse_args()
+    P = a.pasta
+    fin = json.load(open(P + 'rfm_final.json', encoding='utf-8'))
+    resumo = json.load(open(P + 'rfm_final_resumo.json', encoding='utf-8'))
+    cad = json.load(open(P + 'ultima_compra.json'))['cad']
+    CB = json.load(open(P + 'compras_comb.json')); comb = CB['comb']; srcs = CB['src']
+    asof = datetime.date.fromisoformat(fin['referencia'])
+    lo = (asof - datetime.timedelta(days=730)).isoformat(); c12 = (asof - datetime.timedelta(days=365)).isoformat()
+    ref = asof.isoformat()
+
+    # carteira GO/DF (24 meses)
+    matriz = {f'{f}|{r}': {'n': 0, 'valor_12m': 0.0} for f in range(1, 6) for r in range(1, 6)}
+    por_cnpj = {}; fonte_cart = {'so_erp': 0, 'erp_bruno': 0, 'so_bruno': 0}
+    for c, v in comb.items():
+        if c not in cad or cad[c]['uf'] not in ('GO', 'DF'):
+            continue
+        L = [x for x in v if lo < x[0] <= ref]
+        if not L:
+            continue
+        F = min(5, len(L)); R = faixa_r((asof - datetime.date.fromisoformat(L[-1][0])).days)
+        v12 = sum(x[1] for x in L if x[0] > c12)
+        m = matriz[f'{F}|{R}']; m['n'] += 1; m['valor_12m'] += v12
+        por_cnpj[c] = (F, R, v12)
+        s = srcs.get(c, 'mine'); fonte_cart[{'mine': 'so_erp', 'mine+bruno': 'erp_bruno', 'bruno': 'so_bruno'}[s]] += 1
+    for m in matriz.values():
+        m['valor_12m'] = round(m['valor_12m'], 2)
+    # conferencia com o resumo oficial (distribuicao por segmento em 30/11)
+    dist = {}
+    for k, m in matriz.items():
+        f, r = map(int, k.split('|')); dist[GRADE[f][r]] = dist.get(GRADE[f][r], 0) + m['n']
+    for nome, (_antes, depois) in resumo['dist'].items():
+        if dist.get(NOME_SEG[nome], 0) != depois:
+            sys.exit(f'ERRO: carteira difere do resumo oficial em {nome}: {dist.get(NOME_SEG[nome], 0)} x {depois}')
+    total = sum(m['n'] for m in matriz.values())
+
+    # lista do Paulo (agregada)
+    lista_m = vazia(); segs = {}; wash = vazia(); anap = vazia(); fonte_lista = {'so_erp': 0, 'erp_bruno': 0, 'so_bruno': 0}
+    for c in fin['clientes']:
+        k = f"{c['F']}|{c['R']}"
+        if c['cnpj'] in por_cnpj and por_cnpj[c['cnpj']][:2] != (c['F'], c['R']):
+            sys.exit('ERRO: F/R de um cliente da lista difere da recontagem (rodar rfm6_final.py de novo?)')
+        lista_m[k]['n'] += 1; lista_m[k]['central'] += c['recuperavel_90d']
+        seg = c['segmento_chave']
+        S = segs.setdefault(seg, {'onda': c['onda'], 'n': 0, 'valor_12m': 0.0, 'central': 0, 'baixo': 0, 'alto': 0})
+        S['n'] += 1; S['central'] += c['recuperavel_90d']; S['baixo'] += c['recuperavel_baixa']; S['alto'] += c['recuperavel_alta']
+        S['valor_12m'] += por_cnpj.get(c['cnpj'], (0, 0, 0.0))[2]
+        fonte_lista[FONTE[c['fonte_historico']]] += 1
+        if semacento(c['representante']) == 'washington' and c['F'] >= 4:
+            wash[k]['n'] += 1; wash[k]['central'] += c['recuperavel_90d']
+        if semacento(c['cidade']) == 'anapolis':
+            anap[k]['n'] += 1; anap[k]['central'] += c['recuperavel_90d']
+    segs_onda = [{'onda': S['onda'], 'seg': seg, 'n': S['n'], 'valor_12m': round(S['valor_12m'], 2),
+                  'recuperavel_90d': {'central': S['central'], 'baixo': S['baixo'], 'alto': S['alto']}}
+                 for seg, S in sorted(segs.items(), key=lambda kv: (kv[1]['onda'], -kv[1]['central'] / kv[1]['n']))]
+    for s in segs_onda:  # conferencia com o resumo oficial (n)
+        oficial = [v for k, v in resumo['tot'].items() if NOME_SEG[k] == s['seg']][0]
+        if oficial[0] != s['n']:
+            sys.exit('ERRO: n da lista difere do resumo oficial em ' + s['seg'])
+    taxas = {NOME_SEG[k]: {'voltaram': v['voltaram'], 'n': v['n'], 'taxa_bruta': v['taxa_bruta'], 'taxa_usada': v['taxa_usada']}
+             for k, v in fin['taxas'].items()}
+
+    def soma_m(m):
+        return {k: {'n': v['n'], 'central': int(v['central'])} for k, v in m.items()}
+    lotes = [
+        {'id': 'washington_f5f4', 'nome': 'Washington: linhas F5 e F4', 'matriz': soma_m(wash),
+         'regra': 'Clientes da lista do Paulo na carteira do Washington com 4 ou mais compras (linhas F5+ e F4).'},
+        {'id': 'anapolis', 'nome': 'Anápolis', 'matriz': soma_m(anap),
+         'regra': 'Clientes da lista do Paulo com cidade Anápolis, de qualquer linha.'}]
+    uniao = sum(1 for c in fin['clientes'] if (semacento(c['representante']) == 'washington' and c['F'] >= 4) or semacento(c['cidade']) == 'anapolis')
+
+    saida = {
+        'schema': 'cs-rfm/2', 'dados_ate': ref, 'historico_desde': (asof - datetime.timedelta(days=729)).isoformat(),
+        'erp_desde': '2025-08-21', 'janela_valor_dias': 365, 'janela_meses': 24, 'f_mensal_menor_pct': 6,
+        'escopo': 'Carteira GO/DF com compra nos últimos 24 meses, cliente = CNPJ, pelos dois ERPs (Omie e Winthor) mais o histórico mensal do Bruno',
+        'fonte': 'ERPs até ' + ref + ' e histórico mensal 2024 a ago/2025 (planilha do Bruno)',
+        'matriz': matriz, 'lista_matriz': soma_m(lista_m), 'ondas_segmentos': segs_onda, 'taxas': taxas,
+        'calibracao': fin['calibracao'], 'fonte_carteira': fonte_cart, 'fonte_lista': fonte_lista,
+        'lotes': lotes, 'lotes_uniao_n': uniao,
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(a.saida)), exist_ok=True)
+    json.dump(saida, open(a.saida, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    print('gravado', a.saida, '| carteira', total, '| lista', sum(s['n'] for s in segs_onda), '| lotes', [sum(v['n'] for v in l['matriz'].values()) for l in lotes], 'uniao', uniao)
+    if a.snapshot:
+        os.makedirs(os.path.dirname(os.path.abspath(a.snapshot)), exist_ok=True)
+        json.dump({'schema': 'cs-snap/1', 'mes': ref[:7], 'dados_ate': ref, 'matriz': matriz, 'fluxo': None},
+                  open(a.snapshot, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        print('gravado', a.snapshot)
+
+
+if __name__ == '__main__':
+    main()
