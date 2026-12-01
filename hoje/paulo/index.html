@@ -728,6 +728,9 @@ try { if (SDR_SLUG === 'paulo') document.addEventListener('DOMContentLoaded', fu
 try { document.addEventListener('DOMContentLoaded', function () { var bp = document.getElementById('bMeuPainel'); if (bp && SDR_SLUG !== 'felipe') bp.parentNode.removeChild(bp); /* o painel de vendedor só existe para o Felipe; os outros SDRs ganham o deles quando for criado (nunca link para o painel de outra pessoa) */ }); } catch (e) { /* só conforto */ }
 var API = 'https://gs-agendor-worker.robert131196.workers.dev/sdr-hoje';
 var API_LISTA = 'https://gs-agendor-worker.robert131196.workers.dev/sdr-lista'; // só para consultar o CNPJ na Receita (mesma senha)
+// 01/12: /sdr-lista (consulta de CNPJ) só conhece a senha global; com a senha de outro SDR devolve 401/403. Isso NUNCA desloga: guarda a negativa e não repete (o servidor soma tentativas erradas e bloqueia o IP)
+var LISTA_NEGADA = false; var MSG_CNPJ_NEGADO = 'Não consegui conferir o CNPJ na Receita agora. Pode seguir e preencher à mão.';
+async function apiCnpj(d) { if (LISTA_NEGADA) return { _status: 403, _negada: true, ok: false, mensagem: MSG_CNPJ_NEGADO }; var j; try { j = await api('/cnpj?cnpj=' + d, null, null, API_LISTA); } catch (e) { logFalha('apiCnpj catch', e); j = { _status: 0 }; } if (j && (j._status === 401 || j._status === 403)) { LISTA_NEGADA = true; j.ok = false; j.mensagem = MSG_CNPJ_NEGADO; j._negada = true; } return j; }
 var $ = function (id) { return document.getElementById(id); };
 var S = { diaOrigem: '', rotOrigemDia: {}, token: '', timer: null, relogio: null, pollTimer: null, carregando: false, reqSeq: 0, ctrlCarregar: null, tem: false, dados: null, vm: null, ctl: null, fila: [], filaVis: [], filaTotais: {}, filaFunil: 'outbound', sel: {}, idem: null, ocupado: false, funil: 'todos', msgFixa: false, expande: {}, conferindo: false, ocultoDesde: 0, ocultos: {}, filaOrigem: '', L: null, emVoo: {}, saidaMem: null, abaId: 'a' + Math.random().toString(36).slice(2, 10), canal: null, pre: {}, doCache: false, saidaTimer: null, processando: false };
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { logFalha('l8 storage bloqueado = comportamento sem cache', e);  return null; /* seguro: storage bloqueado = comportamento sem cache */ } }
@@ -2617,9 +2620,9 @@ function autoReceita(L) {
 }
 async function consultarReceita(L) {
   var d = soDigitos(valorAtual('e.cnpj')); if (!cnpjValido(d) || L.receitaCnpj === d) return; L.receitaCnpj = d; L.receita = { carregando: true }; renderReceita(L);
-  var j; try { j = await api('/cnpj?cnpj=' + d, null, null, API_LISTA); } catch (e) { logFalha('l1376 catch', e);  j = { _status: 0 }; }
-  if (j._status === 401) { sair('Senha não confere.'); return; }
+  var j = await apiCnpj(d);
   if (S.L !== L || L.receitaCnpj !== d) return;
+  if (j._negada) { L.receita = { erro: MSG_CNPJ_NEGADO }; renderReceita(L); return; } // 401/403 da consulta: aviso discreto, sem deslogar e sem repetir (L.receitaCnpj fica marcado)
   if (!j || j.ok === false || j._status >= 400 || j._status === 0) { L.receitaCnpj = ''; L.receita = { erro: (j && j.mensagem) || 'Não consegui consultar a Receita agora. Preencha à mão.' }; }
   else if (!j.encontrado) L.receita = { erro: 'Não achei dados desse CNPJ na Receita agora. Preencha à mão.' };
   else L.receita = { j: j, propostas: propostasReceita(L, j) };
@@ -3233,7 +3236,7 @@ function trocarCnpj(L) {
     inp.value = mascCnpj(inp.value); msg.textContent = ''; var d = soDigitos(inp.value); rec.textContent = '';
     if (d.length !== 14) return; if (!cnpjValido(d)) { msg.textContent = 'CNPJ inválido. Confira os 14 números.'; return; }
     if (d === ult) return; ult = d; rec.textContent = 'Consultando a Receita...';
-    var j; try { j = await api('/cnpj?cnpj=' + d, null, null, API_LISTA); } catch (e) { logFalha('l1870 catch', e);  j = { _status: 0 }; }
+    var j = await apiCnpj(d);
     if (soDigitos(inp.value) !== d) return;
     if (!j || j.ok === false || !j.encontrado) { rec.textContent = 'Não consegui conferir na Receita agora. Dá para salvar assim mesmo.'; return; }
     rec.textContent = 'Receita: ' + (j.razao || j.fantasia || '') + (j.cidade ? ' · ' + j.cidade + (j.uf ? '/' + j.uf : '') : '') + (j.situacao && !/ativa/i.test(j.situacao) ? ' (situação: ' + j.situacao + ')' : '');
