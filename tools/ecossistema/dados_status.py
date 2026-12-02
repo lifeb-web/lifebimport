@@ -6,6 +6,7 @@ Regra da casa: nada aparece como "no ar" se ainda tem pendência declarada; a pe
 CHECK = [
  ("Ana", "Conversa completa: abertura, apresentação em capítulos, qualificação e repasse", "ok", "No ar desde 13/11/2026. Pendência conhecida: o endereço (rua e CEP) não grava no repasse; a correção está pronta e espera a publicação da Bia."),
  ("Ana", "Voz: responde em áudio quando o lead manda ou pede", "ok", "No ar, com voz reserva e queda para texto se algo falhar."),
+ ("Ana", "Pergunta do decisor em uma frase só: nunca a pergunta de quem decide junto com a de haver mais alguém participando (trava determinística contra a pergunta composta)", "ok", "No ar desde 02/12/2026 (20h03). Caso de 02/12/2026: o lead respondeu não à pergunta dupla e a Ana entendeu que não era quem decide. Prova: 80 verificações da guarda (8 frases compostas barradas, 7 legítimas passam), 248 arquivos de teste e 14 simulações de conversa sem falha, auditor independente antes de publicar."),
  ("Ana", "Assumir, instruir e devolver pela página Central (texto ou áudio), pausa e 👍/👎", "ok", "No ar. Desfazer do 👍/👎 está em teste."),
  ("Ana", "Monitoria: leitura de cada resposta em conversa real, com correção orientando a próxima", "ok", "Ligada. Revisão independente e prova ao vivo da orientação estão na fila."),
  ("Ana", "Vigia do webhook do número da Ana na Meta (confere a cada 5 minutos e recoloca se sumir)", "ok", "No ar. Nasceu do desaparecimento do webhook ocorrido em 12/11/2026: se sumir de novo, o vigia recoloca e avisa."),
