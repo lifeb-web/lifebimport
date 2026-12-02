@@ -141,7 +141,9 @@ t('top 10 cidades', d.querySelectorAll('#cs-cid tbody tr').length === 10);
 t('comparativo por representante lista todos os 12', d.querySelectorAll('#cs-rep tbody tr').length >= 10);
 t('tooltips presentes', d.querySelectorAll('.tip').length >= 8 && [...d.querySelectorAll('.tip')].every(b => b.dataset.tip.length > 20));
 t('"o que muda": 1 retrato = estado honesto', /Primeiro retrato/.test(txt('#cs-fluxo')) && DATA.snapshots.length === 1);
-t('funil do Paulo honesto', /O funil começa quando o Paulo iniciar o primeiro lote/.test(txt('#cs-funil-vazio')));
+// REGRA (02/12/2026): sem status real, funil honesto; com status real (tools/cs/dados/status_agendor.json), etapas desenhadas e total = lista.
+if (DATA.status === null) t('funil do Paulo honesto', /O funil começa quando o Paulo iniciar o primeiro lote/.test(txt('#cs-funil-vazio')));
+else t('funil do Paulo com status real', !d.getElementById('cs-funil-vazio') && d.querySelectorAll('#cs-fn-total [data-etapa]').length === 6 && new RegExp(DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0).toLocaleString('pt-BR') + ' clientes').test(txt('#cs-fn-total')));
 CS.filtrar({ rep: ['fabiana'] }, true); t('filtro pequeno: ranking explica em vez de expor', !!d.getElementById('cs-comecar-vazio') || d.querySelectorAll('#cs-rank tbody tr').length >= 0);
 CS.limpar();
 // ---------- 7) PRIVACIDADE EM TODAS AS COMBINACOES (representante x cidade x UF) ----------
