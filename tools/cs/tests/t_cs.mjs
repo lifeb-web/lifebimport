@@ -59,7 +59,7 @@ t('sem ISO de data visivel', !/\b20\d\d-\d\d-\d\d\b/.test(vis));
 // --- matriz: 25 celulas, grade identica ao Dash Geral
 const tds = [...d.querySelectorAll('#cs-mx td')];
 t('25 celulas', tds.length === 25);
-const geral = fs.readFileSync('/tmp/hoje_otim/dash/geral/rfm.js', 'utf8');
+const geral = fs.readFileSync(process.env.CS_GERAL_RFM || 'dash/geral/rfm.js', 'utf8');
 const gm = geral.match(/var GRADE = \{([\s\S]*?)\n  \};/)[1].replace(/\s/g, '');
 const cm = HTML.match(/var GRADE = \{([\s\S]*?)\};/)[1].replace(/\s/g, '');
 t('GRADE igual a rfm.js do Dash Geral', gm === cm, gm + ' | ' + cm);
@@ -89,8 +89,27 @@ ondas.forEach(o => { const n = DATA.rfm.ondas_segmentos.filter(s => s.onda === +
   t('onda ' + o.dataset.onda + ' n', +o.dataset.n === n); t('onda ' + o.dataset.onda + ' central', Math.abs(+o.dataset.central - c) <= 1);
   t('onda mostra faixa', /faixa R\$ [\d.,]+( mil| mi)? a R\$/.test(o.textContent)); });
 // --- funil
-t('sem status real: funil honesto', DATA.status === null && /O funil começa quando o Paulo iniciar o primeiro lote/.test(d.getElementById('cs-funil-vazio').textContent));
-t('sem status real: nenhuma etapa desenhada com numero', !d.querySelector('#cs-funil [data-etapa]') && !d.querySelector('#cs-funil .stk'));
+// REGRA (02/12/2026): com status real (tools/cs/dados/status_agendor.json versionado), o funil mostra as etapas e cada segmento soma a lista;
+// sem status, mostra a mensagem honesta e nenhuma etapa. Nunca os dois ao mesmo tempo.
+if (DATA.status === null) {
+  t('sem status real: funil honesto', /O funil começa quando o Paulo iniciar o primeiro lote/.test(d.getElementById('cs-funil-vazio').textContent));
+  t('sem status real: nenhuma etapa desenhada com numero', !d.querySelector('#cs-funil [data-etapa]') && !d.querySelector('#cs-funil .stk'));
+} else {
+  const STF = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/dados/status_agendor.json', 'utf8'));
+  t('com status real: arquivo versionado = status embutido', JSON.stringify(STF) === JSON.stringify(DATA.status));
+  t('com status real: sem mensagem de funil vazio', !d.getElementById('cs-funil-vazio'));
+  const nLista = Object.fromEntries(DATA.rfm.ondas_segmentos.map(s => [s.seg, s.n]));
+  const somaSeg = e => e.na_fila + e.em_cadencia + e.respondeu + e.perdido + e.reativou.n + e.voltou_sozinho.n;
+  t('com status real: cada segmento soma a lista', Object.entries(DATA.status.segmentos).every(([k, e]) => somaSeg(e) === nLista[k]));
+  const totalFn = d.getElementById('cs-fn-total');
+  const totLista = DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0);
+  const emCad = Object.values(DATA.status.segmentos).reduce((a, e) => a + e.em_cadencia, 0);
+  t('com status real: bloco total desenhado com todas as etapas', !!totalFn && totalFn.querySelectorAll('[data-etapa]').length === 6);
+  t('com status real: total de clientes do funil = lista', !!totalFn && new RegExp(totLista.toLocaleString('pt-BR') + ' clientes').test(totalFn.textContent));
+  t('com status real: em cadencia do total = soma dos segmentos', !!totalFn && totalFn.querySelector('[data-etapa="em_cadencia"] b').textContent === emCad.toLocaleString('pt-BR'));
+  t('com status real: nenhum nome/dealId no status', !/dealId|nome|cnpj|titulo/i.test(JSON.stringify(DATA.status)));
+  t('com status real: limites dizem que resultado ainda nao e medido', /ainda não são medidos/.test(d.getElementById('cs-limites').textContent));
+}
 // status SINTETICO so para testar o desenho/validacao (nunca publicado): cada segmento com a lista toda em UMA etapa conhecida
 const sintetico = () => ({ schema: 'cs-status/1', atualizado_em: '2026-12-15', desde: '2026-12-02', segmentos: Object.fromEntries(DATA.rfm.ondas_segmentos.map((s, i) => { const e = { na_fila: 0, em_cadencia: 0, respondeu: 0, perdido: 0, reativou: { n: 0, valor: 0 }, voltou_sozinho: { n: 0, valor: 0 } };
   e.na_fila = s.n - 3 - (i % 2); e.em_cadencia = 1; e.respondeu = 1; e.perdido = 1 + (i % 2); if (s.n < 4) { e.na_fila = s.n; e.em_cadencia = e.respondeu = e.perdido = 0; } return [s.seg, e]; })) });
@@ -193,8 +212,10 @@ x = JSON.parse(JSON.stringify(rfm0)); x.lotes[0].matriz['5|1'].cnpj = '1'; t('ge
 x = JSON.parse(JSON.stringify(rfm0)); x.schema = 'cs-rfm/1'; t('gerador recusa esquema antigo', roda(x).status !== 0);
 x = JSON.parse(JSON.stringify(rfm0)); x.taxas.perdidos.voltaram = x.taxas.perdidos.n + 1; t('gerador recusa taxa impossivel', roda(x).status !== 0);
 // o HTML publicado e exatamente o que o gerador produz dos JSONs versionados
-{ const g = spawnSync('python3', ['-I', GER, '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--saida', tmp + '/regen.html'], { encoding: 'utf8' });
-  t('HTML do repositorio = saida do gerador', g.status === 0 && fs.readFileSync(tmp + '/regen.html', 'utf8') === HTML); }
+{ const argsRegen = ['-I', GER, '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--saida', tmp + '/regen.html'];
+  if (fs.existsSync(ROOT + '/tools/cs/dados/status_agendor.json')) argsRegen.push('--status', ROOT + '/tools/cs/dados/status_agendor.json');  // status real versionado entra na regeneracao
+  const g = spawnSync('python3', argsRegen, { encoding: 'utf8' });
+  t('HTML do repositorio = saida do gerador', g.status === 0 && fs.readFileSync(tmp + '/regen.html', 'utf8') === HTML, (g.stderr || '').slice(0, 200)); }
 // --- NAO TOCA /dash/geral/ nem fora de dash/cs e tools/cs
 const git = a => execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8' });
 const base = process.env.CS_BASE || 'origin/gh-pages';
