@@ -1,7 +1,7 @@
 #!/usr/bin/env python3 -I
 """Cifra a camada POR CLIENTE da página Sucesso do Cliente (modo B: nomes só com chave; os números continuam públicos).
 Entrada: clientes_detalhe.json (esquema cs-detalhe/1, gerado por ~/.lifeb/paulo/py/cs_detalhe.py; sem CNPJ, telefone ou URL).
-Saída: tools/cs/dados/detalhe.enc = JSON {"schema":"cs-detalhe-enc/1","kdf":"PBKDF2-SHA256","iter":200000,"salt":b64,"iv":b64,"ct":b64,"n":<clientes>,"atualizado_em":...}
+Saída: tools/cs/dados/detalhe.enc = JSON {"schema":"cs-detalhe-enc/1","kdf":"PBKDF2-SHA256","iter":600000,"salt":b64,"iv":b64,"ct":b64,"n":<clientes>,"atualizado_em":...}
 Cifra: AES-256-GCM (WebCrypto no navegador decifra: crypto.subtle.deriveKey(PBKDF2) + decrypt(AES-GCM)). Chave = senha do Keychain `cs-detalhe-chave`
 (ou --senha <texto>, só para teste). Sem dependência externa: usa `cryptography` se existir; senão falha com instrução (nunca cifra fraco).
 Uso: python3 -I tools/cs/cifrar_detalhe.py --entrada ~/.lifeb/cs/dados/clientes_detalhe.json --saida tools/cs/dados/detalhe.enc [--senha X]
@@ -25,7 +25,9 @@ def main():
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     except ImportError:
         sys.exit("falta o pacote python 'cryptography' (pip3 install cryptography); não cifro com nada mais fraco")
-    salt = os.urandom(16); iv = os.urandom(12); iters = 200000
+    # Revisão de segurança 04/12: o blob fica num HTML público, então quem baixar pode tentar senhas offline. Defesas: senha ALEATÓRIA de 20+ caracteres
+    # (gerada por `secrets`; nunca uma senha humana curta), sal e IV novos a cada publicação, 600 mil iterações (~0,5 s para decifrar no celular).
+    salt = os.urandom(16); iv = os.urandom(12); iters = 600000
     chave = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt, iters, dklen=32)
     ct = AESGCM(chave).encrypt(iv, texto, None)
     b64 = lambda b: base64.b64encode(b).decode("ascii")

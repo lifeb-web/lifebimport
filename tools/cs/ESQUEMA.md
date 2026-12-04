@@ -50,8 +50,10 @@ Gerado por `~/.lifeb/paulo/py/cs_detalhe.py` (so leitura: status_lote1_<data>.js
                  "fonte_estado", "dealId":"digitos ou vazio", "rep":"nome do representante", "rep_k":"slug igual ao cubo", "lista":"nome da lista na Hoje", "rota":"k da rota ou vazio", "na_lista_paulo":bool } ] }
 ```
 Sem CNPJ, telefone, R$ por cliente ou URL (guarda no gerador e no cifrador). Links Agendor/Hoje sao montados no navegador pelo `dealId`.
-`tools/cs/cifrar_detalhe.py` cifra esse arquivo (AES-256-GCM, chave PBKDF2-SHA256 200 mil iteracoes da senha do Keychain `cs-detalhe-chave`) em
-`tools/cs/dados/detalhe.enc` = `{"schema":"cs-detalhe-enc/1","kdf":"PBKDF2-SHA256","iter":200000,"salt":b64,"iv":b64,"ct":b64,"n":int,"atualizado_em"}`.
+`tools/cs/cifrar_detalhe.py` cifra esse arquivo (AES-256-GCM, chave PBKDF2-SHA256 600 mil iteracoes da senha do Keychain `cs-detalhe-chave`) em
+`tools/cs/dados/detalhe.enc` = `{"schema":"cs-detalhe-enc/1","kdf":"PBKDF2-SHA256","iter":600000,"salt":b64,"iv":b64,"ct":b64,"n":int,"atualizado_em"}`.
+O blob e PUBLICO (esta no HTML): a unica defesa contra tentativa de senhas offline e a senha ser ALEATORIA e longa (20+ caracteres, gerada) e o sal/IV mudarem a cada publicacao.
+NUNCA trocar por uma senha humana curta; se o Robert quiser outra senha, gerar outra aleatoria (python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(20)))").
 So esse blob entra no HTML (`--detalhe`); a pagina decifra no navegador (WebCrypto) depois de "Entrar" com a senha. Teste de ida e volta: `node tools/cs/tests/t_detalhe_enc.mjs`.
 
 ## cs-rotas/1 (rotas do Washington: datas, cidades, contagens)
