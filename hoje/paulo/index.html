@@ -2919,13 +2919,15 @@ function renderGanho(L) {
   var c = $('gCorpo'); var rol = c.scrollTop; c.textContent = ''; L.refs = L.refs || {}; var lead = L.lead;
   if (lead.sucesso) c.appendChild(blocoDestino(L)); // 01/12: Sucesso do Cliente (só o Paulo: o servidor só manda lead.sucesso para ele)
   c.appendChild(blocoContato(L));
-  c.appendChild(lead.reativacao ? el('p', 'sub reativacao-aviso', 'Reativação: só falta consultar o Serasa. Os outros dados da empresa já foram preenchidos no projeto anterior.') : el('p', 'sub', 'Confirme as respostas de qualificação e os dados da empresa. Campos com * são obrigatórios; o que já existe vem preenchido.'));
+  c.appendChild(lead.reativacao ? el('p', 'sub reativacao-aviso', (L.ganhoReq || {})['n.observacao_sdr'] ? 'Reativação: só falta consultar o Serasa e escrever a Observação do SDR (o representante lê esse campo). Os outros dados da empresa já foram preenchidos no projeto anterior.' : 'Reativação: só falta consultar o Serasa. Os outros dados da empresa já foram preenchidos no projeto anterior.') : el('p', 'sub', 'Confirme as respostas de qualificação e os dados da empresa. Campos com * são obrigatórios; o que já existe vem preenchido.'));
   if (L.ganhoVinculo) c.appendChild(el('p', 'pend', 'Esta empresa ainda não está vinculada ao negócio (isso não trava o resto).'));
   if ((L.ganhoSoltos || []).length) c.appendChild(el('p', 'pend', 'Também falta (precisa ser resolvido fora desta tela): ' + L.ganhoSoltos.join('; ') + '.'));
   L.refs.receita = el('div'); c.appendChild(L.refs.receita); renderReceita(L);
   autoReceita(L);
   var grade = null;
-  var ordemG = lead.reativacao ? ['e.aprovado_serasa'] : GANHO_ORDEM.filter(function (k) { return (L.ganhoReq || {})[k]; }).concat(GANHO_ORDEM.filter(function (k) { return !(L.ganhoReq || {})[k]; })); // 17.8: Reativação mostra só o Serasa // o que falta vem primeiro
+  // 17.8: Reativação mostra só o Serasa. 04/12 (Robert #4633, lead 47490825): mais o que o SERVIDOR exigir pelas chaves (no Sucesso do Cliente, a Observação do SDR):
+  // antes o campo ficava em ganhoReq sem ser desenhado e o Ganho travava em "falta Observação" sem lugar para escrever. // o que falta vem primeiro
+  var ordemG = lead.reativacao ? ['e.aprovado_serasa'].concat(Object.keys(L.ganhoReq || {}).filter(function (k) { return k !== 'e.aprovado_serasa' && k.indexOf('p.') !== 0 && !!campoDe(k); })) : GANHO_ORDEM.filter(function (k) { return (L.ganhoReq || {})[k]; }).concat(GANHO_ORDEM.filter(function (k) { return !(L.ganhoReq || {})[k]; }));
   L.refs.gFalta = el('p', 'pend falta-topo'); L.refs.gFalta.setAttribute('role', 'status'); c.appendChild(L.refs.gFalta);
   ordemG.forEach(function (k) { var f = campoDe(k); if (!f) return; var req = !!(L.ganhoReq || {})[k]; if (f.par) { if (!grade) { grade = el('div', 'grade2'); c.appendChild(grade); } grade.appendChild(campoEl(L, f, 'gf_', req, L.ganhoMarcar && req)); } else { grade = null; c.appendChild(campoEl(L, f, 'gf_', req, L.ganhoMarcar && req)); } });
   try { var cw = $('gf_e_cnpj'); if (cw && cw.parentNode && L.refs.receita) cw.parentNode.appendChild(L.refs.receita); } catch (e) { logFalha('receita embaixo do CNPJ: só posição', e); } // 17/11: a consulta da Receita aparece logo abaixo do CNPJ e não empurra os campos de cima
