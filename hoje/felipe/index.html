@@ -1554,8 +1554,8 @@ function desenharBlocos() {
   var clr = closerItens(d);
   if (clr) {
     var agoraC = agoraMs(); var ord = closerOrdenar(clr, agoraC); var nVenc = ord.filter(function (x) { return x.c === 0; }).length;
-    var kc = coluna('closer', 'Closer', 'Negócios do Arena em que você é o dono. Primeiro os com tarefa vencida, depois os sem atividade há mais de 3 dias.', plural(ord.length, 'negócio', 'negócios') + ' · ' + plural(nVenc, 'vencida', 'vencidas'), 'closer-col');
-    if (!ord.length) kc.l.appendChild(el('p', 'vazio', 'Nenhum negócio seu no Arena agora.'));
+    var kc = coluna('closer', 'Closer', 'Negócios de venda de que você é o dono (Arena ou Reativação). Primeiro os com tarefa vencida, depois os sem atividade há mais de 3 dias.', plural(ord.length, 'negócio', 'negócios') + ' · ' + plural(nVenc, 'vencida', 'vencidas'), 'closer-col');   // 04/12 (Robert #4671): o Paulo fecha na Reativação, não no Arena
+    if (!ord.length) kc.l.appendChild(el('p', 'vazio', 'Nenhum negócio de venda seu agora.'));
     var lc = ord.filter(function (x) { return casaBusca(x.it, busca); });
     if (ord.length && !lc.length) kc.l.appendChild(el('p', 'vazio', 'Nenhum resultado para essa busca aqui.'));
     anexarEmBlocos(kc.l, lc, function (x) { return cartao(x.it, { atras: x.c === 0, sem_abriu: false, texto: function (y) { return x.c === 0 ? 'Tarefa vencida' + (y.venceEm ? ' em ' + dataBR(y.venceEm) : '') : (x.c === 1 ? 'Sem atividade há mais de 3 dias' : ''); } }); });
@@ -2434,7 +2434,7 @@ function renderCardInfo(L) { // o que o cartão já sabe + esqueleto onde ainda 
   var bar = $('leadBarra'); bar.textContent = ''; var so = seloOrigem(it.origem, true); if (so) bar.appendChild(so); if (it.etiqueta) bar.appendChild(el('span', 'etq', it.etiqueta));
   if (h && h.pendenteOp) { var pt = el('span', 'pend-tag', 'Sincronizando…'); pt.setAttribute('role', 'status'); bar.appendChild(pt); }
   if (pessoa || fone) { var s1 = el('div', 'secao'); s1.appendChild(el('h3', null, 'Pessoas e telefones')); if (pessoa) s1.appendChild(el('div', 'emp', pessoa)); var fl = foneLinha(fone, 'pessoa-tel', null, null, true); if (fl) s1.appendChild(fl); if (cidade) s1.appendChild(el('div', 'sub', cidade)); corpo.appendChild(s1); }
-  if (it._closer) { var sc = el('div', 'secao secao-closer'); sc.appendChild(el('h3', null, 'Negócio no Arena')); var linhaC = function (rot, v) { if (v) sc.appendChild(el('div', 'sub', rot + ': ' + v)); };
+  if (it._closer) { var sc = el('div', 'secao secao-closer'); sc.appendChild(el('h3', null, /reativa/i.test(String(it.funilNome || it.funil || '')) ? 'Negócio na Reativação' : 'Negócio de venda')); var linhaC = function (rot, v) { if (v) sc.appendChild(el('div', 'sub', rot + ': ' + v)); };   // 04/12 (Robert #4671)
     linhaC('Etapa', it.etapa); linhaC('Valor', (typeof it.valor === 'number' && it.valor > 0) ? 'R$ ' + it.valor.toLocaleString('pt-BR') : ''); linhaC('Última atividade', it.ultimaAtividadeEm ? dataBR(it.ultimaAtividadeEm) : ''); linhaC(it.vencida ? 'Tarefa vencida' : 'Tarefa', it.tarefa && it.tarefa.texto ? (it.tarefa.texto + (it.venceEm ? ' · ' + dataBR(it.venceEm) : '')) : '');
     if (it.link && /^https:\/\//.test(it.link)) { var pc = el('p', 'sub'); var ac0 = el('a', null, 'Ver no CRM'); ac0.setAttribute('data-crm', '1'); ac0.href = it.link; ac0.target = '_blank'; ac0.rel = 'noopener noreferrer'; pc.appendChild(ac0); sc.appendChild(pc); } corpo.appendChild(sc); }
   if (it.passoPendente) { var px = el('div', 'proxima'); var hx = el('h3', null, 'Próxima ação'); hx.appendChild(el('span', 'rotulo-cache', 'do cartão')); px.appendChild(hx); px.appendChild(el('div', 'proxima-txt', it.passoPendente)); corpo.appendChild(px); }
@@ -2715,7 +2715,7 @@ function parseValorBR(v) { var x = String(v == null ? '' : v).replace(/R\$/g, ''
 function fmtBRL(n) { try { return 'R$ ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } catch (e) { return 'R$ ' + String(n); } }
 function painelVenda(L) {
   var f = el('div', 'secao painel-venda'); f.setAttribute('data-fk', 'painel-venda'); f.style.marginTop = '8px'; f.appendChild(el('h3', null, 'Venda fechada'));
-  var av = el('p', 'sub'); av.appendChild(el('strong', null, 'Ganho no Arena é venda de verdade: ')); av.appendChild(document.createTextNode('entra no Dash e na comissão e não dá para desfazer por aqui.')); f.appendChild(av);
+  var av = el('p', 'sub'); av.appendChild(el('strong', null, 'Ganho aqui é venda de verdade: ')); av.appendChild(document.createTextNode('entra no Dash e na comissão e não dá para desfazer por aqui.')); f.appendChild(av);   // 04/12 (Robert #4671): vale para Arena e Reativação
   var lb = el('label', null, 'Valor da venda (R$)'); lb.setAttribute('for', 'gv_valor'); var iv = el('input'); iv.id = 'gv_valor'; iv.type = 'text'; iv.setAttribute('inputmode', 'decimal'); iv.setAttribute('autocomplete', 'off'); iv.setAttribute('aria-label', 'Valor da venda em reais');
   if (L.vendaValor == null) L.vendaValor = (L.lead && Number(L.lead.valor) > 0) ? Number(L.lead.valor).toFixed(2).replace('.', ',') : ''; iv.value = L.vendaValor;
   var wv = el('div', 'campo'); wv.appendChild(lb); wv.appendChild(iv); f.appendChild(wv); var er = el('div', 'campo-erro hide'); er.setAttribute('role', 'alert'); f.appendChild(er);
@@ -2729,7 +2729,7 @@ function painelVenda(L) {
 async function confirmarVenda(L) {
   if (L.ocupado || S.L !== L) return; var v = parseValorBR(L.vendaValor); var nome = L.lead.titulo || 'este negócio';
   if (v == null) { setEstado(L, 'erro', 'Digite o valor da venda em reais (maior que zero).'); return; } if (!L.vendaOk) { setEstado(L, 'erro', 'Marque a confirmação de que é uma venda fechada.'); return; }
-  if (!window.confirm('Registrar VENDA FECHADA de ' + fmtBRL(v) + ' em ' + dataBR(hojeISO(), true) + '?\n\nNo Arena isso é venda de verdade: entra no Dash e na comissão e NÃO dá para desfazer por aqui.')) return;
+  if (!window.confirm('Registrar VENDA FECHADA de ' + fmtBRL(v) + ' em ' + dataBR(hojeISO(), true) + '?\n\nIsso é venda de verdade: entra no Dash e na comissão e NÃO dá para desfazer por aqui.')) return;
   L.ocupado = true; setEstado(L, 'salvando', 'Registrando a venda no Agendor…'); renderRodape(L);
   var j = await chamarLead(L, '/ganho', { valor: v, confirmaVenda: true }, null, null); L.ocupado = false; if (!j) return;   // sem fila: venda fechada nunca é repetida sozinha
   if (j.ok && j.confirmado !== false) { L.lead.status = 'ganho'; L.lead.acoes = {}; L.estado = null; L.vendaAberta = false; L.vendaOk = false; S.ocultos[L.dealId] = true; lsDel(rascKey(L.dealId)); L.edits = {}; msg(nome + ': venda de ' + fmtBRL(v) + ' registrada ✓ (Ganho confirmado no Agendor).' + (j.notaPendente ? ' Atenção: ' + (j.avisoNota || 'a nota ainda está sincronizando.') : ''), j.notaPendente ? 'aviso' : 'ok'); fecharLead(); redesenharTudo(); carregar(true, 'tarefas'); return; }
@@ -2976,7 +2976,7 @@ async function confirmarGanho(L) {
   var r = await enviarCampos(L); // se a rede cair, fica guardado e o ganho entra na fila logo atrás
   if (r === 'erro') { L.ganhoRodando = false; L.rep = null; L.repAntes = null; delete S.qualif[L.dealId]; setQualificando(L, false); redesenharTudo(); if (!S.token) return; mostrarGanhoModal(L, true); return; } // reabre no ponto do problema (a mensagem e o conflito já estão no pop-up)
   var j = await chamarLead(L, '/ganho', {}, null, { tipo: 'ganho', meta: { titulo: L.lead.titulo } }); if (!j) { L.ganhoRodando = false; L.rep = null; delete S.qualif[L.dealId]; return; } // 401: volta ao login
-  if (j._enfileirado) { L.ganhoRodando = false; L.rep = null; $('modalGanho').classList.add('hide'); L.modalAberto = false; msg((L.lead.titulo || 'Lead') + ': a qualificação está guardada e sendo enviada; conclui sozinha, não precisa repetir. Confira no Arena em instantes; se não aparecer, atualize a página.', 'aviso'); return; }
+  if (j._enfileirado) { L.ganhoRodando = false; L.rep = null; $('modalGanho').classList.add('hide'); L.modalAberto = false; msg((L.lead.titulo || 'Lead') + ': a qualificação está guardada e sendo enviada; conclui sozinha, não precisa repetir. Confira no funil do representante em instantes; se não aparecer, atualize a página.', 'aviso'); return; }
   resolverGanho(L, j);
 }
 async function enviarGanho(L) { // só o POST /ganho (usado no "Tentar de novo" e no "Atualizar" do repasse)
