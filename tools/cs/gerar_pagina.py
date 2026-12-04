@@ -3,6 +3,8 @@
   --rfm       rfm agregado (esquema cs-rfm/1)            [obrigatorio]
   --status    status_agendor.json (esquema cs-status/1)  [opcional]
   --snapshots pasta com AAAA-MM.json (cs-snap/1)         [opcional]
+  --detalhe   detalhe.enc (cs-detalhe-enc/1, CIFRADO)      [opcional; gaveta clicavel por cliente, nomes so com a senha]
+  --rotas     rotas.json (cs-rotas/1)                      [opcional; rotas do Washington: datas, cidades, contagens]
   --saida     HTML de saida (padrao dash/cs/index.html)
 Esquema completo: tools/cs/ESQUEMA.md.
 
@@ -16,7 +18,7 @@ import argparse, glob, json, os, re, sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEGS = ['campeoes', 'leais', 'potenciais', 'novos', 'promissores', 'atencao', 'dormir', 'risco', 'naoperder',
         'hibernando', 'perdidos']
-ETAPAS_N = ['na_fila', 'em_cadencia', 'respondeu', 'perdido']
+ETAPAS_N = ['na_fila', 'em_cadencia', 'respondeu', 'qualificado', 'perdido']   # qualificado (04/12): Ganho = passou ao representante, nao venda
 ETAPAS_V = ['reativou', 'voltou_sozinho']
 DATA_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 MES_RE = re.compile(r'^\d{4}-\d{2}$')
@@ -250,6 +252,63 @@ def valida_status(d, rfm):
             raise Erro(f'{o}: etapas somam {total} mas a lista tem {n_lista[seg]} clientes (cada cliente em UMA etapa)')
 
 
+B64_RE = re.compile(r'^[A-Za-z0-9+/]+=*$')
+
+
+def valida_detalhe_enc(d):
+    """Camada por cliente CIFRADA (cs-detalhe-enc/1, de cifrar_detalhe.py). So chega ao HTML o blob (base64) e os parametros da cifra:
+    nenhum nome, cidade, dealId ou estado em claro. A pagina decifra no navegador com a senha (WebCrypto PBKDF2 + AES-GCM)."""
+    so_chaves(d, ['schema', 'kdf', 'iter', 'salt', 'iv', 'ct', 'n', 'atualizado_em'], 'detalhe', ['schema', 'kdf', 'iter', 'salt', 'iv', 'ct', 'n'])
+    if d['schema'] != 'cs-detalhe-enc/1' or d['kdf'] != 'PBKDF2-SHA256':
+        raise Erro('detalhe: schema cs-detalhe-enc/1 com kdf PBKDF2-SHA256')
+    num(d['iter'], 'detalhe.iter', True); num(d['n'], 'detalhe.n', True)
+    if d['iter'] < 100000:
+        raise Erro('detalhe.iter: minimo 100000 iteracoes')
+    for k, tam in (('salt', 16), ('iv', 12)):
+        if not isinstance(d[k], str) or not B64_RE.match(d[k]) or len(d[k]) != ((tam + 2) // 3) * 4:
+            raise Erro(f'detalhe.{k}: base64 de {tam} bytes')
+    if not isinstance(d['ct'], str) or not B64_RE.match(d['ct']) or len(d['ct']) < 64:
+        raise Erro('detalhe.ct: base64 do texto cifrado')
+    if 'atualizado_em' in d and not re.match(r'^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$', str(d['atualizado_em'])):
+        raise Erro('detalhe.atualizado_em: AAAA-MM-DD [HH:MM]')
+
+
+def valida_rotas(d):
+    """Rotas do Washington (cs-rotas/1, de cs_detalhe.py): nome, periodo, cidades e CONTAGENS por estado. Nada nominal de cliente."""
+    so_chaves(d, ['schema', 'atualizado_em', 'rotas'], 'rotas', ['schema', 'rotas'])
+    if d['schema'] != 'cs-rotas/1':
+        raise Erro('rotas: schema deve ser cs-rotas/1')
+    if 'atualizado_em' in d and not re.match(r'^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$', str(d['atualizado_em'])):
+        raise Erro('rotas.atualizado_em: AAAA-MM-DD [HH:MM]')
+    vistos = set()
+    for i, r in enumerate(d['rotas']):
+        o = f'rotas[{i}]'
+        so_chaves(r, ['k', 'nome', 'periodo', 'inicio', 'fim', 'cidades', 'cidades_k', 'listas_hoje', 'n_negocios_paulo', 'por_status', 'n_ativos_representante', 'n_conhecidos', 'nota'], o,
+                  ['k', 'nome', 'periodo', 'cidades', 'cidades_k', 'listas_hoje', 'n_negocios_paulo', 'por_status'])
+        for k in ('k', 'nome', 'periodo', 'nota'):
+            if k in r:
+                texto(r[k], f'{o}.{k}')
+        if not re.match(r'^[a-z0-9-]+$', r['k']) or r['k'] in vistos:
+            raise Erro(f'{o}.k: chave unica em letras minusculas, digitos e hifen')
+        vistos.add(r['k'])
+        for k in ('inicio', 'fim'):
+            if k in r and r[k] and not DATA_RE.match(r[k]):
+                raise Erro(f'{o}.{k}: data AAAA-MM-DD')
+        for k in ('cidades', 'cidades_k', 'listas_hoje'):
+            if not isinstance(r[k], list) or len(r[k]) > 40:
+                raise Erro(f'{o}.{k}: lista curta')
+            for x in r[k]:
+                texto(x, f'{o}.{k}[]')
+        for k in ('n_negocios_paulo', 'n_ativos_representante', 'n_conhecidos'):
+            if k in r:
+                num(r[k], f'{o}.{k}', True)
+        so_chaves(r['por_status'], ['na_fila', 'em_cadencia', 'qualificado', 'perdido', 'outro'], f'{o}.por_status')
+        for k, v in r['por_status'].items():
+            num(v, f'{o}.por_status.{k}', True)
+        if sum(r['por_status'].values()) != r['n_negocios_paulo']:
+            raise Erro(f'{o}: por_status nao soma n_negocios_paulo')
+
+
 def valida_snap(d, nome):
     so_chaves(d, ['schema', 'mes', 'dados_ate', 'matriz', 'fluxo', 'revisao'], nome, ['schema', 'mes', 'dados_ate', 'matriz'])
     if d['schema'] != 'cs-snap/1' or not MES_RE.match(d['mes']) or not DATA_RE.match(d['dados_ate']):
@@ -333,6 +392,8 @@ def main():
     ap.add_argument('--rfm', required=True)
     ap.add_argument('--status')
     ap.add_argument('--snapshots')
+    ap.add_argument('--detalhe', help='camada por cliente CIFRADA (cs-detalhe-enc/1, de cifrar_detalhe.py): gaveta clicavel, nomes so com a senha')
+    ap.add_argument('--rotas', help='rotas do Washington (cs-rotas/1, de cs_detalhe.py): datas, cidades e contagens')
     ap.add_argument('--saida', default=os.path.join(AQUI, '..', '..', 'dash', 'cs', 'index.html'))
     a = ap.parse_args()
     try:
@@ -340,6 +401,12 @@ def main():
         status = None
         if a.status:
             status = json.load(open(a.status, encoding='utf-8')); valida_status(status, rfm)
+        detalhe = None
+        if a.detalhe:
+            detalhe = json.load(open(a.detalhe, encoding='utf-8')); valida_detalhe_enc(detalhe)
+        rotas = None
+        if a.rotas:
+            rotas = json.load(open(a.rotas, encoding='utf-8')); valida_rotas(rotas)
         snaps = []
         if a.snapshots:
             confere_registro(a.snapshots)
@@ -349,7 +416,7 @@ def main():
                 confere_retrato(f, s, rfm, legado)
     except Erro as e:
         sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: ' + str(e))
-    dados = {'rfm': rfm, 'status': status, 'snapshots': snaps}
+    dados = {'rfm': rfm, 'status': status, 'snapshots': snaps, 'detalhe_cifrado': detalhe, 'rotas': rotas}
     blob = json.dumps(dados, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     tpl = open(os.path.join(AQUI, 'template.html'), encoding='utf-8').read()
     if '/*__DADOS__*/' not in tpl:

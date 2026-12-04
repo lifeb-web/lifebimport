@@ -43,11 +43,13 @@ def converter(status, planos, rfm, hoje):
             raise SystemExit(f'ERRO: segmento desconhecido no status: {nome!r}')
         if c.get('desconhecido'):
             raise SystemExit(f'ERRO: {c["desconhecido"]} negocio(s) "desconhecido" em {nome}: ler de novo o Agendor antes de publicar')
+        # 'qualificado' (04/12/2026): Ganho no Agendor = o Paulo qualificou e PASSOU ao representante; NAO e venda (regra do Robert: ganho no GS = qualificacao).
+        # 'reativou' continua reservado ao pedido novo medido no ERP depois do contato.
         out[seg] = {'na_fila': c.get('na_fila', 0) + c.get('fora_do_paulo_ainda', 0), 'em_cadencia': c.get('em_cadencia', 0),
-                    'respondeu': c.get('respondeu', 0), 'perdido': c.get('perdido', 0),
+                    'respondeu': c.get('respondeu', 0), 'qualificado': c.get('qualificado', 0), 'perdido': c.get('perdido', 0),
                     'reativou': {'n': c.get('reativou', 0), 'valor': round(valor.get((seg, 'reativou'), 0), 2)},
                     'voltou_sozinho': {'n': c.get('voltou_sozinho', 0), 'valor': round(valor.get((seg, 'voltou_sozinho'), 0), 2)}}
-        soma = sum(out[seg][k] for k in ('na_fila', 'em_cadencia', 'respondeu', 'perdido')) + out[seg]['reativou']['n'] + out[seg]['voltou_sozinho']['n']
+        soma = sum(out[seg][k] for k in ('na_fila', 'em_cadencia', 'respondeu', 'qualificado', 'perdido')) + out[seg]['reativou']['n'] + out[seg]['voltou_sozinho']['n']
         if seg in n_lista and soma != n_lista[seg]:
             raise SystemExit(f'ERRO: {nome}: etapas somam {soma} mas a lista tem {n_lista[seg]} (negocios sem deal? conferir linhas_da_lista_sem_negocio)')
     return {'schema': 'cs-status/1', 'atualizado_em': str(status.get('gerado_em', hoje))[:10], 'segmentos': out}

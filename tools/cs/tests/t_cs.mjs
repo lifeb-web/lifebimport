@@ -104,15 +104,15 @@ if (DATA.status === null) {
   const totalFn = d.getElementById('cs-fn-total');
   const totLista = DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0);
   const emCad = Object.values(DATA.status.segmentos).reduce((a, e) => a + e.em_cadencia, 0);
-  t('com status real: bloco total desenhado com todas as etapas', !!totalFn && totalFn.querySelectorAll('[data-etapa]').length === 6);
+  t('com status real: bloco total desenhado com todas as 7 etapas (inclui "Passou ao representante")', !!totalFn && totalFn.querySelectorAll('[data-etapa]').length === 7 && !!totalFn.querySelector('[data-etapa=qualificado]'));
   t('com status real: total de clientes do funil = lista', !!totalFn && new RegExp(totLista.toLocaleString('pt-BR') + ' clientes').test(totalFn.textContent));
   t('com status real: em cadencia do total = soma dos segmentos', !!totalFn && totalFn.querySelector('[data-etapa="em_cadencia"] b').textContent === emCad.toLocaleString('pt-BR'));
   t('com status real: nenhum nome/dealId no status', !/dealId|nome|cnpj|titulo/i.test(JSON.stringify(DATA.status)));
   t('com status real: limites dizem que resultado ainda nao e medido', /ainda não são medidos/.test(d.getElementById('cs-limites').textContent));
 }
 // status SINTETICO so para testar o desenho/validacao (nunca publicado): cada segmento com a lista toda em UMA etapa conhecida
-const sintetico = () => ({ schema: 'cs-status/1', atualizado_em: '2026-12-15', desde: '2026-12-02', segmentos: Object.fromEntries(DATA.rfm.ondas_segmentos.map((s, i) => { const e = { na_fila: 0, em_cadencia: 0, respondeu: 0, perdido: 0, reativou: { n: 0, valor: 0 }, voltou_sozinho: { n: 0, valor: 0 } };
-  e.na_fila = s.n - 3 - (i % 2); e.em_cadencia = 1; e.respondeu = 1; e.perdido = 1 + (i % 2); if (s.n < 4) { e.na_fila = s.n; e.em_cadencia = e.respondeu = e.perdido = 0; } return [s.seg, e]; })) });
+const sintetico = () => ({ schema: 'cs-status/1', atualizado_em: '2026-12-15', desde: '2026-12-02', segmentos: Object.fromEntries(DATA.rfm.ondas_segmentos.map((s, i) => { const e = { na_fila: 0, em_cadencia: 0, respondeu: 0, qualificado: 0, perdido: 0, reativou: { n: 0, valor: 0 }, voltou_sozinho: { n: 0, valor: 0 } };
+  e.na_fila = s.n - 4 - (i % 2); e.em_cadencia = 1; e.respondeu = 1; e.qualificado = 1; e.perdido = 1 + (i % 2); if (s.n < 5) { e.na_fila = s.n; e.em_cadencia = e.respondeu = e.qualificado = e.perdido = 0; } return [s.seg, e]; })) });
 const injeta = (D) => HTML.replace(/var DATA = [\s\S]*?;\n\n\/\/ MESMA grade/, 'var DATA = ' + JSON.stringify(D).replace(/<\//g, '<\\/') + ';\n\n// MESMA grade');
 const stSint = sintetico(); const DS = JSON.parse(JSON.stringify(DATA)); DS.status = stSint;
 const dS = abrir(injeta(DS)).window.document;
@@ -124,8 +124,8 @@ const st = stSint; {
   t('funil total clientes', tot.textContent.includes(somaLista + ' clientes'));
   const num = k => +tot.querySelector(`[data-etapa=${k}] b`).textContent.replace(/\./g, '');
   const esperado = k => DATA.rfm.ondas_segmentos.reduce((a, s) => a + (typeof st.segmentos[s.seg][k] === 'object' ? st.segmentos[s.seg][k].n : st.segmentos[s.seg][k]), 0);
-  for (const k of ['na_fila', 'em_cadencia', 'respondeu', 'reativou', 'perdido', 'voltou_sozinho']) t('funil ' + k, num(k) === esperado(k), num(k) + ' ' + esperado(k));
-  t('funil: etapas somam a lista', ['na_fila', 'em_cadencia', 'respondeu', 'reativou', 'perdido', 'voltou_sozinho'].reduce((a, k) => a + num(k), 0) === somaLista);
+  for (const k of ['na_fila', 'em_cadencia', 'respondeu', 'qualificado', 'reativou', 'perdido', 'voltou_sozinho']) t('funil ' + k, num(k) === esperado(k), num(k) + ' ' + esperado(k));
+  t('funil: etapas somam a lista', ['na_fila', 'em_cadencia', 'respondeu', 'qualificado', 'reativou', 'perdido', 'voltou_sozinho'].reduce((a, k) => a + num(k), 0) === somaLista);
   t('texto reativou e voltou sozinho', /Reativou<\/b> = fez pedido novo depois do contato/.test(d.getElementById('cs-fn-total').innerHTML) && /Voltou sozinho/.test(tot.textContent));
   // aba onda 1
   d.querySelector('.tab[data-onda="1"]').click();
@@ -161,7 +161,8 @@ t('sem CNPJ formatado', !/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/.test(texto));
 t('sem 11+ digitos seguidos', !/\d{11,}/.test(texto));
 t('sem telefone', !/\(?\d{2}\)\s?9?\d{4}-?\d{4}/.test(texto));
 t('sem e-mail', !/[\w.]+@[\w.]+\.\w+/.test(texto));
-t('sem links externos de dados', !/https?:\/\//.test(HTML.replace(/xmlns='http:\/\/www\.w3\.org\/2000\/svg'/g, '')), 'tem URL');
+// 04/12: os UNICOS links permitidos sao os da Hoje do Paulo e do funil do Agendor (montados no navegador pelo dealId); qualquer outra URL e recusada
+t('sem links externos de dados (so Hoje do Paulo e funil 916712 do Agendor)', !/https?:\/\//.test(HTML.replace(/xmlns='http:\/\/www\.w3\.org\/2000\/svg'/g, '').replace(/https:\/\/projetojlbv\.com\.br\/hoje\/paulo\//g, '').replace(/https:\/\/beta\.agendor\.com\.br\/funnels\/916712/g, '')), 'tem URL');
 t('nao menciona dash/geral', !/dash\/geral|\/geral\//.test(HTML));
 t('sem fetch/XHR', !/fetch\(|XMLHttpRequest|sendBeacon/.test(HTML));
 // dados reais (rfm_final.json): empresa, contato, CNPJ, telefones, dealId
@@ -176,7 +177,9 @@ t('sem fetch/XHR', !/fetch\(|XMLHttpRequest|sendBeacon/.test(HTML));
   t('rfm_final: nenhuma palavra de nome de empresa/contato no texto visivel (' + pal.size + ' palavras)', a3.length === 0, a3.slice(0, 10).join(','));
   // o texto da pagina so contem estas palavras de pessoas/lugares, de proposito: Washington (representante pedido) e Anapolis
   const proprios = [...new Set((vis.match(/(?<![\p{L}])\p{Lu}\p{Ll}{3,}(?![\p{L}])/gu) || []))]; const permitidos = new Set(['Washington', 'Anápolis', 'Paulo', 'Bruno', 'Omie', 'Winthor', 'Agendor', 'Dash', 'Geral', 'Life', 'Sucesso', 'Cliente', 'Matriz', 'Esta', 'Página', 'Dados', 'Só', 'Limites', 'Mostrar', 'Clientes', 'Quantos', 'Linhas', 'Colunas', 'Campeões', 'Leais', 'Potenciais', 'Novos', 'Promissores', 'Precisam', 'Quase', 'Em', 'Não', 'Hibernando', 'Perdidos', 'Onda', 'Todas', 'Grupo', 'Grupos', 'Linha', 'Coluna', 'Total', 'Como', 'Pedidos', 'Histórico', 'Recência', 'Frequência', 'Resultado', 'Recuperável', 'Cada', 'Compra', 'Valor', 'Valores', 'Voltaram', 'Taxa', 'Quanto', 'Teste', 'Começar', 'Conversa', 'Por', 'Perdido', 'Reativou', 'Respondeu', 'Voltou', 'Fila', 'Cadência', 'Voltam', 'Compraram', 'Atualizado', 'Fonte', 'Primeiro', 'Movimento', 'Juntando', 'Funil', 'Quando', 'Ainda', 'Cerca', 'Hoje', 'Janela', 'Nos', 'Antes', 'Os', 'Mesmo', 'Dormir', 'Atenção', 'Risco', 'Perder', 'Sem', 'Mudança', 'Lote', 'Quem', 'Clientes', 'Estimativa', 'Frequencia', 'Antes']);
-  const estranhos = proprios.filter(p => !permitidos.has(p) && !PERM.has(p.toLowerCase()) && !['Tema', 'Limpar', 'Copiar', 'Filtros', 'Buscar', 'Cidade', 'Estado', 'Onda', 'Grupo', 'Representante', 'Ordem', 'Leituras', 'Comece', 'Comparativo', 'Carteira', 'Matriz', 'Neste', 'Junte', 'Eles', 'Combine', 'Vêm', 'Proteção', 'Conta', 'Cada', 'Sem', 'Juntando', 'Quantos', 'Contagens', 'Vale', 'Amplie', 'Mostrando', 'Parados', 'Recuperável', 'Nenhum', 'Nenhuma', 'Top', 'Cidades', 'Representante', 'Dá'].includes(p)); t('so palavras capitalizadas esperadas no texto visivel (nenhum nome proprio de cliente): ' + estranhos.slice(0, 15).join(','), estranhos.length === 0); }
+  const estranhos = proprios.filter(p => !permitidos.has(p) && !PERM.has(p.toLowerCase()) && !['Tema', 'Limpar', 'Copiar', 'Filtros', 'Buscar', 'Cidade', 'Estado', 'Onda', 'Grupo', 'Representante', 'Ordem', 'Leituras', 'Comece', 'Comparativo', 'Carteira', 'Matriz', 'Neste', 'Junte', 'Eles', 'Combine', 'Vêm', 'Proteção', 'Conta', 'Cada', 'Sem', 'Juntando', 'Quantos', 'Contagens', 'Vale', 'Amplie', 'Mostrando', 'Parados', 'Recuperável', 'Nenhum', 'Nenhuma', 'Top', 'Cidades', 'Representante', 'Dá',
+    // 04/12 (gaveta, rotas, etapa "Passou ao representante"): palavras da interface, nunca nome de cliente
+    'Senha', 'Entrar', 'Esconder', 'Lojas', 'Rota', 'Rotas', 'Clique', 'Ver', 'Passou', 'Ativos', 'Ativo', 'Lista', 'Listas', 'Filtrar', 'Fora', 'Negócios', 'Ganho', 'Hoje', 'Agendor', 'Atualizado', 'Perdidos', 'Outro', 'Washington', 'Paulo', 'Lote', 'Anápolis', 'Goianápolis', 'Terezópolis', 'Goiás', 'Abadiânia', 'Mara', 'Rosa', 'Campinorte', 'Uruaçu', 'Rialma', 'Ceres', 'Jaraguá', 'Nerópolis', 'Nova', 'Veneza', 'São', 'Miguel', 'Araguaia', 'Crixás', 'Faina', 'Mozarlândia', 'Araguapaz', 'KV', 'Só', 'Sem', 'Com', 'Retrato', 'Precisa', 'As', 'O', 'A', 'Os'].includes(p)); t('so palavras capitalizadas esperadas no texto visivel (nenhum nome proprio de cliente): ' + estranhos.slice(0, 15).join(','), estranhos.length === 0); }
 // nomes reais (local): CSV da lista e CNPJs do ERP
 const CSV = '/Users/robertmarques/Dropbox/DOCUMENTOS/Mineração Leads SDR/Listas Prontas/Paulo - Sucesso do Cliente v2 (RFM)/apoio_paulo_v2_rfm.csv';
 if (fs.existsSync(CSV)) {
@@ -214,6 +217,8 @@ x = JSON.parse(JSON.stringify(rfm0)); x.taxas.perdidos.voltaram = x.taxas.perdid
 // o HTML publicado e exatamente o que o gerador produz dos JSONs versionados
 { const argsRegen = ['-I', GER, '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--saida', tmp + '/regen.html'];
   if (fs.existsSync(ROOT + '/tools/cs/dados/status_agendor.json')) argsRegen.push('--status', ROOT + '/tools/cs/dados/status_agendor.json');  // status real versionado entra na regeneracao
+  if (fs.existsSync(ROOT + '/tools/cs/dados/detalhe.enc')) argsRegen.push('--detalhe', ROOT + '/tools/cs/dados/detalhe.enc');   // 04/12: camada por cliente CIFRADA (gaveta)
+  if (fs.existsSync(ROOT + '/tools/cs/dados/rotas.json')) argsRegen.push('--rotas', ROOT + '/tools/cs/dados/rotas.json');       // 04/12: rotas do Washington
   const g = spawnSync('python3', argsRegen, { encoding: 'utf8' });
   t('HTML do repositorio = saida do gerador', g.status === 0 && fs.readFileSync(tmp + '/regen.html', 'utf8') === HTML, (g.stderr || '').slice(0, 200)); }
 // --- NAO TOCA /dash/geral/ nem fora de dash/cs e tools/cs

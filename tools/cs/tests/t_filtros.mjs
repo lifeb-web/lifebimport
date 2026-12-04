@@ -122,7 +122,7 @@ CS.limpar();
 { const d2 = abrir('#rep=washington&cidade=anapolis'); const c2 = d2.window.CS;
   const esp = esperadoC['washington|anapolis|GO|' + 0] || Object.entries(esperadoC).filter(([k]) => k.startsWith('washington|anapolis|')).reduce((a, [, v]) => a + v, 0);
   t('abrir com #rep=washington&cidade=anapolis aplica o filtro', JSON.stringify(c2.FILT().rep) === '["washington"]' && JSON.stringify(c2.FILT().cidade) === '["anapolis"]' && c2.total().n === esp, c2.total().n + ' ' + esp);
-  t('hash invalido e ignorado', JSON.stringify(abrir('#rep=zzz&uf=XX&foo=bar').window.CS.FILT()) === JSON.stringify({ rep: [], cidade: [], uf: [], onda: [], seg: [] }));
+  t('hash invalido e ignorado (inclui rota desconhecida)', JSON.stringify(abrir('#rep=zzz&uf=XX&foo=bar&rota=nao-existe').window.CS.FILT()) === JSON.stringify({ rep: [], cidade: [], uf: [], onda: [], seg: [], rota: [] }));
   const d3 = abrir('#rep=washington'); d3.window.CS.filtrar({ uf: ['GO'] }); t('link compartilhavel reflete a combinacao', d3.window.location.hash === '#uf=GO'); }
 { const d4 = abrir(); d4.window.localStorage.setItem('cs-filtros', 'uf=DF'); d4.window.location.hash = ''; /* recarregar */ const html = HTML; const d5 = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/dash/cs/', beforeParse(win) { win.localStorage.setItem('cs-filtros', 'uf=DF'); } }); t('persistencia opcional em localStorage restaura o filtro', JSON.stringify(d5.window.CS.FILT().uf) === '["DF"]'); }
 { const d6 = new JSDOM(HTML, { runScripts: 'dangerously', url: 'http://localhost/dash/cs/', beforeParse(win) { Object.defineProperty(win, 'localStorage', { get() { throw new Error('bloqueado'); } }); } }); t('sem localStorage (bloqueado) a pagina abre sem erro', d6.window.CS.total().n === 1151); }
@@ -143,7 +143,7 @@ t('tooltips presentes', d.querySelectorAll('.tip').length >= 8 && [...d.querySel
 t('"o que muda": 1 retrato = estado honesto', /Primeiro retrato/.test(txt('#cs-fluxo')) && DATA.snapshots.length === 1);
 // REGRA (02/12/2026): sem status real, funil honesto; com status real (tools/cs/dados/status_agendor.json), etapas desenhadas e total = lista.
 if (DATA.status === null) t('funil do Paulo honesto', /O funil começa quando o Paulo iniciar o primeiro lote/.test(txt('#cs-funil-vazio')));
-else t('funil do Paulo com status real', !d.getElementById('cs-funil-vazio') && d.querySelectorAll('#cs-fn-total [data-etapa]').length === 6 && new RegExp(DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0).toLocaleString('pt-BR') + ' clientes').test(txt('#cs-fn-total')));
+else t('funil do Paulo com status real (7 etapas, com "Passou ao representante")', !d.getElementById('cs-funil-vazio') && d.querySelectorAll('#cs-fn-total [data-etapa]').length === 7 && new RegExp(DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0).toLocaleString('pt-BR') + ' clientes').test(txt('#cs-fn-total')));
 CS.filtrar({ rep: ['fabiana'] }, true); t('filtro pequeno: ranking explica em vez de expor', !!d.getElementById('cs-comecar-vazio') || d.querySelectorAll('#cs-rank tbody tr').length >= 0);
 CS.limpar();
 // ---------- 7) PRIVACIDADE EM TODAS AS COMBINACOES (representante x cidade x UF) ----------

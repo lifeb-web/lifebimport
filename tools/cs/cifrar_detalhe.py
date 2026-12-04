@@ -1,0 +1,36 @@
+#!/usr/bin/env python3 -I
+"""Cifra a camada POR CLIENTE da página Sucesso do Cliente (modo B: nomes só com chave; os números continuam públicos).
+Entrada: clientes_detalhe.json (esquema cs-detalhe/1, gerado por ~/.lifeb/paulo/py/cs_detalhe.py; sem CNPJ, telefone ou URL).
+Saída: tools/cs/dados/detalhe.enc = JSON {"schema":"cs-detalhe-enc/1","kdf":"PBKDF2-SHA256","iter":200000,"salt":b64,"iv":b64,"ct":b64,"n":<clientes>,"atualizado_em":...}
+Cifra: AES-256-GCM (WebCrypto no navegador decifra: crypto.subtle.deriveKey(PBKDF2) + decrypt(AES-GCM)). Chave = senha do Keychain `cs-detalhe-chave`
+(ou --senha <texto>, só para teste). Sem dependência externa: usa `cryptography` se existir; senão falha com instrução (nunca cifra fraco).
+Uso: python3 -I tools/cs/cifrar_detalhe.py --entrada ~/.lifeb/cs/dados/clientes_detalhe.json --saida tools/cs/dados/detalhe.enc [--senha X]
+Teste de ida e volta: node tools/cs/tests/t_detalhe_enc.mjs (decifra com a mesma senha e compara o JSON)."""
+import argparse, base64, hashlib, json, os, re, subprocess, sys, datetime
+
+def senha_keychain():
+    r = subprocess.run(["security", "find-generic-password", "-s", "cs-detalhe-chave", "-w"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--entrada", required=True); ap.add_argument("--saida", required=True); ap.add_argument("--senha"); a = ap.parse_args()
+    senha = a.senha or senha_keychain()
+    if not senha or len(senha) < 12: sys.exit("sem senha (Keychain cs-detalhe-chave vazio ou curta demais, mínimo 12)")
+    dados = json.load(open(a.entrada, encoding="utf-8"))
+    if dados.get("schema") not in ("cs-detalhe/1", "cs-detalhe/2"): sys.exit("entrada não é cs-detalhe/1 nem /2")
+    texto = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    for pat in (r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}", r"\(?\d{2}\)?\s?9?\d{4}-?\d{4}", r"https?://", r"@"):
+        if re.search(pat, re.sub(r'"dealId":"\d+"', "", texto.decode("utf-8"))): sys.exit("RECUSADO: a entrada tem padrão proibido (CNPJ/telefone/URL/e-mail): " + pat)
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ImportError:
+        sys.exit("falta o pacote python 'cryptography' (pip3 install cryptography); não cifro com nada mais fraco")
+    salt = os.urandom(16); iv = os.urandom(12); iters = 200000
+    chave = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt, iters, dklen=32)
+    ct = AESGCM(chave).encrypt(iv, texto, None)
+    b64 = lambda b: base64.b64encode(b).decode("ascii")
+    out = {"schema": "cs-detalhe-enc/1", "kdf": "PBKDF2-SHA256", "iter": iters, "salt": b64(salt), "iv": b64(iv), "ct": b64(ct), "n": len(dados.get("clientes") or []), "atualizado_em": dados.get("atualizado_em") or datetime.datetime.now().strftime("%Y-%m-%d %H:%M")}
+    os.makedirs(os.path.dirname(a.saida), exist_ok=True); json.dump(out, open(a.saida, "w", encoding="utf-8"))
+    print(f"detalhe.enc: {out['n']} clientes, {len(ct)} bytes cifrados, {iters} iterações -> {a.saida}")
+
+if __name__ == "__main__": main()

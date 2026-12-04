@@ -24,11 +24,13 @@ Lote 1 = (a) lista do Paulo, carteira do Washington, F>=4; (b) lista do Paulo, c
 ## cs-status/1 (Agendor; gerado por script separado)
 ```
 { "schema":"cs-status/1", "atualizado_em":"AAAA-MM-DD", "desde":"AAAA-MM-DD",
-  "segmentos": { "<seg>": { "na_fila":int, "em_cadencia":int, "respondeu":int, "perdido":int,
+  "segmentos": { "<seg>": { "na_fila":int, "em_cadencia":int, "respondeu":int, "qualificado":int, "perdido":int,
                             "reativou":{"n":int,"valor":R$}, "voltou_sozinho":{"n":int,"valor":R$} } } }
 ```
-Regras: cada cliente da lista em UMA etapa (a soma das 6 etapas tem de ser igual ao `n` do segmento em `ondas_segmentos`; senão o gerador recusa).
-`reativou` = pedido NOVO depois do contato do Paulo (n clientes e R$). `voltou_sozinho` = comprou sem ter sido contatado.
+Regras: cada cliente da lista em UMA etapa (a soma das 7 etapas tem de ser igual ao `n` do segmento em `ondas_segmentos`; senão o gerador recusa).
+`qualificado` (04/12/2026) = o Paulo marcou **Ganho** no Agendor: qualificou e PASSOU ao representante. NAO e venda (regra do Robert: ganho no GS = qualificacao).
+Ate 04/12 o Ganho era contado como `reativou` (errado); corrigido em status_lote1.py, adaptar_status_agendor.py, gerar_pagina.py (ETAPAS_N) e template.html (ETAPAS).
+`reativou` = pedido NOVO no ERP depois do contato do Paulo (n clientes e R$). `voltou_sozinho` = comprou sem ter sido contatado.
 SEM dados reais, NAO existe arquivo: a pagina mostra "O funil comeca quando o Paulo iniciar o primeiro lote". NUNCA colocar numero de exemplo (o campo `exemplo` e recusado).
 Gerado a partir do `status_agendor.json` de `tools/cs/comprou_para_cadencia.py` (branch cs-protecao-30nov; versao 1: totais/por_segmento/negocios) por
 `python3 -I tools/cs/adaptar_status_agendor.py --status status_agendor.json --planos <saida>.jsonl --rfm tools/cs/dados/rfm_agregado.json --saida tools/cs/dados/status_agendor.json`
@@ -39,8 +41,34 @@ Gerado a partir do `status_agendor.json` de `tools/cs/comprou_para_cadencia.py` 
 `fluxo` (quem mudou de grupo, agregado) é calculado fora (comparando clientes entre dois meses, offline). Com 2+ retratos a página mostra a variação por grupo e o fluxo do mês mais novo.
 O retrato do mês sai do `adaptar_rfm_final.py --snapshot` (mesmo critério). 2026-11 = 1ª foto (1.151 clientes, janela de 24 meses); retratos de meses anteriores com outro critério NÃO são comparáveis.
 
+## cs-detalhe/2 (por cliente, INTERNO; nunca vai em claro para o HTML) e cs-detalhe-enc/1 (o que vai)
+Gerado por `~/.lifeb/paulo/py/cs_detalhe.py` (so leitura: status_lote1_<data>.json + estado_negocios_paulo_<data>.json + Registro de Anapolis + censos das rotas + rfm_final/cadastro para o representante):
+```
+{ "schema":"cs-detalhe/2", "atualizado_em":"AAAA-MM-DD HH:MM", "fontes":[...],
+  "clientes":[ { "id":"c"+9hex (sha1 do CNPJ; nunca o CNPJ), "nome", "cidade", "uf", "F":"F3", "R":"R1", "seg", "lote", "onda", "ultima":"dd/mm/aaaa", "dias",
+                 "status": na_fila|em_cadencia|qualificado|perdido|com_paulo_estado_nao_lido|pronto_para_subir|ativo_representante|segurado|segurado_inadimplente|com_felipe|fora|dono_outro|erro,
+                 "fonte_estado", "dealId":"digitos ou vazio", "rep":"nome do representante", "rep_k":"slug igual ao cubo", "lista":"nome da lista na Hoje", "rota":"k da rota ou vazio", "na_lista_paulo":bool } ] }
+```
+Sem CNPJ, telefone, R$ por cliente ou URL (guarda no gerador e no cifrador). Links Agendor/Hoje sao montados no navegador pelo `dealId`.
+`tools/cs/cifrar_detalhe.py` cifra esse arquivo (AES-256-GCM, chave PBKDF2-SHA256 200 mil iteracoes da senha do Keychain `cs-detalhe-chave`) em
+`tools/cs/dados/detalhe.enc` = `{"schema":"cs-detalhe-enc/1","kdf":"PBKDF2-SHA256","iter":200000,"salt":b64,"iv":b64,"ct":b64,"n":int,"atualizado_em"}`.
+So esse blob entra no HTML (`--detalhe`); a pagina decifra no navegador (WebCrypto) depois de "Entrar" com a senha. Teste de ida e volta: `node tools/cs/tests/t_detalhe_enc.mjs`.
+
+## cs-rotas/1 (rotas do Washington: datas, cidades, contagens)
+Gerado por `cs_detalhe.py` em `~/.lifeb/cs/dados/rotas_publico.json` e copiado para `tools/cs/dados/rotas.json` (`--rotas`):
+```
+{ "schema":"cs-rotas/1", "atualizado_em":"AAAA-MM-DD HH:MM",
+  "rotas":[ { "k":"rota-07-11-12", "nome":"Rota 07 a 11/12", "periodo":"07/12/2026 a 11/12/2026", "inicio":"2026-12-07", "fim":"2026-12-11",
+              "cidades":["Mara Rosa",...], "cidades_k":["mara-rosa",...] (chaves iguais ao cubo), "listas_hoje":["Rota 07 a 11/12 · Mara Rosa a Nova Veneza"],
+              "n_negocios_paulo":int, "por_status":{"na_fila":int,"em_cadencia":int,"qualificado":int,"perdido":int,"outro":int} (soma = n_negocios_paulo),
+              "n_ativos_representante":int, "n_conhecidos":int, "nota":"texto curto" } ] }
+```
+So contagens; a pagina mostra "<3" para 1 ou 2. O filtro "Rota" da pagina aplica `cidades_k` ao cubo (mesmos numeros que marcar as cidades uma a uma).
+
 ## Testes
-`CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_cs.mjs` (jsdom, totais, privacidade, gerador, isolamento), `python3 tools/cs/tests/t_contraste.py`, `python3 -I tools/cs/tests/t_status.py`, `node tools/cs/tests/shot.mjs <pasta>` (Chromium headless, 2 larguras x 2 temas, um por vez).
+`CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_cs.mjs` (jsdom, totais, privacidade, gerador, isolamento), `python3 tools/cs/tests/t_contraste.py`, `python3 -I tools/cs/tests/t_status.py`, `node tools/cs/tests/shot.mjs <pasta>` (Chromium headless, 2 larguras x 2 temas, um por vez),
+`CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_filtros.mjs` (cubo, filtros, privacidade), `node tools/cs/tests/t_detalhe_enc.mjs` (cifra ida e volta),
+`CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_gaveta.mjs` (gaveta clicavel: nada nominal sem senha, decifra, celula abre N lojas, links Agendor/Hoje, Esc, filtros de cidade e rota).
 
 ## Cubo e filtros (01/12/2026, cs-rfm/2 com `cubo`)
 `cubo` = `{reps, cidades, ufs, min_clientes_rs:3, carteira:[[rep,cid,uf,F,R,n,v,nv]], lista:[[rep,cid,uf,F,R,n]], descartados, cobertura}` (indices nas listas; -1 = agrupado).
