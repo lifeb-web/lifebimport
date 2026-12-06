@@ -80,6 +80,7 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function dm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : 'n/d'; }
   function dmy(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(2, 4) : 'n/d'; }
+  function moneyBR(n) { return 'R$ ' + Math.round(n || 0).toLocaleString('pt-BR'); }
   function num(n) { return Math.round(n).toLocaleString('pt-BR'); }
   function pct(a, b) { return b > 0 ? (Math.round(a / b * 1000) / 10).toString().replace('.', ',') + '%' : 'n/d'; }
   function dec1(n) { return (Math.round(n * 10) / 10).toString().replace('.', ','); }
@@ -165,17 +166,31 @@
   function ehDuplicado(motivo) { return String(motivo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'duplicado'; }
   function ehSistema(motivo) { return CFG.perdaSistema.indexOf(String(motivo || '').toLowerCase()) >= 0; }
 
+  // >>> VENDA_DIRETA_REGRA (06/12/2026) — copiada de bia-dash-sync-v2/src/deals_sync.js e de index.html; mudou aqui, mude lá.
+  // Venda direta do Paulo (SDR de Sucesso do Cliente, 1007805): negócio do funil SDR ganho com valor > 0. Conta como 1 qualificado dele
+  // (decisão do Robert) e aparece discriminada no cartão Qualificados. Paulo ainda não está em CFG.sdrs; por isso só a venda direta dele
+  // entra na aba (o resto da base dele segue de fora). Não entra no "tempo até qualificar" (não é lead de cadência).
+  var VD_DONO = '1007805', VD_FUNIS = ['916712', '916713'];
+  function ehVendaDireta(d) {
+    if (!d) return false;
+    var f = d.funnel_id == null ? '' : String(d.funnel_id), o = d.owner_id == null ? '' : String(d.owner_id);
+    return VD_FUNIS.indexOf(f) >= 0 && d.status === 'won' && o === VD_DONO && parseFloat(d.value) > 0;
+  }
+  // <<< VENDA_DIRETA_REGRA
+
   // ---------- Preparação das linhas ----------
   function prep(rows, gsMap) {
     var out = [];
     rows.forEach(function (d) {
       var oid = String(d.owner_id), fid = String(d.funnel_id);
-      if (!CFG.sdrs[oid] || !CFG.funis[fid]) return;
+      var vd = ehVendaDireta(d);
+      if ((!CFG.sdrs[oid] && !vd) || !CFG.funis[fid]) return;
       var e = {
         id: d.id, titulo: d.title || ('Negócio ' + d.id), sdr: oid, funil: fid, status: d.status,
         etapa: d.stage_name || 'Sem etapa', etapaId: String(d.stage_id || ''), motivo: d.lost_reason_name || '',
         origem: origemKey(d), lado: ladoOrigem(d, origemKey(d)), criada: dataBRT(d.created_at), synced: d.synced_at, congelado: !!(d.frozen && +d.frozen)
       };
+      if (vd) { e.vd = true; e.valor = parseFloat(d.value) || 0; }
       var migr = d.created_at && d.created_at >= CFG.migracao.de && d.created_at < CFG.migracao.ate;
       e.migrado = !!migr;
       var g = gsMap && gsMap[d.id]; // data de entrada no GS (tabela dash_sdr_gs_entrada), quando existir
@@ -189,7 +204,8 @@
         e.sistema = !e.dup && ehSistema(d.lost_reason_name);
       }
       if (e.status === 'won' && e.data) {
-        if (e.entradaGS) { e.dias = Math.max(0, diffDays(e.entradaGS, e.data)); e.diasGS = true; }
+        if (e.vd) { /* sem tempo até qualificar */ }
+        else if (e.entradaGS) { e.dias = Math.max(0, diffDays(e.entradaGS, e.data)); e.diasGS = true; }
         else if (e.criada && !e.migrado) e.dias = Math.max(0, diffDays(e.criada, e.data));
       }
       out.push(e);
@@ -232,6 +248,7 @@
       q: won.length, pm: lostM.length, ps: lostS.length, pd: lostD.length,
       conv: (won.length + lostM.length) > 0 ? won.length / (won.length + lostM.length) : null,
       convGeral: (won.length + lostM.length + lostS.length) > 0 ? won.length / (won.length + lostM.length + lostS.length) : null,
+      vdN: won.filter(function (d) { return d.vd; }).length, vdValor: won.reduce(function (s, d) { return s + (d.vd ? d.valor : 0); }, 0),
       diasN: dias.length, diasMedia: dias.length ? soma / dias.length : null, diasMed: med,
       migradosGanhos: won.filter(function (d) { return d.migrado && d.dias == null; }).length,
       diasGS: won.filter(function (d) { return d.diasGS; }).length
@@ -733,7 +750,7 @@
     if (a.diasGS) tempoSub += ' · ' + a.diasGS + ' com entrada do GS';
     if (a.migradosGanhos) tempoSub += ' · ' + a.migradosGanhos + ' migrados do GS sem data fora';
     return chipIniciados(r) + chipFinalizados(r) +
-      chip('Qualificados', num(a.q), 'ganhos no funil SDR', { go: 'won', delta: delta(a.q, p ? p.q : null) }) +
+      chip('Qualificados', num(a.q), 'ganhos no funil SDR · dos quais <b>' + a.vdN + '</b> ' + (a.vdN === 1 ? 'venda direta' : 'vendas diretas') + ', ' + moneyBR(a.vdValor), { go: 'won', delta: delta(a.q, p ? p.q : null) }) +
       chip('Perdidos pelo SDR', num(a.pm), 'decisão do SDR (conta na conversão; sem duplicados)', { go: 'lostM', delta: delta(a.pm, p ? p.pm : null) }) +
       chip('Conversão ⓘ', convPct, 'sem esgotada e duplicados · geral: <b>' + (a.convGeral == null ? 'n/d' : pct(a.q, a.q + a.pm + a.ps)) + '</b>',
         { tip: 'Principal: qualificados ÷ (qualificados + perdidos pelo SDR). Fora da conta: cadência esgotada (recuperável) e perdidos com motivo Duplicado (não é decisão do SDR). Geral: inclui também a cadência esgotada; duplicados ficam fora das duas.', delta: convDelta }) +
@@ -1232,6 +1249,7 @@
       if (d.data) sub.push((d.rot ? d.rot + ' ' : '') + dmy(d.data));
       if (d.dias != null) sub.push(d.dias + ' d até qualificar');
       if (d.migrado && d.status === 'won') sub.push('migrado do GS');
+      if (d.vd) sub.push('venda direta · Paulo · ' + moneyBR(d.valor));
       if (d.motivo) sub.push(d.motivo);
       return '<a class="mdeal-row" href="' + CFG.urlNegocio + d.id + '" target="_blank" rel="noopener"><div class="mdeal-dot" style="background:' + cor + '"></div><div class="mdeal-main"><div class="mdeal-title-line"><span class="mdeal-title">' + esc(d.titulo) + '</span></div><div class="mdeal-sub-line"><span style="font-size:10.5px;color:var(--muted)">' + esc(sub.join(' · ')) + '</span></div></div></a>';
     }).join('') : '<div class="modal-empty">Nada aqui neste período</div>';
@@ -1279,7 +1297,7 @@
   }
 
   // ---------- Dados (somente leitura) ----------
-  var COLS = 'id,frozen,title,stage_id,stage_name,funnel_id,owner_id,origin,origem_especial,status,created_at,end_time,lost_at,closed_at,data_real_evento,lost_reason_name,synced_at';
+  var COLS = 'id,frozen,title,stage_id,stage_name,funnel_id,owner_id,origin,origem_especial,status,created_at,end_time,lost_at,closed_at,data_real_evento,lost_reason_name,value,synced_at';
   function fetchT(url, opts, ms) {
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var t = ctl ? setTimeout(function () { ctl.abort(); }, ms || 25000) : null;
@@ -1411,7 +1429,7 @@
     // distribui os cartões de OUTRO bloco (aba Agentes) em colunas, com a mesma regra do SDR (PC e tablet)
     layoutIn: function (root) { var o = S.root; S.root = root; try { medeLargura(); if (S.w !== 'p') empacota(); } finally { S.root = o; } },
     // núcleo puro, exposto para teste
-    _core: { setIni: function (x) { S.ini = x; }, prep: prep, calcular: calcular, dataBRT: dataBRT, origemKey: origemKey, origensDe: origensDe, rotuloOrigem: rotuloOrigem, corOrigem: corOrigem, agrega: agrega, serie: serie, periodoAnterior: periodoAnterior, atvLinhas: atvLinhas, iniDia: iniDia, iniMapa: iniMapa, agregaIni: agregaIni, serieIniFin: serieIniFin, conferir: conferir, agregaAtv: agregaAtv, janelaAtv: janelaAtv, agregaEtp: agregaEtp, etpLinhas: etpLinhas }
+    _core: { ehVendaDireta: ehVendaDireta, setIni: function (x) { S.ini = x; }, prep: prep, calcular: calcular, dataBRT: dataBRT, origemKey: origemKey, origensDe: origensDe, rotuloOrigem: rotuloOrigem, corOrigem: corOrigem, agrega: agrega, serie: serie, periodoAnterior: periodoAnterior, atvLinhas: atvLinhas, iniDia: iniDia, iniMapa: iniMapa, agregaIni: agregaIni, serieIniFin: serieIniFin, conferir: conferir, agregaAtv: agregaAtv, janelaAtv: janelaAtv, agregaEtp: agregaEtp, etpLinhas: etpLinhas }
   };
   w.SDR2 = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
