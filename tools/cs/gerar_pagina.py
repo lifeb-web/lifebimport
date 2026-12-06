@@ -315,7 +315,7 @@ def valida_inad(d, rotas):
 
 def valida_resultados(d, rotas):
     """Resultados PUBLICOS (so contagens): passaram ao representante (Ganho no Agendor, NAO e venda) e compraram depois de subir a lista. R$ so com 3+ lojas e arredondado a R$ 100."""
-    so_chaves(d, ['desde', 'pedidos_ate', 'passou', 'comprou', 'valor_comprou', 'por_rota'], 'resultados', ['desde', 'passou', 'comprou', 'por_rota'])
+    so_chaves(d, ['desde', 'pedidos_ate', 'passou', 'comprou', 'valor_comprou', 'por_rota', 'vendeu_n', 'vendeu_valor', 'vendeu_por_rota'], 'resultados', ['desde', 'passou', 'comprou', 'por_rota'])
     for k in ('desde', 'pedidos_ate'):
         if k in d and d[k] and not DATA_RE.match(d[k]):
             raise Erro(f'resultados.{k}: data AAAA-MM-DD')
@@ -325,6 +325,15 @@ def valida_resultados(d, rotas):
         num(v, 'resultados.valor_comprou')
         if d['comprou'] < 3 or abs(v / 100 - round(v / 100)) > 1e-6:
             raise Erro('resultados.valor_comprou: so com 3+ lojas e multiplo de R$ 100')
+    if 'vendeu_n' in d:   # vendas fechadas (negocio Ganho com valor no Agendor): contagem publica; R$ so com 3+ lojas e multiplo de R$ 100
+        num(d['vendeu_n'], 'resultados.vendeu_n', True)
+        vv = d.get('vendeu_valor')
+        if vv is not None:
+            num(vv, 'resultados.vendeu_valor')
+            if d['vendeu_n'] < 3 or abs(vv / 100 - round(vv / 100)) > 1e-6:
+                raise Erro('resultados.vendeu_valor: so com 3+ lojas e multiplo de R$ 100')
+        for k, q in (d.get('vendeu_por_rota') or {}).items():
+            num(q, 'resultados.vendeu_por_rota.' + k, True)
     ks = {r['k'] for r in rotas}
     for k, q in d['por_rota'].items():
         if k not in ks:

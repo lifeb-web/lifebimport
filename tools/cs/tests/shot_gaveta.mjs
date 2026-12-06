@@ -17,7 +17,7 @@ for (const [w, nome] of [[390, 'celular'], [1280, 'desktop']]) for (const tema o
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await page.goto(URL_); await page.waitForSelector('#cs-mx td');
   if (tema === 'dark') await page.click('#cs-tema');
-  await page.fill('#cs-senha', senha); await page.click('#cs-entrar-bt'); await page.waitForSelector('#cs-sair:not([hidden])', { timeout: 15000 });
+  await page.fill('#cs-chave', senha); await page.click('#cs-entrar-bt'); await page.waitForSelector('#cs-sair:not([hidden])', { timeout: 15000 });
   const chip = await page.textContent('#cs-chip-lojas'); if (!/Lojas visíveis/.test(chip)) falha(`${nome}/${tema}: nao destravou (${chip})`);
   await page.locator('#cs-rotas').scrollIntoViewIfNeeded(); await page.screenshot({ path: `${out}/rotas_${nome}_${tema}.png` });
   await page.click('#cs-linhas tr[data-k="F5"]'); await page.waitForSelector('#cs-gaveta[open] #cs-gv-lista li');
