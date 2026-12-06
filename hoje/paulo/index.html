@@ -567,6 +567,7 @@ html{overflow-x:hidden}
 #painelLead .secao.repasse-ana .ra-rot{font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--purple);margin:8px 0 2px} #painelLead .secao.repasse-ana .ra-txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:15px;line-height:1.45}
 #painelLead .secao.repasse-ana .ra-obs{background:var(--mag-bg);border-radius:8px;padding:8px 10px} #painelLead .secao.repasse-ana .ra-aviso{color:var(--muted);font-size:13px;margin:8px 0 0}
 #painelLead .secao.repasse-ana.sem-nota{border-left-color:var(--red);background:var(--red-bg)} #painelLead .secao.repasse-ana.sem-nota h3{color:var(--red)}
+#leadRodape .painel-venda-direta,#leadRodape .painel-venda-direta .campo{max-width:100%;box-sizing:border-box}#leadRodape .painel-venda-direta input,#leadRodape .painel-venda-direta textarea{width:100%;max-width:100%;box-sizing:border-box;font-size:16px;min-height:44px}
 </style>
 </head>
 <body>
@@ -2720,7 +2721,7 @@ function renderRodape(L) {
   var row = el('div', 'row');
   if (ac.campos && andamento) { L.refs.salvar = el('button', 'forte', 'Salvar'); L.refs.salvar.type = 'button'; L.refs.salvar.onclick = function () { salvarCampos(L); }; row.appendChild(L.refs.salvar); atualizarSalvar(L); }
   if (ac.ganho && andamento) { var bg = el('button', 'sec', ROT_GANHO); bg.type = 'button'; bg.onclick = function () { abrirGanho(L, L.lead.faltando, false, L.lead.faltandoChaves); }; row.appendChild(bg); }
-  if (SDR_SLUG === 'paulo' && ac.vendaDireta && andamento) { var bvd = el('button', 'sec', 'Vendi a reposição'); bvd.type = 'button'; bvd.setAttribute('data-fk', 'vd-abrir'); bvd.setAttribute('aria-expanded', L.vdAberta ? 'true' : 'false'); bvd.onclick = function () { L.vdAberta = !L.vdAberta; if (L.vdAberta) { L.perdidoAberto = false; L.vendaAberta = false; } renderRodape(L); }; row.appendChild(bvd); } // 06/12 (Robert): VENDA DIRETA do Paulo (só quando o servidor liga acoes.vendaDireta: chave SDR_HOJE_VENDA_DIRETA)
+  if (SDR_SLUG === 'paulo' && ac.vendaDireta && andamento) { var bvd = el('button', 'sec', 'Vendi a reposição'); bvd.type = 'button'; bvd.setAttribute('data-fk', 'vd-abrir'); bvd.setAttribute('aria-expanded', L.vdAberta ? 'true' : 'false'); bvd.onclick = function () { L.vdAberta = !L.vdAberta; if (L.vdAberta) { L.perdidoAberto = false; L.vendaAberta = false; L.vdFoco = true; } renderRodape(L); }; row.appendChild(bvd); } // 06/12 (Robert): VENDA DIRETA do Paulo (só quando o servidor liga acoes.vendaDireta: chave SDR_HOJE_VENDA_DIRETA)
   if (ac.ganhoVenda && andamento) { var bv = el('button', 'sec', 'Registrar venda fechada (Ganho)'); bv.type = 'button'; bv.setAttribute('data-fk', 'venda-abrir'); bv.setAttribute('aria-expanded', L.vendaAberta ? 'true' : 'false'); bv.onclick = function () { L.vendaAberta = !L.vendaAberta; if (L.vendaAberta) L.perdidoAberto = false; renderRodape(L); }; row.appendChild(bv); } // 17.8: no Arena, Ganho = VENDA FECHADA (valor + confirmação)
   if (lead.status === 'ganho' && S.repPend[L.dealId]) { var br = el('button', 'forte', 'Escolher representante'); br.type = 'button'; br.onclick = function () { var pd = S.repPend[L.dealId]; L.rep = { arenaId: pd.arenaId, link: pd.link, responsaveis: pd.responsaveis, mensagem: pd.mensagem, dono: null }; mostrarGanhoModal(L); }; row.appendChild(br); }
   if (!andamento && lead.acoes && lead.acoes.reabrir && S.repPend[L.dealId] == null) { var bre = el('button', 'forte', lead.status === 'ganho' ? 'Tirar o Ganho e reabrir' : 'Reabrir lead'); bre.type = 'button'; bre.disabled = !!L.ocupado; bre.onclick = function () { reabrirLead(L); }; row.appendChild(bre); var dre = el('p', 'sub', lead.status === 'ganho' ? 'Volta para Em andamento. Só dá se ainda não foi para o time de vendas.' : 'Volta para Em andamento, na mesma etapa da cadência.'); rd.appendChild(dre); }
@@ -2777,7 +2778,7 @@ function mascReais(v) { // só dígitos e uma vírgula; milhar com ponto na part
 }
 function painelVendaDireta(L) {
   var f = el('div', 'secao painel-venda-direta'); f.setAttribute('data-fk', 'painel-venda-direta'); f.style.marginTop = '8px'; f.appendChild(el('h3', null, 'Venda direta (reposição)'));
-  f.appendChild(el('p', 'sub', 'A venda fica no seu nome e o cliente NÃO passa ao representante. O representante da região e o Robert são avisados.'));
+  f.appendChild(el('p', 'sub', 'A venda fica no seu nome e o cliente NÃO passa ao representante. O Robert é avisado; o representante da carteira também, quando houver.'));
   var lb = el('label', null, 'Valor do pedido (R$) · obrigatório'); lb.setAttribute('for', 'vd_valor'); var iv = el('input'); iv.id = 'vd_valor'; iv.type = 'text'; iv.setAttribute('inputmode', 'decimal'); iv.setAttribute('autocomplete', 'off'); iv.setAttribute('aria-label', 'Valor do pedido em reais'); iv.placeholder = 'Ex.: 4.200,50';
   if (L.vdValor == null) L.vdValor = ''; iv.value = L.vdValor; var wv = el('div', 'campo'); wv.appendChild(lb); wv.appendChild(iv); f.appendChild(wv);
   var er = el('div', 'campo-erro hide'); er.setAttribute('role', 'alert'); f.appendChild(er); var pre = el('p', 'sub'); pre.setAttribute('data-fk', 'vd-previa'); f.appendChild(pre);
@@ -2786,7 +2787,10 @@ function painelVendaDireta(L) {
   var bc = el('button', 'venda', 'Registrar venda'); bc.type = 'button'; bc.setAttribute('data-fk', 'vd-registrar'); bc.style.marginTop = '6px'; f.appendChild(bc);
   function atual() { var n = parseValorBR(iv.value); er.textContent = iv.value.trim() && n == null ? 'Digite o valor em reais, maior que zero (ex.: 4.200,50).' : ''; er.classList.toggle('hide', !er.textContent); iv.setAttribute('aria-invalid', er.textContent ? 'true' : 'false'); pre.textContent = n != null ? 'Vai registrar ' + fmtBRL(n) + ' (venda de hoje, ' + dataBR(hojeISO(), true) + ').' : ''; bc.disabled = !!L.ocupado || !!L.vdEnviando || n == null; }
   iv.oninput = function () { var m = mascReais(iv.value); if (m !== iv.value) iv.value = m; L.vdValor = iv.value; atual(); }; ip.oninput = function () { L.vdPedido = ip.value; }; io.oninput = function () { L.vdObs = io.value; };
-  bc.onclick = function () { registrarVendaDireta(L); }; atual(); return f;
+  bc.onclick = function () { registrarVendaDireta(L); }; atual();
+  f.onkeydown = function (ev) { if (ev && ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); L.vdAberta = false; renderRodape(L); } }; // Esc fecha só o formulário (o lead continua aberto)
+  if (L.vdFoco) { L.vdFoco = false; setTimeout(function () { try { if (S.L === L && document.getElementById('vd_valor') === iv) iv.focus({ preventScroll: true }); } catch (e) { logFalha('foco no valor da venda direta é conforto', e); } }, 0); }
+  return f;
 }
 function vdCorpo(L) { var v = parseValorBR(L.vdValor); if (v == null) return null; var c = { valor: v }; var ped = String(L.vdPedido || '').trim(); if (ped) c.pedido = ped; var ob = String(L.vdObs || '').trim(); if (ob) c.obs = ob.slice(0, 300); return c; }
 async function registrarVendaDireta(L, retry) {
