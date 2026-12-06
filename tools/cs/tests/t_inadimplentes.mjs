@@ -2,7 +2,7 @@
 // Uso: CS_JSDOM=/tmp/jsd/node_modules [CS_SENHA=...] node tools/cs/tests/t_inadimplentes.mjs   (sem CS_SENHA le o Keychain `cs-detalhe-chave`)
 // Regra: toda contagem exibida tem de bater com a camada de dados em claro (~/.lifeb/cs/dados/clientes_detalhe.json) e com rotas.json.
 import { createRequire } from 'module';
-import fs from 'fs'; import path from 'path'; import { execFileSync } from 'child_process'; import { webcrypto } from 'node:crypto';
+import fs from 'fs'; import os from 'os'; import { spawnSync } from 'child_process'; import path from 'path'; import { execFileSync } from 'child_process'; import { webcrypto } from 'node:crypto';
 const req = createRequire((process.env.CS_JSDOM || '/tmp/jsd/node_modules') + '/x.js');
 const { JSDOM } = req('jsdom');
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
@@ -39,7 +39,9 @@ t('valor numero ou null; dias e titulos inteiros ou null', CLARO.clientes.filter
 t('fonte financeiro 04/12 (ou 24/11 e 04/12) so com a data da planilha mais recente', CLARO.clientes.filter(x => x.inad && /04\/12/.test(x.inad.fonte)).every(x => x.inad.data_fonte.split('/').reverse().join('-') === INAD.planilha_data));
 t('status segurado_inadimplente so para quem a planilha mais recente confirma', CLARO.clientes.filter(x => x.status === 'segurado_inadimplente').every(x => x.inad && ['inadimplente', 'novo'].includes(x.inad.situacao)));
 t('camada: CNPJ so no campo cnpj (que so sai cifrado); nenhum telefone, e-mail ou URL', !/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/.test(JSON.stringify(CLARO).replace(/"dealId": "\d+"/g, '').replace(/"cnpj":\s*"[\d.\/-]*"/g, '')) && !/@|https?:\/\//.test(JSON.stringify(CLARO)));
-t('por_rota publico = camada, por rota', ROT.rotas.every(r => (INAD.por_rota[r.k] || 0) === ativas.filter(x => rotaDe(x) === r.k).length));
+const mk = n => (n === 0 || n >= 3 ? n : '<3');
+t('por_rota publico = camada, com a mesma mascara <3 (1 e 2 nunca saem crus)', ROT.rotas.every(r => INAD.por_rota[r.k] === mk(ativas.filter(x => rotaDe(x) === r.k).length)));
+t('sem_celula publico mascarado igual', INAD.sem_celula === mk(ativas.filter(x => !(faixa(x).F && faixa(x).R)).length));
 t('por_celula publico: so celulas com inadimplente e <3 mascarado', (() => { const c = {}; ativas.forEach(x => { const f = faixa(x); if (f.F && f.R) c[f.F + '|' + f.R] = (c[f.F + '|' + f.R] || 0) + 1; }); return JSON.stringify(Object.keys(c).sort()) === JSON.stringify(Object.keys(INAD.por_celula).sort()) && Object.entries(c).every(([k, v]) => INAD.por_celula[k] === (v >= 3 ? v : '<3')); })());
 t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.clientes.every(x => (x.rota || '') === rotaDe(x)));
 
@@ -68,10 +70,10 @@ t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.c
   t('cartao: como a loja sai da lista (regulariza; proxima atualizacao diaria)', /regularizar no financeiro/.test(cx) && /próxima atualização diária/.test(cx));
   t('cartao: tabela de 24/11 so para mostrar o que mudou', /só serve para mostrar o que mudou/.test(cx) && /24\/11\/2026/.test(cx));
   t('nunca a palavra "rep" no texto visivel', !/\brep\b/i.test(vis));
-  t('sem senha: lista por rota publica com as contagens do arquivo', ROT.rotas.every(r => { const li = d.querySelector('#cs-inad-pub li[data-rota="' + r.k + '"]'); return li && +li.textContent.match(/(\d+)\s*$/)[1] === (INAD.por_rota[r.k] || 0); }));
+  t('sem senha: lista por rota publica com as contagens do arquivo', ROT.rotas.every(r => { const li = d.querySelector('#cs-inad-pub li[data-rota="' + r.k + '"]'); const v = INAD.por_rota[r.k] || 0; return li && li.textContent.match(/(<3|\d+)\s*$/)[1] === String(v); }));
   t('sem senha: cidades agregadas com <3 mascarado', INAD.por_cidade.every(c => d.getElementById('cs-inad-cidades').textContent.includes(c.nome + ' (' + (c.n === '<3' ? '<3' : c.n) + ')')));
   // rotas
-  t('cada rota mostra "X inadimplentes no caminho" = arquivo', ROT.rotas.every(r => { const e = d.querySelector('.rota[data-rota="' + r.k + '"] .inadr'); const n = INAD.por_rota[r.k] || 0; return e && +e.dataset.inad === n && (n ? new RegExp(n + (n === 1 ? ' inadimplente' : ' inadimplentes') + ' no caminho').test(e.textContent) && /regularizar antes de vender/.test(e.textContent) : /Nenhum inadimplente no caminho/.test(e.textContent)); }));
+  t('cada rota mostra "X inadimplentes no caminho" = arquivo', ROT.rotas.every(r => { const e = d.querySelector('.rota[data-rota="' + r.k + '"] .inadr'); const n = INAD.por_rota[r.k] || 0; return e && e.dataset.inad === String(n) && (n ? new RegExp((n === '<3' ? 'menos de 3' : n) + ' inadimplentes no caminho').test(e.textContent) && /regularizar antes de vender/.test(e.textContent) : /Nenhum inadimplente no caminho/.test(e.textContent)); }));
   t('rota mostra a data (dd/mm/aaaa) e quem visita; sem data para a rota norte', [...d.querySelectorAll('.rota .per')].every((e, i) => ROT.rotas[i].periodo === 'sem data' ? /sem data/.test(e.textContent) : DMY.test(e.textContent)) && [...d.querySelectorAll('.rota .per')].every(e => /visita de Washington/.test(e.textContent)));
   // marcadores
   const ms = [...d.querySelectorAll('#cs-mx .ib')];
@@ -130,7 +132,7 @@ t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.c
   t('regularizou fica em bloco proprio (quando houver)', cont('regularizou') === 0 ? !d.querySelector('#cs-inad .grp[data-grupo="regularizou"]') : +d.querySelector('#cs-inad .grp[data-grupo="regularizou"]').dataset.n === cont('regularizou'));
   const mud = k => +d.querySelector('#cs-inad-mud [data-k="' + k + '"]').textContent.replace(/\D/g, '');
   t('o que mudou, com senha, vem da camada e bate com o publico', mud('total') === INAD.total && mud('inadimplente') === INAD.inadimplentes && mud('novo') === INAD.novos && mud('regularizou') === INAD.regularizaram);
-  t('rotas, com senha: contagem vem da camada e bate com o arquivo', ROT.rotas.every(r => +d.querySelector('.rota[data-rota="' + r.k + '"] .inadr').dataset.inad === ativas.filter(x => rotaDe(x) === r.k).length));
+  t('rotas, com senha: contagem exata vem da camada (a mascara so vale sem senha)', ROT.rotas.every(r => +d.querySelector('.rota[data-rota="' + r.k + '"] .inadr').dataset.inad === ativas.filter(x => rotaDe(x) === r.k).length));
   const ms = [...d.querySelectorAll('#cs-mx .ib')]; const comFR = ativas.filter(x => faixa(x).F && faixa(x).R);
   t('marcadores da matriz somam as inadimplentes com F e R', ms.reduce((a, e) => a + +e.dataset.inad, 0) === comFR.length, ms.reduce((a, e) => a + +e.dataset.inad, 0) + ' ' + comFR.length);
   t('cada marcador = lojas inadimplentes naquela celula (exato com senha)', [...d.querySelectorAll('#cs-mx td')].every(td => { const n = comFR.filter(x => faixa(x).F === +td.dataset.f && faixa(x).R === +td.dataset.r).length; const e = td.querySelector('.ib'); return n === 0 ? !e : (e && +e.dataset.inad === n); }));
@@ -139,7 +141,7 @@ t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.c
   CS.abrirGaveta({ t: 'Todas' });
   const lis = [...d.querySelectorAll('#cs-gv-lista li[data-id]')];
   t('gaveta de todas as lojas: faixa vermelha so nas inadimplentes (e em todas elas)', lis.length === CLARO.clientes.length && lis.filter(li => li.querySelector('.gv-faixa.inad')).length === ativas.length && lis.every(li => { const x = CLARO.clientes.find(c => c.id === li.dataset.id); return !!li.querySelector('.gv-faixa.inad') === (ativas.includes(x)); }));
-  t('faixa vermelha diz "Inadimplente · fonte · data" e traz valor e dias de atraso quando ha', ativas.every(x => { const li = d.querySelector('#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.inad'); const tx = li.textContent; return tx.includes('Inadimplente · ' + x.inad.fonte + ' · ' + x.inad.data_fonte) && (x.inad.valor === null || tx.includes(brl2(x.inad.valor))) && (x.inad.dias_atraso === null || tx.includes(x.inad.dias_atraso + ' dias de atraso')); }));
+  t('faixa vermelha diz "Inadimplente · fonte · data" e traz valor e dias de atraso quando ha', ativas.every(x => { const li = d.querySelector('#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.inad'); const tx = li.textContent; return tx.includes('Inadimplente · ' + x.inad.fonte + ' · ' + x.inad.data_fonte) && (x.inad.valor === null || tx.includes(brl2(x.inad.valor))) && (x.inad.dias_atraso === null || tx.includes(x.inad.dias_atraso <= 30 ? 'atraso recente (' + x.inad.dias_atraso : x.inad.dias_atraso + ' dias de atraso')); }));
   t('a conferir tem faixa propria (nao vermelha); regularizou tambem', CLARO.clientes.filter(x => x.inad && x.inad.situacao === 'a_conferir').every(x => d.querySelector('#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.conf')) && CLARO.clientes.filter(x => x.inad && x.inad.situacao === 'regularizou').every(x => d.querySelector('#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.reg')));
   t('lojas sem inad nao tem nenhuma faixa de inadimplencia', CLARO.clientes.filter(x => !x.inad).every(x => !d.querySelector('#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.inad,#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.conf,#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.reg')));
   CS.fecharGaveta();
@@ -212,6 +214,52 @@ t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.c
 }
 
 
+
+// ---------- F) correcoes da auditoria (06/12) ----------
+{
+  const nome = n => CLARO.clientes.find(x => x.nome === n);
+  const cer = CLARO.clientes.find(x => x.nome === 'Ultra Popular' && x.cidade === 'Ceres');
+  t('A1: loja de Ceres NAO soma parcela de filial de outra cidade (so o casamento exato: R$ 225,00 em 1 titulo)', cer && cer.inad.valor === 225 && cer.inad.titulos === 1 && cer.inad.por_raiz === false && cer.inad.filiais_fora_da_lista === 1, JSON.stringify(cer && cer.inad));
+  t('A1: por_raiz so True quando a loja veio exclusivamente da raiz', CLARO.clientes.filter(x => x.inad && x.inad.por_raiz).every(x => !x.inad.filiais_fora_da_lista));
+  t('B1: casamento por nome marcado (por_nome) e atraso recente rotulado', ['Super Leve', 'Supermercado e Lanchonete Rei do Lago'].every(n => { const x = nome(n); return x && x.inad.por_nome === true && x.inad.dias_atraso <= 30; }) && CLARO.clientes.filter(x => x.inad && x.inad.por_nome).length === 2);
+  t('B2: nome fantasia da planilha e "e" minusculo', !!nome('Drogaria Sao Pedro') && !nome('Drogalife Ltda') && !!nome('Supermercado e Lanchonete Rei do Lago') && !CLARO.clientes.some(x => /\b(DO|E|DE|DA) /.test(x.nome) && x.nome !== x.nome.toUpperCase() && /Supermercado E /.test(x.nome)));
+  const src = fs.readFileSync(process.env.HOME + '/.lifeb/paulo/py/cs_detalhe.py', 'utf8');
+  t('M2: sem planilha o script PARA (nao publica) e planilha com mais de 30 dias e recusada; CNPJ gravado antes', /sys\.exit\("sem planilha de inadimplência/.test(src) && /> 30: sys\.exit/.test(src) && src.indexOf('x["cnpj"] = fmt_cnpj(c)') < src.indexOf('arq = achar_planilha()'));
+  t('M3: cadastro Winthor escolhido pela DATA do nome (ddmmaaaa), nao pelo texto', /key=dt_nome/.test(src));
+  t('B3: docstring do gerador cita cs-detalhe/3 e cs-rotas/2', /cs-detalhe\/3/.test(src.slice(0, 600)) && /cs-rotas\/2/.test(src.slice(0, 1200)) && !/cs-detalhe\/2;/.test(src.slice(0, 1600)));
+  const a_conf = CLARO.clientes.filter(x => x.inad && x.inad.situacao === 'a_conferir');
+  const dom = abrir(), w = dom.window, d = w.document, CS = w.CS; await CS.destravar(senha);
+  CS.abrirGaveta({ t: 'Todas' });
+  t('M1: faixa de "a conferir" diz "Atraso registrado em <fonte> (dd/mm/aaaa): confirme com o financeiro antes de oferecer pedido", com valor e dias quando ha', a_conf.every(x => { const e = d.querySelector('#cs-gv-lista li[data-id="' + x.id + '"] .gv-faixa.conf'); const tx = e.textContent; return tx.includes('Atraso registrado em ' + x.inad.fonte + ' (' + x.inad.data_fonte + ')') && /confirme com o financeiro antes de oferecer pedido/.test(tx) && (x.inad.valor === null || tx.includes(brl2(x.inad.valor))) && (x.inad.dias_atraso === null || tx.includes(String(x.inad.dias_atraso))); }));
+  CS.fecharGaveta();
+  const grp = d.querySelector('#cs-inad .grp[data-grupo="a_conferir"]');
+  t('M1: bloco "A conferir (N)" com valor e dias por loja', grp && grp.querySelector('h3').textContent === 'A conferir com o financeiro (' + a_conf.length + ')' && a_conf.every(x => { const tr = grp.querySelector('tr[data-id="' + x.id + '"]'); return tr && (x.inad.valor === null || tr.children[5].textContent.includes(brl2(x.inad.valor))) && (x.inad.dias_atraso === null || tr.children[5].textContent.includes(String(x.inad.dias_atraso))); }));
+  let copiado = ''; Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async x => { copiado = x; } }, configurable: true });
+  d.getElementById('cs-copiar-rep').click(); await new Promise(r => setTimeout(r, 20));
+  t('M1: no texto copiado "a conferir" sai como "a conferir: atraso em dd/mm (fonte)", nunca como na fila/segurado', a_conf.every(x => copiado.includes('• ' + x.nome + ' · CNPJ ' + x.cnpj + ' · a conferir: atraso em ' + x.inad.data_fonte.slice(0, 5) + ' (')) && !a_conf.some(x => new RegExp(x.cnpj.replace(/[.\/]/g, '\\$&') + ' · (na fila|segurado)').test(copiado)));
+  // M5: rede final e validacao do conteudo
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cs_rede_')); const claro = process.env.HOME + '/.lifeb/cs/dados/clientes_detalhe.json';
+  const gera = (rotas, extra = []) => spawnSync('python3', ['-I', ROOT + '/tools/cs/gerar_pagina.py', '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--status', ROOT + '/tools/cs/dados/status_agendor.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--detalhe', ROOT + '/tools/cs/dados/detalhe.enc', '--rotas', rotas, '--claro', claro, '--saida', tmp + '/out.html', ...extra], { encoding: 'utf8' });
+  const mut = (f) => { const o = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/dados/rotas.json', 'utf8')); f(o); const p = tmp + '/rotas_' + Math.random().toString(36).slice(2) + '.json'; fs.writeFileSync(p, JSON.stringify(o)); return p; };
+  const base = gera(ROOT + '/tools/cs/dados/rotas.json'); t('M5: o arquivo real passa pelo gerador com a rede final', base.status === 0 && fs.existsSync(tmp + '/out.html'), base.stderr + base.stdout);
+  const pub = fs.readFileSync(tmp + '/out.html', 'utf8'); t('M5: HTML gerado = HTML do worktree (mesma entrada, mesma saida)', pub === HTML);
+  fs.unlinkSync(tmp + '/out.html');
+  const nomeReal = CLARO.clientes.find(x => x.nome.length > 12).nome, cn = CLARO.clientes[0].cnpj;
+  const casos = [
+    ['nome de loja numa cidade publica', o => { o.inadimplencia.por_cidade[0].nome = nomeReal; }],
+    ['CNPJ no nome da fonte', o => { o.inadimplencia.fontes.atual = 'planilha ' + cn; }],
+    ['CNPJ so digitos no texto da rota', o => { o.rotas[0].nota = 'visita ' + cn.replace(/\D/g, ''); }],
+    ['hora da planilha invalida', o => { o.inadimplencia.planilha_hora = '5pm'; }],
+    ['chave de cidade invalida', o => { o.inadimplencia.por_cidade[0].k = 'Nome Da Loja'; }],
+    ['UF invalida', o => { o.inadimplencia.por_cidade[0].uf = 'Goias'; }],
+    ['por_rota cru (1)', o => { o.inadimplencia.por_rota[o.rotas[0].k] = 1; }],
+    ['sem_celula cru (2)', o => { o.inadimplencia.sem_celula = 2; }],
+    ['campo extra em fontes', o => { o.inadimplencia.fontes.extra = 'x'; }],
+  ];
+  for (const [rot, f] of casos) { const r = gera(mut(f)); t('M5: recusa e nao grava: ' + rot, r.status !== 0 && !fs.existsSync(tmp + '/out.html'), (r.stderr + r.stdout).slice(0, 160)); }
+  const sem = gera(ROOT + '/tools/cs/dados/rotas.json', []); fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 // ---------- E) CNPJ so na camada cifrada, COPIAR LISTA e RESULTADOS (verde) ----------
 const RES = ROT.resultados;
 const cnpjs = CLARO.clientes.map(c => c.cnpj);
@@ -242,8 +290,8 @@ t('compras so contam pedidos a partir de 01/12/2026 (desde da lista)', RES.desde
   t('copiar: aviso curto "Copiado (N lojas)"', d.getElementById('cs-aviso-copia').textContent === 'Copiado (' + todos.length + ' lojas)');
   t('copiar: uma linha por loja com nome fantasia e CNPJ', L.filter(l => l.startsWith('• ')).length === todos.length && todos.every(x => copiado.includes('• ' + x.nome + ' · CNPJ ' + x.cnpj + ' · ')));
   t('copiar: organizado por cidade/UF, com a contagem de cada cidade, que soma o total', (() => { const hs = L.filter(l => /^[^•].* \(\d+\)$/.test(l) && !l.includes('·')); const soma = hs.reduce((a, l) => a + +l.match(/\((\d+)\)$/)[1], 0); const cidades = new Set(todos.map(x => (x.cidade || 'Sem cidade') + '/' + (x.uf || ''))); return soma === todos.length && hs.length === cidades.size && hs.every(h => h === h.toUpperCase() && /\/[A-Z]*\s\(\d+\)$/.test(h)); })());
-  t('copiar: situacao em palavras (inadimplente / na fila / em cadência / comprou ...)', (() => { const ok = new Set(['inadimplente', 'na fila', 'em cadência', 'comprou', 'passou ao representante', 'ativo no representante', 'segurado', 'segurado por inadimplência', 'com o sdr', 'perdido', 'fora']); return L.filter(l => l.startsWith('• ')).every(l => ok.has(l.split(' · ').pop())); })());
-  t('copiar: loja inadimplente sai como inadimplente; em cadencia e na fila corretas', ativas.every(x => copiado.includes('• ' + x.nome + ' · CNPJ ' + x.cnpj + ' · inadimplente')) && todos.filter(x => x.status === 'em_cadencia' && !(x.inad && ['inadimplente', 'novo'].includes(x.inad.situacao))).every(x => copiado.includes(x.cnpj + ' · em cadência')) && todos.filter(x => x.status === 'na_fila' && !(x.inad && ['inadimplente', 'novo'].includes(x.inad.situacao))).every(x => copiado.includes(x.cnpj + ' · na fila')));
+  t('copiar: situacao em palavras (inadimplente / na fila / em cadência / comprou ...)', (() => { const ok = new Set(['inadimplente', 'na fila', 'em cadência', 'comprou', 'passou ao representante', 'ativo no representante', 'segurado', 'segurado por inadimplência', 'com o sdr', 'perdido', 'fora']); return L.filter(l => l.startsWith('• ')).every(l => ok.has(l.split(' · ').pop()) || /^a conferir: atraso em \d{2}\/\d{2} \(.+\)$/.test(l.split(' · ').pop())); })());
+  t('copiar: loja inadimplente sai como inadimplente; em cadencia e na fila corretas', ativas.every(x => copiado.includes('• ' + x.nome + ' · CNPJ ' + x.cnpj + ' · inadimplente')) && todos.filter(x => x.status === 'em_cadencia' && !x.inad).every(x => copiado.includes(x.cnpj + ' · em cadência')) && todos.filter(x => x.status === 'na_fila' && !x.inad).every(x => copiado.includes(x.cnpj + ' · na fila')));
   // por rota
   let ok1 = true, msg = '';
   for (const r of ROT.rotas) {

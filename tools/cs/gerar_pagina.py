@@ -281,22 +281,34 @@ def valida_inad(d, rotas):
     for k in ('planilha_data', 'tabela_anterior_data'):
         if not DATA_RE.match(d[k]):
             raise Erro(f'inadimplencia.{k}: data AAAA-MM-DD')
-    for k in ('clientes_na_planilha', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir', 'fora_lista_paulo', 'fora_sem_cnpj_no_cadastro', 'sem_celula'):
+    for k in ('clientes_na_planilha', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir', 'fora_lista_paulo', 'fora_sem_cnpj_no_cadastro'):
         if k in d:
             num(d[k], 'inadimplencia.' + k, True)
     if d['total'] != d['inadimplentes'] + d['novos']:
         raise Erro('inadimplencia: total precisa ser inadimplentes + novos')
     ks = {r['k'] for r in rotas}
+    mascarado = lambda v: v == '<3' or (isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3))
     for k, v in d['por_rota'].items():
         if k not in ks:
             raise Erro('inadimplencia.por_rota: rota desconhecida ' + k)
-        num(v, 'inadimplencia.por_rota.' + k, True)
+        if not mascarado(v):
+            raise Erro(f'inadimplencia.por_rota.{k}: 0, 3 ou mais, ou "<3" (1 e 2 nunca saem crus)')
+    if 'sem_celula' in d and not mascarado(d['sem_celula']):
+        raise Erro('inadimplencia.sem_celula: 0, 3 ou mais, ou "<3"')
+    if 'planilha_hora' in d and not re.match(r'^(\d{2}:\d{2})?$', str(d['planilha_hora'])):
+        raise Erro('inadimplencia.planilha_hora: HH:MM ou vazio')
+    if 'fontes' in d:
+        so_chaves(d['fontes'], ['atual', 'cadastro_codigos', 'anterior'], 'inadimplencia.fontes', [])
+        for k, v in d['fontes'].items():
+            texto(v, 'inadimplencia.fontes.' + k)
     for k, v in d['por_celula'].items():
         if not re.match(r'^[1-5]\|[1-5]$', k) or not (v == '<3' or (isinstance(v, int) and v >= 3)):
             raise Erro('inadimplencia.por_celula: chave F|R e valor >=3 ou "<3"')
     for i, c in enumerate(d['por_cidade']):
         so_chaves(c, ['k', 'nome', 'uf', 'n'], f'inadimplencia.por_cidade[{i}]', ['k', 'nome', 'uf', 'n'])
         texto(c['nome'], 'inadimplencia.por_cidade.nome')
+        if not re.match(r'^[a-z0-9-]+$', str(c['k'])) or not re.match(r'^[A-Z]{2}$', str(c['uf'])):
+            raise Erro(f'inadimplencia.por_cidade[{i}]: k em minusculas/hifen e UF com 2 letras')
         if not (c['n'] == '<3' or (isinstance(c['n'], int) and c['n'] >= 3)):
             raise Erro('inadimplencia.por_cidade: n >=3 ou "<3"')
 
@@ -439,6 +451,33 @@ def confere_historico(pasta, rfm):
     return h.get('snapshots_exatos_legado', [])
 
 
+def rede_final(dados, html, claro):
+    """Antes de gravar: o DATA publico inteiro (tudo menos o bloco cifrado) nao pode ter padrao de CNPJ/telefone/e-mail/URL, e (se a camada em claro foi dada)
+    nenhum nome de loja, dealId ou CNPJ dela pode aparecer no HTML fora do blob cifrado. Se aparecer, sai sem gravar."""
+    pub = {k: v for k, v in dados.items() if k != 'detalhe_cifrado'}
+    txt = json.dumps(pub, ensure_ascii=False)
+    for p in PROIBIDO:
+        if p.search(txt):
+            sys.exit('REDE FINAL: padrao proibido no DATA publico (' + p.pattern + '); nao gravei')
+    if claro:
+        cl = json.load(open(claro, encoding='utf-8'))['clientes']
+        ct = (dados.get('detalhe_cifrado') or {})
+        fora = html
+        for k in ('ct', 'salt', 'iv'):
+            if ct.get(k):
+                fora = fora.replace(str(ct[k]), '')
+        digitos = re.sub(r'\D', '', fora)
+        for c in cl:
+            for nome in (c.get('nome'),):
+                if nome and len(nome) >= 6 and nome in fora:
+                    sys.exit('REDE FINAL: nome de loja no HTML fora do bloco cifrado; nao gravei')
+            if c.get('dealId') and re.search(r'(?<!\d)' + re.escape(str(c['dealId'])) + r'(?!\d)', fora):
+                sys.exit('REDE FINAL: dealId no HTML fora do bloco cifrado; nao gravei')
+            cn = re.sub(r'\D', '', str(c.get('cnpj') or ''))
+            if cn and (str(c.get('cnpj')) in fora or re.search(r'(?<!\d)' + cn + r'(?!\d)', fora)):
+                sys.exit('REDE FINAL: CNPJ no HTML fora do bloco cifrado; nao gravei')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--rfm', required=True)
@@ -446,6 +485,7 @@ def main():
     ap.add_argument('--snapshots')
     ap.add_argument('--detalhe', help='camada por cliente CIFRADA (cs-detalhe-enc/1, de cifrar_detalhe.py): gaveta clicavel, nomes so com a senha')
     ap.add_argument('--rotas', help='rotas do Washington (cs-rotas/1, de cs_detalhe.py): datas, cidades e contagens')
+    ap.add_argument('--claro', help='camada por loja EM CLARO (clientes_detalhe.json): so para a REDE FINAL; recusa gravar se algum nome, dealId ou CNPJ dela aparecer fora do bloco cifrado')
     ap.add_argument('--saida', default=os.path.join(AQUI, '..', '..', 'dash', 'cs', 'index.html'))
     a = ap.parse_args()
     try:
@@ -474,6 +514,7 @@ def main():
     if '/*__DADOS__*/' not in tpl:
         sys.exit('template sem marcador /*__DADOS__*/')
     html = tpl.replace('/*__DADOS__*/null', blob)
+    rede_final(dados, html, a.claro)
     os.makedirs(os.path.dirname(os.path.abspath(a.saida)), exist_ok=True)
     open(a.saida, 'w', encoding='utf-8').write(html)
     print('gravado', os.path.abspath(a.saida), len(html), 'bytes')

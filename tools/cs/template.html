@@ -744,6 +744,7 @@ function htmlOndas(){
 function brl2(v){return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function dmyIso(iso){return iso?dmy(iso):'';}
 var SIT_ROT={inadimplente:'Inadimplente',novo:'Novo',regularizou:'Regularizou',a_conferir:'A conferir'};
+function diasTxt(i){return i.dias_atraso==null?'':(i.dias_atraso<=30?'atraso recente ('+nf.format(i.dias_atraso)+(i.dias_atraso===1?' dia)':' dias)'):nf.format(i.dias_atraso)+' dias de atraso');}
 function sitRot(x){var i=x.inad;return i.situacao==='novo'?'Novo em '+i.data_fonte:(SIT_ROT[i.situacao]||i.situacao);}
 function nInad(chave){   // contagem pública OU da camada cifrada: têm de ser iguais
   if(DET){var c=DET.clientes.filter(function(x){return x.inad&&(chave==='total'?isInad(x):x.inad.situacao===chave);}).length;return c;}
@@ -753,7 +754,7 @@ function nInad(chave){   // contagem pública OU da camada cifrada: têm de ser 
 function linhaInad(x){
   var fr=faixa(x),i=x.inad;
   return '<tr data-id="'+esc(x.id)+'" data-sit="'+esc(i.situacao)+'" '+gvAttr({id:x.id,t:esc(x.nome),s:'Inadimplência: '+esc(sitRot(x))})+'><td class="nm">'+esc(x.nome)+'</td><td>'+esc(x.cidade||'')+'</td><td>'+(fr.F&&fr.R?'F'+fr.F+' · R'+fr.R:'-')+'</td><td class="hide-m">'+esc(x.ultima||'-')+'</td><td class="hide-m">'+(x.dias!=null?nf.format(x.dias):'-')+'</td>'+
-   '<td>'+(i.valor!=null?brl2(i.valor)+(i.dias_atraso!=null?' <small class="sub">('+nf.format(i.dias_atraso)+' dias de atraso)</small>':''):'-')+'</td><td class="hide-m">'+esc(i.fonte)+' <small class="sub">('+esc(i.data_fonte)+')</small></td><td><span class="sit '+esc(i.situacao)+'">'+esc(sitRot(x))+'</span></td></tr>';
+   '<td>'+(i.valor!=null?brl2(i.valor)+(i.dias_atraso!=null?' <small class="sub">('+diasTxt(i)+')</small>':''):(i.dias_atraso!=null?'<small class="sub">'+diasTxt(i)+'</small>':'-'))+'</td><td class="hide-m">'+esc(i.fonte)+' <small class="sub">('+esc(i.data_fonte)+')</small></td><td><span class="sit '+esc(i.situacao)+'">'+esc(sitRot(x))+'</span></td></tr>';
 }
 function tabelaInad(L){
   return '<div class="scroll"><table class="inad-tb"><thead><tr><th>Loja</th><th>Cidade</th><th>F · R</th><th class="hide-m">Última compra</th><th class="hide-m">Dias sem comprar</th><th>Em aberto</th><th class="hide-m">Fonte</th><th>Situação</th></tr></thead><tbody>'+L.map(linhaInad).join('')+'</tbody></table></div>';
@@ -770,8 +771,8 @@ function htmlInad(){
    '<p class="nota" id="cs-inad-nota">Outras '+nf.format(nInad('a_conferir'))+' loja(s) aparecem em fontes mais antigas (boletos do Omie de 26/11, bloqueio do Winthor, registro de Anápolis) e não constam na planilha de '+dPl+': ficam “a conferir” e não contam como inadimplentes. '+
    'Na planilha de '+dPl+' há '+nf.format(INAD.clientes_na_planilha)+' clientes com título em atraso; <b id="cs-inad-fora">'+nf.format(INAD.fora_lista_paulo)+'</b> deles não estão entre as lojas acompanhadas pelo Paulo (carteira dos representantes e outras).</p>';
   if(!DET){
-    h+='<h3 class="sec">Onde estão</h3><p class="sub">Sem a senha só aparecem números por rota e por cidade (menos de 3 aparece como “&lt;3”). Os nomes das lojas ficam depois de Entrar.</p><ul class="lim" id="cs-inad-pub">'+
-      ROTAS.map(function(r){return '<li data-rota="'+esc(r.k)+'"><b>'+esc(r.nome)+'</b> ('+esc(r.periodo)+'): '+nf.format(INAD.por_rota[r.k]||0)+'</li>';}).join('')+'</ul>'+
+    h+='<h3 class="sec">Onde estão</h3><p class="sub">Sem a senha aparecem só números: por rota, por cidade e por célula da matriz, e quando há menos de 3 lojas o número vira “&lt;3”. Os totais gerais desta seção (inadimplentes, novos, regularizaram, a conferir) são exatos. Os nomes das lojas ficam depois de Entrar.</p><ul class="lim" id="cs-inad-pub">'+
+      ROTAS.map(function(r){var v=INAD.por_rota[r.k]||0;return '<li data-rota="'+esc(r.k)+'"><b>'+esc(r.nome)+'</b> ('+esc(r.periodo)+'): '+(v==='<3'?'&lt;3':nf.format(v))+'</li>';}).join('')+'</ul>'+
       '<p class="nota" id="cs-inad-cidades">Cidades: '+(INAD.por_cidade.length?INAD.por_cidade.map(function(c){return esc(c.nome)+' ('+(c.n==='<3'?'&lt;3':nf.format(c.n))+')';}).join(', '):'nenhuma')+'.</p>';
   } else {
     var ativos=DET.clientes.filter(function(x){return isInad(x)&&casaDet(x);}),ord=ROTAS.slice().sort(function(a,b){return (a.inicio||'9999')<(b.inicio||'9999')?-1:1;});
@@ -785,7 +786,7 @@ function htmlInad(){
     if(!ativos.length)h+='<div class="vazio-msg" id="cs-inad-vazio">Nenhuma loja inadimplente neste filtro.</div>';
     var rg=DET.clientes.filter(function(x){return x.inad&&x.inad.situacao==='regularizou'&&casaDet(x);}),ac=DET.clientes.filter(function(x){return x.inad&&x.inad.situacao==='a_conferir'&&casaDet(x);});
     if(rg.length)h+='<div class="grp" data-grupo="regularizou" data-n="'+rg.length+'"><div class="grp-h"><h3>Regularizaram desde '+d24+'</h3><span>'+nf.format(rg.length)+' loja(s); já podem voltar a ser atendidas</span></div>'+tabelaInad(rg)+'</div>';
-    if(ac.length)h+='<div class="grp" data-grupo="a_conferir" data-n="'+ac.length+'"><div class="grp-h"><h3>A conferir com o financeiro</h3><span>'+nf.format(ac.length)+' loja(s) em fontes mais antigas que a planilha de '+dPl+'</span></div>'+tabelaInad(ac)+'</div>';
+    if(ac.length)h+='<div class="grp" data-grupo="a_conferir" data-n="'+ac.length+'"><div class="grp-h"><h3>A conferir com o financeiro ('+nf.format(ac.length)+')</h3><span>valor e dias por loja; fontes mais antigas que a planilha de '+dPl+'</span></div>'+tabelaInad(ac)+'</div>';
   }
   return '<section class="card inad-card" id="cs-inad">'+h+'</section>';
 }
@@ -826,6 +827,7 @@ function ddmm(iso){return iso?iso.slice(8,10)+'/'+iso.slice(5,7):'';}
 function hojeBR(){var d=new Date();function z(n){return (n<10?'0':'')+n;}return z(d.getDate())+'/'+z(d.getMonth()+1)+'/'+d.getFullYear();}
 function situacaoTxt(x){
   if(isInad(x))return 'inadimplente';
+  if(x.inad&&x.inad.situacao==='a_conferir')return 'a conferir: atraso em '+x.inad.data_fonte.slice(0,5)+' ('+x.inad.fonte.replace(/ \d{2}\/\d{2}$/,'')+')';
   if(x.comprou)return 'comprou';
   if(x.status==='em_cadencia')return 'em cadência';
   if(['na_fila','com_paulo_estado_nao_lido','pronto_para_subir'].indexOf(x.status)>=0)return 'na fila';
@@ -876,7 +878,7 @@ function htmlRotas(){
     var ps=r.por_status||{},on=FILT.rota.indexOf(r.k)>=0;
     h+='<div class="rota" data-rota="'+esc(r.k)+'" data-n="'+dn(r.n_negocios_paulo)+'"><h3>'+esc(r.nome)+'</h3><div class="per">'+esc(r.periodo)+(r.quem?' · visita de '+esc(r.quem):'')+'</div>'+
       (function(){var v=vendasDaRota(r.k),tx=nf.format(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+nf.format(v.comprou)+(v.comprou===1?' comprou':' compraram')+' depois de subir a lista';return '<div class="vendr'+(v.passou||v.comprou?'':' zero')+'" data-passou="'+v.passou+'" data-comprou="'+v.comprou+'">'+tx+'</div>';})()+
-      (function(){var ni=inadDaRota(r.k);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+nf.format(ni)+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
+      (function(){var ni=inadDaRota(r.k),lbl=ni==='<3'?'menos de 3':nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
       '<div class="cids" role="group" aria-label="Cidades da '+esc(r.nome)+'">'+r.cidades.map(function(c,i){var k=r.cidades_k[i];var tem=CIDK.indexOf(k)>=0;return tem?chipBtn('cidade',k,c):'<span class="fc" aria-disabled="true" title="Sem cliente na carteira">'+esc(c)+'</span>';}).join('')+'</div>'+
       '<div class="nums"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
       (ps.perdido?'<div><small>Perdidos</small><b>'+cn(ps.perdido)+'</b></div>':'')+(ps.outro?'<div><small>Outro estado</small><b>'+cn(ps.outro)+'</b></div>':'')+
@@ -1137,11 +1139,11 @@ function fecharGaveta(){
 }
 function faixaInad(x){
   var i=x.inad;if(!i)return '';
-  var v=(i.valor!=null?' · '+brl2(i.valor)+(i.titulos?' em '+i.titulos+(i.titulos===1?' título':' títulos'):''):'')+(i.dias_atraso!=null?' · '+nf.format(i.dias_atraso)+' dias de atraso':'');
-  if(isInad(x))return '<div class="gv-faixa inad" data-inad="1">Inadimplente · '+esc(i.fonte)+' · '+esc(i.data_fonte)+esc(v)+'<br><span style="font-weight:600">Não ofereça pedido; oriente a regularizar com o financeiro.</span></div>';
+  var v=(i.valor!=null?' · '+brl2(i.valor)+(i.titulos?' em '+i.titulos+(i.titulos===1?' título':' títulos'):''):'')+(i.dias_atraso!=null?' · '+diasTxt(i):'');
+  if(isInad(x))return '<div class="gv-faixa inad" data-inad="1">Inadimplente · '+esc(i.fonte)+' · '+esc(i.data_fonte)+esc(v)+(i.por_nome?' · casada pelo nome da loja: confirme':'')+'<br><span style="font-weight:600">Não ofereça pedido; oriente a regularizar com o financeiro.</span></div>';
   var pl=INAD?dmyIso(INAD.planilha_data):'';
   if(i.situacao==='regularizou')return '<div class="gv-faixa reg">Regularizou · constava em '+esc(i.fonte)+' ('+esc(i.data_fonte)+') e não consta na planilha de '+pl+'</div>';
-  return '<div class="gv-faixa conf">A conferir · '+esc(i.fonte)+' · '+esc(i.data_fonte)+esc(v)+'. Fonte mais antiga que a planilha de '+pl+': confirme com o financeiro antes de decidir.</div>';
+  return '<div class="gv-faixa conf" data-conf="1">Atraso registrado em '+esc(i.fonte)+' ('+esc(i.data_fonte)+')'+esc(v)+': confirme com o financeiro antes de oferecer pedido. Fonte mais antiga que a planilha de '+pl+'.</div>';
 }
 function faixaResultado(x){
   var h='';
