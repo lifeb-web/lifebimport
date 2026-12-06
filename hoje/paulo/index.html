@@ -725,6 +725,8 @@ function logFalha(ctx, e) {
 // 29/11 multi-SDR: cada SDR tem o próprio endereço /hoje/<slug>/ e as próprias chaves no navegador (sh_<slug>_...), para dois SDRs no mesmo aparelho nunca verem a fila, os rascunhos e a caixa de saída um do outro. O Felipe (padrão e qualquer caminho sem slug) mantém 'sh_' exatamente como sempre foi: nada migra.
 var SDR_SLUG = (function () { try { var m = /^\/hoje\/([a-z0-9][a-z0-9-]{1,29})\/?/.exec(location.pathname || ''); return m && m[1] !== 'felipe' ? m[1] : 'felipe'; } catch (e) { return 'felipe'; } })();
 var SH_P = SDR_SLUG === 'felipe' ? 'sh_' : 'sh_' + SDR_SLUG.replace(/-/g, '') + '_';
+var ROT_GANHO = SDR_SLUG === 'paulo' ? 'Passar ao representante' : 'Marcar como Ganho / Qualificado'; // 06/12 (Robert): na página do Paulo o botão 'Ganho' passa a se chamar 'Passar ao representante' (comportamento igual); a do Felipe fica como sempre
+var SEM_RAIA_CLOSER = SDR_SLUG === 'paulo'; // 06/12 (Robert): a raia Closer SOME da Hoje do Paulo (a venda do Paulo agora é a 'Venda direta'); a do Felipe continua igual
 try { localStorage.setItem('sh_slug_ultimo', SDR_SLUG); /* o /hoje/ (redirecionamento) abre a página da última pessoa que usou este aparelho */ } catch (e) { /* só conforto */ }
 try { if (SDR_SLUG === 'paulo') document.addEventListener('DOMContentLoaded', function () { var dg = document.getElementById('bDashGeral'); if (!dg || document.getElementById('bSucessoCliente')) return; var a = document.createElement('a'); a.className = 'link ecos'; a.id = 'bSucessoCliente'; a.href = 'https://projetojlbv.com.br/dash/cs/'; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = 'Abrir o painel de Sucesso do Cliente'; a.textContent = 'Sucesso do Cliente'; dg.parentNode.insertBefore(a, dg.nextSibling); /* atalho só na Hoje do Paulo (pedido do Robert 01/12): criado só quando a URL é /hoje/paulo/; o Felipe e os demais não recebem nada */ }); } catch (e) { /* só conforto */ }
 try { document.addEventListener('DOMContentLoaded', function () { var bp = document.getElementById('bMeuPainel'); if (bp && SDR_SLUG !== 'felipe') bp.parentNode.removeChild(bp); /* o painel de vendedor só existe para o Felipe; os outros SDRs ganham o deles quando for criado (nunca link para o painel de outra pessoa) */ }); } catch (e) { /* só conforto */ }
@@ -1121,7 +1123,7 @@ async function confirmar502(e) { // 17.5: depois de um 502 em ação NÃO idempo
   var r; try { r = await api('/lead/' + encodeURIComponent(e.dealId), null, null, null, { uma: true }); } catch (x) { logFalha('confirmar502: leitura', x); r = { _status: 0 }; }
   var ld = r && r.ok && r.lead ? r.lead : null; var nao = function (m) { return { c: 'recusa', j: { _status: 502, ok: false, confirmado: false, mensagem: m } }; };
   if (!ld) return nao('O servidor falhou e não consegui confirmar se foi salvo. Confira o lead antes de tentar de novo.');
-  if (e.tipo === 'ganho') { if (ld.status === 'ganho') return { c: 'ok', j: sintOk(ld, { statusNegocio: 'ganho', arena: ld.arena || null, responsaveis: r.responsaveis || ld.responsaveis || [], mensagem: 'Qualificado ✓ (confirmado depois de uma falha do servidor)' }) }; return nao('Não confirmou: o ganho não foi registrado. Toque em Tentar de novo.'); }
+  if (e.tipo === 'ganho') { if (ld.status === 'ganho') return { c: 'ok', j: sintOk(ld, { statusNegocio: 'ganho', arena: ld.arena || null, responsaveis: r.responsaveis || ld.responsaveis || [], mensagem: (SDR_SLUG === 'paulo' ? 'Passado ao representante ✓' : 'Qualificado ✓') + ' (confirmado depois de uma falha do servidor)' }) }; return nao('Não confirmou: o ganho não foi registrado. Toque em Tentar de novo.'); }
   if (e.tipo === 'nota') { var tx = String((e.corpo && e.corpo.texto) || '').trim(); var ja = !!tx && JSON.stringify(ld.notas || []).indexOf(JSON.stringify(tx).slice(1, -1)) >= 0; return ja ? { c: 'ok', j: sintOk(ld, { mensagem: 'Nota salva ✓ (confirmada depois de uma falha do servidor)' }) } : { c: 'rede', j: { _status: 502, ok: false } }; }
   var m = /\/tarefa\/(\d+)\/(concluir|resultado)$/.exec(e.caminho || '');
   if (m) { var tk = (ld.tarefas || []).filter(function (t) { return String(t.id) === m[1]; })[0]; if (tk && tk.feita) return { c: 'ok', j: sintOk(ld, { mensagem: 'Tarefa concluída ✓ (confirmada depois de uma falha do servidor)' }) }; return { c: 'rede', j: { _status: 502, ok: false } }; }
@@ -1188,7 +1190,7 @@ function saidaOk(e, j) {
     var Lg = S.L && S.L.dealId === e.dealId && S.L.lead ? S.L : null; var titulo = e.meta.titulo || 'Lead'; delete S.qualif[e.dealId]; if (Lg) Lg.ganhoRodando = false; limpaQualificando(); var tinha = registrarRepPend(e.dealId, titulo, j); redesenharTudo();
     var olhando = Lg && !$('painelLead').classList.contains('hide') && $('modalGanho').classList.contains('hide') && !tocandoCampo();
     if (olhando) resolverGanho(Lg, j);
-    else { if (Lg) { aplicarResposta(Lg, j); renderLead(); } avisar(titulo + ' qualificado.' + (j.mensagem ? ' ' + j.mensagem : ''), 'ok', tinha ? { rot: 'Escolher representante', f: function () { abrirEscolhaRep(e.dealId); } } : null); }
+    else { if (Lg) { aplicarResposta(Lg, j); renderLead(); } avisar(titulo + (SDR_SLUG === 'paulo' ? ' passado ao representante.' : ' qualificado.') + (j.mensagem ? ' ' + j.mensagem : ''), 'ok', tinha ? { rot: 'Escolher representante', f: function () { abrirEscolhaRep(e.dealId); } } : null); }
     carregarAguardando(true); carregarPerdasCtx(); carregar(true, 'tarefas'); return;
   }
   if (e.tipo === 'nota') { var Ln = S.L && S.L.dealId === e.dealId && S.L.lead ? S.L : null; if (Ln) { notaPendTira(Ln, e.meta && e.meta.pendId); if (j && j.lead) Ln.lead = livroLead(j.lead, Ln.dealId, 'nota'); renderLead(); setNota(Ln, 'ok', 'Nota salva.'); setTimeout(function () { if (Ln.notaEst && Ln.notaEst.tipo === 'ok') setNota(Ln, '', ''); }, 4000); } carregar(true, 'tarefas'); return; }
@@ -1492,6 +1494,7 @@ function topoFiltros() { try { var o = $('ordem'), e = $('esconder'); if (o) o.c
 // Contrato com o servidor (ainda não existe; ver PENDENCIA-CLOSER-SERVIDOR.md): d.closer = { donoId: <id do Felipe>, itens: [{ dealId, donoId, empresa, subtitulo, pessoa, fone, cidade, link, venceEm (ISO da tarefa aberta mais antiga), vencida (bool), ultimaAtividadeEm (ISO) }] }. Sem d.closer.donoId e d.closer.itens a raia fica OCULTA (nada é inventado nem varrido).
 var CLOSER_PARADA_MS = 3 * 86400000;
 function closerItens(d) {
+  if (SEM_RAIA_CLOSER) return null; // 06/12: sem raia Closer no Paulo (nem a coluna, nem a pré-carga, nem as chamadas dela)
   var c = d && d.closer; if (!c || !Array.isArray(c.itens) || c.donoId == null || c.donoId === '') return null;
   var eu = String(c.donoId); return c.itens.filter(function (i) { return i && i.dealId != null && i.donoId != null && String(i.donoId) === eu && !S.ocultos[i.dealId] && !(S.diaOrigem && origemDoItem(i) !== undefined && origemChave(i) !== S.diaOrigem); }).map(function (i) { closerMarca(i); return i; });
 }
@@ -2387,8 +2390,8 @@ function recomputarMostrar(L) { L.mostrar = todosCampos(L.lead).map(function (f)
 function limparEditsIguais(L) { Object.keys(L.edits).forEach(function (k) { var f = campoDeK(L.lead, k); if (f && normVal(k, L.edits[k]) === normVal(k, valorOrig(L.lead, k))) delete L.edits[k]; }); }
 
 // ---- leitura do lead: cache em memória (stale-while-revalidate), uma leitura por lead, pré-carga no toque ----
-S.closerIds = (function () { var o = {}; try { JSON.parse(lsGet((SH_P+'closerids')) || '[]').forEach(function (i) { o[i] = true; }); } catch (e) { logFalha('closerIds: sem memória guardada', e); } return o; })();
-function closerMarcaId(id) { if (!id || S.closerIds[id]) return; S.closerIds[id] = true; try { lsSet((SH_P+'closerids'), JSON.stringify(Object.keys(S.closerIds).slice(-150))); } catch (e) { logFalha('closerIds: guardar é conforto', e); } } // 17.8: negócio do Arena (raia Closer): as ações vão com ?c=1 (o servidor só aceita Arena do Felipe nesse modo)
+S.closerIds = (function () { var o = {}; if (SEM_RAIA_CLOSER) return o; try { JSON.parse(lsGet((SH_P+'closerids')) || '[]').forEach(function (i) { o[i] = true; }); } catch (e) { logFalha('closerIds: sem memória guardada', e); } return o; })();
+function closerMarcaId(id) { if (SEM_RAIA_CLOSER || !id || S.closerIds[id]) return; S.closerIds[id] = true; try { lsSet((SH_P+'closerids'), JSON.stringify(Object.keys(S.closerIds).slice(-150))); } catch (e) { logFalha('closerIds: guardar é conforto', e); } } // 17.8: negócio do Arena (raia Closer): as ações vão com ?c=1 (o servidor só aceita Arena do Felipe nesse modo)
 S.preProm = {}; S.inval = {}; S.qualif = {}; S.leadReal = 0; S.preUlt = 0;
 function invalidaLead(id) { delete S.pre[id]; delete S.preProm[id]; S.inval[id] = Date.now(); } // houve gravação ou conflito: o que está guardado não vale mais
 function guardaPre(id, j) { S.pre[id] = { t: Date.now(), j: j }; var ks = Object.keys(S.pre); if (ks.length > 30) { ks.sort(function (a, b) { return S.pre[a].t - S.pre[b].t; }); delete S.pre[ks[0]]; } }
@@ -2453,7 +2456,7 @@ function marcarAbertoNaLista(dealId, feito) {
 }
 try { window.__marcarAbertoNaLista = marcarAbertoNaLista; } catch (e) { logFalha('l1196 gancho só para teste', e); /* gancho só para teste */ }
 function rodapeEsqueleto() { // 17.5 (CLS): o rodapé do lead nasce com a MESMA altura do definitivo (3 botões desativados) e é trocado pelo real quando o servidor responde; antes crescia 21 -> 121 px e empurrava o corpo (CLS 0,1 a 0,19 no celular)
-  var rd = $('leadRodape'); rd.textContent = ''; var row = el('div', 'row esqueleto'); row.setAttribute('aria-hidden', 'true'); [['forte', 'Salvar'], ['sec', 'Marcar como Ganho / Qualificado'], ['sec', 'Marcar como Perdido']].forEach(function (b) { var x = el('button', b[0], b[1]); x.type = 'button'; x.disabled = true; x.tabIndex = -1; row.appendChild(x); }); rd.appendChild(row);
+  var rd = $('leadRodape'); rd.textContent = ''; var row = el('div', 'row esqueleto'); row.setAttribute('aria-hidden', 'true'); [['forte', 'Salvar'], ['sec', ROT_GANHO], ['sec', 'Marcar como Perdido']].forEach(function (b) { var x = el('button', b[0], b[1]); x.type = 'button'; x.disabled = true; x.tabIndex = -1; row.appendChild(x); }); rd.appendChild(row);
 }
 async function abrirLead(dealId, opener, item, ctx) {
   var painel = $('painelLead'); var mesmo = S.L && S.L.dealId === dealId && S.L.lead; var _tAb = mesmo ? 0 : rumAgora();
@@ -2500,6 +2503,7 @@ function avisoConferencia(L, lead) {
     var c = lead && lead.conferencia; if (!c || !Array.isArray(c.naoConfirmados) || !c.naoConfirmados.length) return;
     if (L.confAvisada === String(c.ts)) return; L.confAvisada = String(c.ts);
     if (L.estado && L.estado.tipo === 'erro') return;
+    if (c.naoConfirmados.some(function (x) { return /^venda\./.test(String(x)); })) { L.vdAberta = SDR_SLUG === 'paulo'; setEstado(L, 'erro', 'A última venda direta NÃO foi confirmada pelo Agendor. Confira o negócio; se ele não aparece como Ganho com o valor certo, registre de novo.'); return; } // 06/12: venda direta (nomes venda.*)
     var nomes = c.naoConfirmados.map(function (x) { return String(x).split('.').pop(); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
     // auditor A2 (item 8): depois do salvar otimista L.edits já está limpo, então "salvar de novo" precisa REPOR o que foi enviado (L.ultimoEnvio) nos campos não confirmados antes de reenviar
     var ue = L.ultimoEnvio; var chaves = ue ? Object.keys(ue.valores || {}).filter(function (k) { return nomes.indexOf(k.split('.').pop()) >= 0; }) : [];
@@ -2715,7 +2719,8 @@ function renderRodape(L) {
   var andamento = lead.status === 'andamento';
   var row = el('div', 'row');
   if (ac.campos && andamento) { L.refs.salvar = el('button', 'forte', 'Salvar'); L.refs.salvar.type = 'button'; L.refs.salvar.onclick = function () { salvarCampos(L); }; row.appendChild(L.refs.salvar); atualizarSalvar(L); }
-  if (ac.ganho && andamento) { var bg = el('button', 'sec', 'Marcar como Ganho / Qualificado'); bg.type = 'button'; bg.onclick = function () { abrirGanho(L, L.lead.faltando, false, L.lead.faltandoChaves); }; row.appendChild(bg); }
+  if (ac.ganho && andamento) { var bg = el('button', 'sec', ROT_GANHO); bg.type = 'button'; bg.onclick = function () { abrirGanho(L, L.lead.faltando, false, L.lead.faltandoChaves); }; row.appendChild(bg); }
+  if (SDR_SLUG === 'paulo' && ac.vendaDireta && andamento) { var bvd = el('button', 'sec', 'Vendi a reposição'); bvd.type = 'button'; bvd.setAttribute('data-fk', 'vd-abrir'); bvd.setAttribute('aria-expanded', L.vdAberta ? 'true' : 'false'); bvd.onclick = function () { L.vdAberta = !L.vdAberta; if (L.vdAberta) { L.perdidoAberto = false; L.vendaAberta = false; } renderRodape(L); }; row.appendChild(bvd); } // 06/12 (Robert): VENDA DIRETA do Paulo (só quando o servidor liga acoes.vendaDireta: chave SDR_HOJE_VENDA_DIRETA)
   if (ac.ganhoVenda && andamento) { var bv = el('button', 'sec', 'Registrar venda fechada (Ganho)'); bv.type = 'button'; bv.setAttribute('data-fk', 'venda-abrir'); bv.setAttribute('aria-expanded', L.vendaAberta ? 'true' : 'false'); bv.onclick = function () { L.vendaAberta = !L.vendaAberta; if (L.vendaAberta) L.perdidoAberto = false; renderRodape(L); }; row.appendChild(bv); } // 17.8: no Arena, Ganho = VENDA FECHADA (valor + confirmação)
   if (lead.status === 'ganho' && S.repPend[L.dealId]) { var br = el('button', 'forte', 'Escolher representante'); br.type = 'button'; br.onclick = function () { var pd = S.repPend[L.dealId]; L.rep = { arenaId: pd.arenaId, link: pd.link, responsaveis: pd.responsaveis, mensagem: pd.mensagem, dono: null }; mostrarGanhoModal(L); }; row.appendChild(br); }
   if (!andamento && lead.acoes && lead.acoes.reabrir && S.repPend[L.dealId] == null) { var bre = el('button', 'forte', lead.status === 'ganho' ? 'Tirar o Ganho e reabrir' : 'Reabrir lead'); bre.type = 'button'; bre.disabled = !!L.ocupado; bre.onclick = function () { reabrirLead(L); }; row.appendChild(bre); var dre = el('p', 'sub', lead.status === 'ganho' ? 'Volta para Em andamento. Só dá se ainda não foi para o time de vendas.' : 'Volta para Em andamento, na mesma etapa da cadência.'); rd.appendChild(dre); }
@@ -2731,6 +2736,7 @@ function renderRodape(L) {
     f.appendChild(sm); f.appendChild(nota); f.appendChild(cont); f.appendChild(bc); rd.appendChild(f);
   }
   if (L.vendaAberta && ac.ganhoVenda && andamento) rd.appendChild(painelVenda(L));
+  if (L.vdAberta && SDR_SLUG === 'paulo' && ac.vendaDireta && andamento) rd.appendChild(painelVendaDireta(L));
   if (L.perdidoAberto && ac.perdido && andamento && lead.funil === 'closer' && !(L.motivos || []).length) carregarMotivosCloser(L);
   if (lead.status === 'perdido' && perdaSemCtx(L.dealId)) formContextoPerda(L, rd);
   rd.appendChild(row);
@@ -2761,6 +2767,66 @@ async function confirmarVenda(L) {
   if (j.statusNegocio === 'ganho') { L.lead.status = 'ganho'; L.lead.acoes = {}; L.vendaAberta = false; S.ocultos[L.dealId] = true; if (S.L === L) { renderLead(); setEstado(L, 'erro', j.mensagem || msgErro(j)); } return; }   // fechou mas o valor divergiu: sem 'tentar de novo'
   var retentavel = j.retentavel === true || j._status === 0 || j._status === 503; var t0 = j._status === 0 ? 'Sem conexão: a venda NÃO foi registrada. Confira a internet e tente de novo.' : (j.mensagem || msgErro(j));
   if (S.L === L) { renderRodape(L); setEstado(L, 'erro', t0, retentavel ? function () { confirmarVenda(L); } : null); }
+}
+// ---- 06/12 (Robert): VENDA DIRETA do Paulo (Sucesso do Cliente vende a reposição ele mesmo; não passa ao representante) ----
+// Valor em reais OBRIGATÓRIO (máscara), nº do pedido e observação opcionais. Tudo OTIMISTA: ao tocar em Registrar o lead já sai da tela com "Venda registrada ✓"; o servidor responde assim que o Agendor ACEITA e confere em 2º plano.
+// Se o servidor recusar, ou a conferência não bater (a página pergunta ao servidor 3 vezes: 4 s, 12 s e 30 s), o lead VOLTA com o aviso e "Tentar de novo" (1 vez); o Robert recebe o relatório completo do servidor.
+function mascReais(v) { // só dígitos e uma vírgula; milhar com ponto na parte inteira; no máximo 2 casas decimais (4200 -> 4.200 ; 4200,5 -> 4.200,5)
+  var x = String(v == null ? '' : v).replace(/R\$/g, '').replace(/[^\d,]/g, ''); var i = x.indexOf(','); var inteiro = i >= 0 ? x.slice(0, i) : x; var dec = i >= 0 ? x.slice(i + 1).replace(/,/g, '').slice(0, 2) : null;
+  inteiro = inteiro.replace(/^0+(?=\d)/, '').slice(0, 9).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return dec === null ? inteiro : (inteiro || '0') + ',' + dec;
+}
+function painelVendaDireta(L) {
+  var f = el('div', 'secao painel-venda-direta'); f.setAttribute('data-fk', 'painel-venda-direta'); f.style.marginTop = '8px'; f.appendChild(el('h3', null, 'Venda direta (reposição)'));
+  f.appendChild(el('p', 'sub', 'A venda fica no seu nome e o cliente NÃO passa ao representante. O representante da região e o Robert são avisados.'));
+  var lb = el('label', null, 'Valor do pedido (R$) · obrigatório'); lb.setAttribute('for', 'vd_valor'); var iv = el('input'); iv.id = 'vd_valor'; iv.type = 'text'; iv.setAttribute('inputmode', 'decimal'); iv.setAttribute('autocomplete', 'off'); iv.setAttribute('aria-label', 'Valor do pedido em reais'); iv.placeholder = 'Ex.: 4.200,50';
+  if (L.vdValor == null) L.vdValor = ''; iv.value = L.vdValor; var wv = el('div', 'campo'); wv.appendChild(lb); wv.appendChild(iv); f.appendChild(wv);
+  var er = el('div', 'campo-erro hide'); er.setAttribute('role', 'alert'); f.appendChild(er); var pre = el('p', 'sub'); pre.setAttribute('data-fk', 'vd-previa'); f.appendChild(pre);
+  var lp = el('label', null, 'Nº do pedido (opcional)'); lp.setAttribute('for', 'vd_pedido'); var ip = el('input'); ip.id = 'vd_pedido'; ip.type = 'text'; ip.maxLength = 30; ip.setAttribute('autocomplete', 'off'); ip.setAttribute('aria-label', 'Número do pedido'); if (L.vdPedido == null) L.vdPedido = ''; ip.value = L.vdPedido; var wp = el('div', 'campo'); wp.appendChild(lp); wp.appendChild(ip); f.appendChild(wp);
+  var lo = el('label', null, 'Observação (opcional)'); lo.setAttribute('for', 'vd_obs'); var io = el('textarea'); io.id = 'vd_obs'; io.maxLength = 300; io.rows = 2; io.setAttribute('aria-label', 'Observação da venda'); if (L.vdObs == null) L.vdObs = ''; io.value = L.vdObs; var wo = el('div', 'campo'); wo.appendChild(lo); wo.appendChild(io); f.appendChild(wo);
+  var bc = el('button', 'venda', 'Registrar venda'); bc.type = 'button'; bc.setAttribute('data-fk', 'vd-registrar'); bc.style.marginTop = '6px'; f.appendChild(bc);
+  function atual() { var n = parseValorBR(iv.value); er.textContent = iv.value.trim() && n == null ? 'Digite o valor em reais, maior que zero (ex.: 4.200,50).' : ''; er.classList.toggle('hide', !er.textContent); iv.setAttribute('aria-invalid', er.textContent ? 'true' : 'false'); pre.textContent = n != null ? 'Vai registrar ' + fmtBRL(n) + ' (venda de hoje, ' + dataBR(hojeISO(), true) + ').' : ''; bc.disabled = !!L.ocupado || !!L.vdEnviando || n == null; }
+  iv.oninput = function () { var m = mascReais(iv.value); if (m !== iv.value) iv.value = m; L.vdValor = iv.value; atual(); }; ip.oninput = function () { L.vdPedido = ip.value; }; io.oninput = function () { L.vdObs = io.value; };
+  bc.onclick = function () { registrarVendaDireta(L); }; atual(); return f;
+}
+function vdCorpo(L) { var v = parseValorBR(L.vdValor); if (v == null) return null; var c = { valor: v }; var ped = String(L.vdPedido || '').trim(); if (ped) c.pedido = ped; var ob = String(L.vdObs || '').trim(); if (ob) c.obs = ob.slice(0, 300); return c; }
+async function registrarVendaDireta(L, retry) {
+  if (L.ocupado || L.vdEnviando || S.L !== L) return; var corpo = retry && L.vdUltimo ? L.vdUltimo.corpo : vdCorpo(L); var nome = L.lead.titulo || 'este negócio';
+  if (!corpo) { setEstado(L, 'erro', 'Digite o valor do pedido em reais (maior que zero).'); return; }
+  if (!retry) L.vdTentativas = 0; else L.vdTentativas = (L.vdTentativas || 0) + 1;
+  L.vdUltimo = { corpo: corpo, ts: Date.now() }; L.vdEnviando = true;
+  // OTIMISTA: já mostra 'Venda registrada ✓' e tira o lead das raias de trabalho (o servidor confere por trás)
+  S.ocultos[L.dealId] = true; var estavaAberto = L.vdAberta; L.vdAberta = false; L.lead.status = 'ganho'; var acoesAntes = L.lead.acoes; L.lead.acoes = {};
+  msg(nome + ': Venda registrada ✓ (' + fmtBRL(corpo.valor) + '). Conferindo no Agendor…', 'ok'); fecharLead(); redesenharTudo();
+  var j = await chamarLead(L, '/venda-direta', corpo, null, null); L.vdEnviando = false; if (!j) return;   // sem fila: venda nunca é repetida sozinha
+  if (j.ok && j.confirmado !== false) {
+    S.ocultos[L.dealId] = true; lsDel(rascKey(L.dealId)); L.edits = {}; L.vdValor = ''; L.vdPedido = ''; L.vdObs = '';
+    if (j.jaEstava) msg(nome + ': essa venda já estava registrada ✓', 'ok');
+    else if (j.notaPendente) msg(nome + ': venda registrada ✓. Atenção: ' + (j.avisoNota || 'a nota ainda está sincronizando.'), 'aviso');
+    if (j.conferindo) vdConferir(L, corpo); carregar(true, 'tarefas'); return;
+  }
+  vdVoltar(L, acoesAntes, j, corpo);
+}
+// o lead volta para a tela com o motivo e "Tentar de novo" (1 vez); depois disso só o aviso (o Robert já recebeu o relatório do servidor)
+function vdVoltar(L, acoesAntes, j, corpo, motivoTxt) {
+  delete S.ocultos[L.dealId]; L.lead.status = 'andamento'; if (acoesAntes && !Object.keys(L.lead.acoes || {}).length) L.lead.acoes = acoesAntes; L.vdAberta = true; L.vdEnviando = false; invalidaLead(L.dealId);
+  var pode = (L.vdTentativas || 0) < 1; var txt = motivoTxt || (j && (j._status === 0) ? 'Sem conexão: a venda NÃO foi registrada.' : msgErro(j || {}));
+  var fim = pode ? ' Toque em Tentar de novo.' : ' Já tentei de novo. O Robert foi avisado; confira o negócio no Agendor.';
+  msg(L.lead.titulo + ': a venda NÃO foi registrada. ' + txt, 'erro'); redesenharTudo();
+  S.L = L; $('painelLead').classList.remove('hide'); renderLead(); setEstado(L, 'erro', 'A venda NÃO foi registrada. ' + txt + fim, pode ? function () { registrarVendaDireta(L, true); } : null);
+}
+// conferência em 2º plano: a leitura do lead traz `conferencia` quando o servidor NÃO conseguiu confirmar (nomes venda.*)
+function vdConferir(L, corpo) {
+  var esperas = [4000, 12000, 30000].map(function (x) { return x * (REDE.escala || 1); }); var seq = L.vdUltimo && L.vdUltimo.ts; var passo = function (i) {
+    if (i >= esperas.length) return;
+    setTimeout(async function () {
+      try {
+        if (!L.vdUltimo || L.vdUltimo.ts !== seq || L.vdEnviando) return; invalidaLead(L.dealId); var r = await api('/lead/' + encodeURIComponent(L.dealId)); var c = r && r.ok && r.lead && r.lead.conferencia;
+        if (c && c.confirmado !== true && Array.isArray(c.naoConfirmados) && c.naoConfirmados.some(function (x) { return /^venda\./.test(String(x)); })) { if (r.lead) aplicarResposta(L, r); L.lead.status = r.lead && r.lead.status || 'andamento'; vdVoltar(L, (r.lead && r.lead.acoes) || null, null, corpo, 'O Agendor não confirmou a venda (' + c.naoConfirmados.map(function (x) { return String(x).split('.').pop(); }).join(', ') + ').'); return; }
+        if (r && r.ok && r.lead && r.lead.status === 'ganho' && !c) return;   // ganho e sem aviso de conferência: confirmado (ou a conferência ainda não terminou: as próximas leituras pegam)
+        passo(i + 1);
+      } catch (e) { logFalha('venda direta: conferência da página', e); passo(i + 1); }
+    }, esperas[i]);
+  }; passo(0);
 }
 async function carregarMotivosCloser(L) {
   if (L.motivosPedido || S.L !== L) return; L.motivosPedido = true; var hh = (S.hint && S.hint[L.dealId]) || {};
@@ -2882,13 +2948,13 @@ async function marcarPerdido(L) {
 function redesenharTudo() { if (S.dados) { desenharTopo(S.dados); desenharBlocos(); } if (!$('painelFila').classList.contains('hide')) desenharFila(); }
 // ---- ganho e representante (a tela existe; só aparece quando o servidor liga acoes.ganho / acoes.representante) ----
 function secaoGanho(L) {
-  var s = el('div', 'secao'); s.appendChild(el('h3', null, 'Ganho')); s.appendChild(el('p', 'sub', 'Abre as perguntas de qualificação e os dados da empresa. Só confirma quando o obrigatório estiver preenchido.'));
-  var b = el('button', 'forte', 'Marcar como Ganho / Qualificado'); b.type = 'button'; b.onclick = function () { abrirGanho(L, L.lead.faltando, false, L.lead.faltandoChaves); }; s.appendChild(b); return s;
+  var s = el('div', 'secao'); s.appendChild(el('h3', null, SDR_SLUG === 'paulo' ? ROT_GANHO : 'Ganho')); s.appendChild(el('p', 'sub', 'Abre as perguntas de qualificação e os dados da empresa. Só confirma quando o obrigatório estiver preenchido.'));
+  var b = el('button', 'forte', ROT_GANHO); b.type = 'button'; b.onclick = function () { abrirGanho(L, L.lead.faltando, false, L.lead.faltandoChaves); }; s.appendChild(b); return s;
 }
 function abrirGanho(L, faltando, marcar, chaves) {
   var r = reqDe(L, faltando, chaves); L.ganhoReq = r.req; if (!(L.lead && L.lead.reativacao)) L.ganhoReq['n.observacao_sdr'] = true; L.ganhoSoltos = r.soltos; L.ganhoVinculo = r.vinculo; L.ganhoMarcar = !!marcar; L.modalAberto = true; L.rep = null;
   var pp = pessoaPrincipal(L.lead); L.ganhoPessoa = pp ? pp.id : null; if (pp) { L.ganhoReq['p.' + pp.id + '.nome'] = true; if (!(L.ganhoFixo && (pp.telefones || []).length)) L.ganhoReq['p.' + pp.id + '.whatsapp'] = true; else L.ganhoFixo = true; } // contato principal: sempre confirmado no Ganho
-  $('gTitulo').textContent = 'Marcar como Ganho / Qualificado'; $('modalGanho').classList.remove('hide'); renderGanho(L); try { $('gTitulo').focus({ preventScroll: true }); } catch (e) { logFalha('l1536 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ }
+  $('gTitulo').textContent = ROT_GANHO; $('modalGanho').classList.remove('hide'); renderGanho(L); try { $('gTitulo').focus({ preventScroll: true }); } catch (e) { logFalha('l1536 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ }
 }
 function mostrarGanhoModal(L, semRender) { L.modalAberto = true; $('modalGanho').classList.remove('hide'); if (!semRender) renderGanho(L); }
 function reabrirGanho(L, marcar) { var est = L.estado; abrirGanho(L, L.lead.faltando, marcar, L.lead.faltandoChaves); if (est) setEstado(L, est.tipo, est.texto, est.retry); }
@@ -3104,7 +3170,7 @@ async function escolherRep(L, r, auto) { // 10/11: otimista. Mostra "Agora é de
 }
 function aplicarRepAntes(L, ra) { // o Felipe já escolheu quem atende enquanto o Ganho confirmava: aplica sozinho
   var titulo = (L.lead && L.lead.titulo) || 'Lead';
-  if (ra.bia || semAcaoRep(ra)) { soltaRepPend(L.dealId); L.rep = null; $('modalGanho').classList.add('hide'); L.modalAberto = false; renderLead(); msg(titulo + ': qualificado ✓ A Bia vai distribuir.', 'ok'); carregarAguardando(true); return; }
+  if (ra.bia || semAcaoRep(ra)) { soltaRepPend(L.dealId); L.rep = null; $('modalGanho').classList.add('hide'); L.modalAberto = false; renderLead(); msg(titulo + (SDR_SLUG === 'paulo' ? ': passado ao representante ✓ A Bia vai distribuir.' : ': qualificado ✓ A Bia vai distribuir.'), 'ok'); carregarAguardando(true); return; }
   if ($('modalGanho').classList.contains('hide')) L.modalAberto = false; escolherRep(L, ra, true);
 }
 function aguardarArena(L) { // repasse ainda rodando: confere sozinho a cada 4 s (até ~80 s) e segue quando o negócio do time de vendas nasce; sem clicar em "Atualizar"
@@ -3653,7 +3719,7 @@ document.addEventListener('keydown', function (e) {
 desenharTopo = seguro('desenharTopo', desenharTopo); desenharControle = seguro('desenharControle', desenharControle); desenharBlocos = seguro('desenharBlocos', desenharBlocos); desenharFila = seguro('desenharFila', desenharFila); desenharAguardando = seguro('desenharAguardando', desenharAguardando); renderLead = seguro('renderLead', renderLead); renderGanho = seguro('renderGanho', renderGanho);
 cartao = seguro('cartao', cartao, function (it) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (it && it.empresa) || 'Item')); f.appendChild(el('div', 'pas', 'Não consegui mostrar os detalhes deste item.')); return f; });
 cartaoAtrasado = seguro('cartaoAtrasado', cartaoAtrasado, function (g) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (g && g.empresa) || 'Item')); return f; });
-window.__shTeste = { enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
+window.__shTeste = { mascReais: mascReais, registrarVendaDireta: registrarVendaDireta, painelVendaDireta: painelVendaDireta, ROT_GANHO: ROT_GANHO, SEM_RAIA_CLOSER: SEM_RAIA_CLOSER, enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
 (async function () {
   var t = lsGet((SH_P+'tok'));
   if (t) { var ok = await entrar(t, true); if (ok) return; }
