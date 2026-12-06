@@ -2486,11 +2486,36 @@ async function carregarLead(L, silencioso) {
   if (silencioso && L.ocupado) return;
   if (L.lead && (L.salvandoCampos || (L.campoFimEm && typeof j._t0 === 'number' && j._t0 < L.campoFimEm))) return; // 01/12: leitura iniciada ANTES de a gravação terminar pode estar velha: a versão local vence
   livroObserva(j.lead, L.dealId, j._t0); // antes de comparar: a leitura iniciada depois da observação pode tirar a lápide (tarefa reaberta no CRM)
-  if (silencioso && L.lead && !L.modalAberto) { var igual = false; try { igual = JSON.stringify(L.lead) === JSON.stringify(livroAplica(j.lead, L.dealId)); } catch (e0) { logFalha('comparar lead igual: na dúvida redesenha', e0); igual = false; } if (igual) { aplicarResposta(L, j, 'carregarLead'); return; } } // 17/11 (.3): o dado do lead não mudou: não redesenha o painel (nada pisca nem atualiza de novo)
-  aplicarResposta(L, j, 'carregarLead'); limparEditsIguais(L); recomputarMostrar(L); redesenhar(L); if (L.h2) h2EstadoLead(L); if (L.rumAbrir) { rumAdd('abrir_lead', rumAgora() - L.rumAbrir); L.rumAbrir = 0; }
+  if (silencioso && L.lead && !L.modalAberto) { var igual = false; try { igual = JSON.stringify(L.lead) === JSON.stringify(livroAplica(j.lead, L.dealId)); } catch (e0) { logFalha('comparar lead igual: na dúvida redesenha', e0); igual = false; } if (igual) { aplicarResposta(L, j, 'carregarLead'); reaplicarOtimista(L, j.lead); return; } } // 17/11 (.3): o dado do lead não mudou: não redesenha o painel (nada pisca nem atualiza de novo)
+  aplicarResposta(L, j, 'carregarLead'); reaplicarOtimista(L, j.lead); limparEditsIguais(L); recomputarMostrar(L); redesenhar(L); if (L.h2) h2EstadoLead(L); if (L.rumAbrir) { rumAdd('abrir_lead', rumAgora() - L.rumAbrir); L.rumAbrir = 0; }
+  avisoConferencia(L, j.lead);
   // 12/11 (Robert, lead 46964046): o cartão ATRASADA veio de um instantâneo (até alguns minutos de idade) e o Agendor já não tem a tarefa aberta (ex.: a automação fechou ao mudar de etapa). Em vez de deixar "2 tarefas atrasadas" sem tarefa nenhuma ao abrir, avisa e atualiza a lista na hora.
   // 17/11 (.3): NUNCA recarrega a página aqui (antes: location.reload() com o lead aberto, em ciclo). O grupo atrasado já resolvido sai da tela localmente, uma vez por lead; o servidor confirma ao fechar.
   try { var it = L.item; S.atrasFant = S.atrasFant || {}; if (it && typeof it.n === 'number' && it.n > 0 && Array.isArray(it.passos) && L.lead && L.lead.status === 'andamento' && !(L.lead.tarefas || []).some(function (t) { return !t.feita; }) && !S.atrasFant[L.dealId]) { S.atrasFant[L.dealId] = true; ocultaGrupoAtrasado(L.dealId); S.atualizaPendente = true; } } catch (e) { logFalha('l1226 grupo atrasado já resolvido: só tira da tela', e); }
+}
+// 06/12 (Fase A2, Robert #4669 "otimista e certificando que não vai virar erro"): o salvar respondeu "aceito" e a conferência do servidor, em 2º plano, NÃO bateu: o servidor devolve
+// lead.conferencia = { ts, naoConfirmados, falhas } na leitura do lead. Avisa UMA vez por conferência (ts), sem cobrir um aviso que já está na tela, e manda salvar de novo.
+function avisoConferencia(L, lead) {
+  try {
+    var c = lead && lead.conferencia; if (!c || !Array.isArray(c.naoConfirmados) || !c.naoConfirmados.length) return;
+    if (L.confAvisada === String(c.ts)) return; L.confAvisada = String(c.ts);
+    if (L.estado && L.estado.tipo === 'erro') return;
+    var nomes = c.naoConfirmados.map(function (x) { return String(x).split('.').pop(); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    // auditor A2 (item 8): depois do salvar otimista L.edits já está limpo, então "salvar de novo" precisa REPOR o que foi enviado (L.ultimoEnvio) nos campos não confirmados antes de reenviar
+    var ue = L.ultimoEnvio; var chaves = ue ? Object.keys(ue.valores || {}).filter(function (k) { return nomes.indexOf(k.split('.').pop()) >= 0; }) : [];
+    if (chaves.length) setEstado(L, 'erro', 'A última gravação não confirmou: ' + nomes.join(', ') + '. Toque em Tentar de novo para reenviar o que você digitou.', function () { chaves.forEach(function (k) { if (L.edits[k] === undefined) L.edits[k] = ue.valores[k]; }); L.otimista = null; salvarCampos(L); }); // auditor: texto mais novo já digitado no campo vence o reenvio
+    else setEstado(L, 'erro', 'A última gravação não confirmou: ' + nomes.join(', ') + '. Confira o campo e digite de novo.', function () { carregarLead(L, false); });
+  } catch (e) { logFalha('avisoConferencia', e); }
+}
+// 06/12 (auditor A2, item 4): uma leitura iniciada DEPOIS da resposta otimista, mas antes de o CRM refletir a gravação, trazia o valor antigo e apagava da tela o que o SDR digitou
+// (L.edits já limpo, sem erro nenhum). Por 2 minutos o valor enviado vence a leitura; a `conferencia` (não bateu) ou o prazo encerram a proteção. Valor igual ao lido = confirmado, sai da lista.
+function reaplicarOtimista(L, lead) {
+  try {
+    var o = L.otimista; if (!o) return;
+    if (!lead || (lead.conferencia && Array.isArray(lead.conferencia.naoConfirmados) && lead.conferencia.naoConfirmados.length) || Date.now() - o.ts > 120000) { L.otimista = null; return; }
+    Object.keys(o.valores).forEach(function (k) { var v = o.valores[k]; var esperado = k === 'n.observacao_sdr' ? String(v).slice(0, 150) : String(v); if (baseDe(L, k) === esperado) { delete o.valores[k]; return; } gravarLocal(L.lead, k, v); gravouNoServidor(L, k, v); }); // baseDe = o que a página leu do servidor (a Observação abre vazia em valorOrig, por regra)
+    if (!Object.keys(o.valores).length) L.otimista = null;
+  } catch (e) { logFalha('reaplicarOtimista', e); }
 }
 function ocultaGrupoAtrasado(id) { var a = S.dados && S.dados.atrasadas; if (!a || !Array.isArray(a.grupos)) return; var ant = a.grupos.length; var tira = 0; a.grupos = a.grupos.filter(function (g) { if (String(g.dealId) === String(id)) { tira += Number(g.n) || 0; return false; } return true; }); if (a.grupos.length === ant) return; a.total = Math.max(0, (Number(a.total) || 0) - tira); desenharBlocos(); }
 function aplicarResposta(L, j, onde) { if (j.lead && j.lead.funil === 'closer') closerMarcaId(L.dealId); if (j.lead) L.lead = livroLead(j.lead, L.dealId, onde, j._t0); if (j.opcoes && typeof j.opcoes === 'object') { var op0 = Object.assign({}, L.opcoes); Object.keys(j.opcoes).forEach(function (k) { if (Array.isArray(j.opcoes[k]) && j.opcoes[k].length) op0[k] = j.opcoes[k]; }); L.opcoes = op0; } if (j.motivosPerda) L.motivos = j.motivosPerda; if (j.responsaveis) L.responsaveis = j.responsaveis; S.listas = { opcoes: L.opcoes, motivos: L.motivos, responsaveis: L.responsaveis }; if (Array.isArray(j.avisos)) L.avisos = j.avisos; } // guarda as listas do pop-up de Ganho: o próximo lead já abre com elas
@@ -2771,10 +2796,11 @@ async function enviarCamposUm(L) {
   if (j._enfileirado) { diff.forEach(function (d) { if (!_mudou(d.k)) delete L.edits[d.k]; }); gravarRascunho(L); if (S.L === L) { redesenhar(L); setEstado(L, 'salvando', 'Sem conexão. Guardei a alteração neste aparelho e envio sozinho quando a rede voltar.'); } return 'fila'; }
   if (j.ok && j.confirmado !== false) {
     var nao = (Array.isArray(j.naoConfirmados) ? j.naoConfirmados : []).map(function (x) { return String(x).split('.').pop(); }); aplicarResposta(L, j);
+    if (j.conferindo) { var agoraO = Date.now(); L.otimista = { ts: agoraO, valores: {} }; L.ultimoEnvio = { ts: agoraO, valores: {} }; diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) >= 0) return; L.otimista.valores[d.k] = d.v; L.ultimoEnvio.valores[d.k] = d.v; gravarLocal(L.lead, d.k, d.v); }); } // 06/12 (Fase A2): o que foi enviado vence leitura velha por 2 min (reaplicarOtimista) e fica guardado para o "salvar de novo" do aviso de conferência
     diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) < 0 && !(j.lead && j.lead.observacaoSdr != null)) gravouNoServidor(L, d.k, d.v); }); // base de TODOS os campos salvos = o que foi gravado
     diff.forEach(function (d) { var nome = d.k.split('.').pop(); if (nao.indexOf(nome) >= 0) return; if (!_mudou(d.k)) delete L.edits[d.k]; });
     gravarRascunho(L); L.receita = null; L.receitaCnpj = '';
-    if (S.L === L) { if (tocandoCampo()) atualizarSalvar(L); else redesenhar(L); setEstado(L, nao.length ? 'erro' : 'ok', nao.length ? 'Não consegui salvar tudo: ' + nao.join(', ') + '. O que você digitou continua aqui.' : (j.empresaVinculada ? 'Salvo ✓ (o negócio foi ligado à empresa que já tinha esse CNPJ' + (j.empresaVinculada.jaCliente ? '; atenção: essa empresa já é cliente' : '') + ')' : (j.telefones && j.telefones.substituidoEm && j.telefones.substituidoEm.length ? 'Telefone trocado ✓ (o novo substituiu o antigo)' : 'Salvo ✓')), nao.length ? function () { (L.modalAberto ? confirmarGanho : salvarCampos)(L); } : null); notaAvisos(L, j); }
+    if (S.L === L) { if (tocandoCampo()) atualizarSalvar(L); else redesenhar(L); setEstado(L, nao.length ? 'erro' : 'ok', nao.length ? 'Não consegui salvar tudo: ' + nao.join(', ') + '. O que você digitou continua aqui.' : (j.empresaVinculada ? 'Salvo ✓ (o negócio foi ligado à empresa que já tinha esse CNPJ' + (j.empresaVinculada.jaCliente ? '; atenção: essa empresa já é cliente' : '') + ')' : (j.telefones && j.telefones.substituidoEm && j.telefones.substituidoEm.length ? (j.conferindo ? 'Telefone trocado ✓ (o novo substituiu o antigo; conferindo…)' : 'Telefone trocado ✓ (o novo substituiu o antigo)') : (j.conferindo ? 'Salvo ✓ (conferindo…)' : 'Salvo ✓'))), nao.length ? function () { (L.modalAberto ? confirmarGanho : salvarCampos)(L); } : null); notaAvisos(L, j); } // 06/12 (Fase A2, Robert #4669): resposta otimista do servidor (aceito, conferindo) mostra "Salvo ✓ (conferindo…)"; se a conferência não bater, a próxima leitura do lead traz `conferencia` e carregarLead avisa
     if (!j.lead) carregarLead(L, true);
     return nao.length ? 'erro' : 'ok';
   }
