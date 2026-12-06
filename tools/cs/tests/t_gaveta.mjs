@@ -45,6 +45,35 @@ const dealIds = CLARO.clientes.map(c => c.dealId).filter(Boolean);
   d.getElementById('cs-senha').value = 'nao-e-essa-123456'; d.getElementById('cs-entrar').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   await new Promise(r => setTimeout(r, 400));
   t('formulario: senha errada mostra "Senha não confere."', /Senha não confere/.test(d.getElementById('cs-entrar-msg').textContent));
+  t('mensagem de senha errada orienta (maiusculas; espacos ignorados)', /mai[uú]sculas/.test(d.getElementById('cs-entrar-msg').textContent) && /espaços/.test(d.getElementById('cs-entrar-msg').textContent));
+  t('depois de errar, o foco volta ao campo da senha', d.activeElement === d.getElementById('cs-senha'));
+}
+
+// ---------- (a2) 06/12: senha colada com espaco/quebra de linha ENTRA; "Conferindo" aparece na hora; sem WebCrypto a mensagem explica ----------
+{
+  const dom = abrir(); const w = dom.window; const d = w.document; const CS = w.CS;
+  t('destravar aceita a senha com espaco no fim', (await CS.destravar(senha + ' ')) === true && CS.DET() !== null);
+  CS.sair();
+  t('destravar aceita a senha com quebra de linha e espacos em volta', (await CS.destravar('\n ' + senha + ' \n')) === true && CS.DET() !== null);
+  CS.sair();
+  t('destravar com so espacos devolve false (nao e senha vazia valida)', (await CS.destravar('   ')) === false && CS.DET() === null);
+  t('senha certa com letra trocada continua errada (trim nao afrouxa)', (await CS.destravar(senha.slice(0, -1) + (senha.slice(-1) === 'a' ? 'b' : 'a'))) === false && CS.DET() === null);
+  // formulario: espaco colado no fim entra; a mensagem "Conferindo" aparece antes da resposta
+  d.getElementById('cs-senha').value = senha + ' '; d.getElementById('cs-entrar').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  t('ao enviar, mostra "Conferindo a senha…" imediatamente (classe aguarde, nao vermelho)', /Conferindo a senha/.test(d.getElementById('cs-entrar-msg').textContent) && d.getElementById('cs-entrar-msg').classList.contains('aguarde') && d.getElementById('cs-entrar-bt').disabled === true);
+  for (let i = 0; i < 50 && d.getElementById('cs-entrar').hidden === false; i++) await new Promise(r => setTimeout(r, 100));
+  t('formulario com espaco no fim: entrou (formulario escondido, mensagem limpa, botao reativado, campo vazio)', d.getElementById('cs-entrar').hidden === true && d.getElementById('cs-entrar-msg').textContent === '' && !d.getElementById('cs-entrar-msg').classList.contains('aguarde') && d.getElementById('cs-entrar-bt').disabled === false && d.getElementById('cs-senha').value === '');
+  t('senha guardada na sessao SEM o espaco', w.sessionStorage.getItem('cs-senha') === senha);
+}
+{
+  // navegador sem WebCrypto (http, webview antigo): a mensagem diz o que fazer em vez de "Senha não confere"
+  const dom = new JSDOM(HTML, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/', beforeParse(w) {
+    Object.defineProperty(w, 'crypto', { value: {}, configurable: true }); w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; } });
+  const w = dom.window; const d = w.document; const CS = w.CS;
+  t('sem WebCrypto: destravar devolve false', (await CS.destravar(senha)) === false && CS.DET() === null);
+  d.getElementById('cs-senha').value = senha; d.getElementById('cs-entrar').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise(r => setTimeout(r, 300));
+  t('sem WebCrypto: mensagem manda abrir no Safari/Chrome por https (nao diz "Senha não confere")', /Safari|Chrome/.test(d.getElementById('cs-entrar-msg').textContent) && /https/.test(d.getElementById('cs-entrar-msg').textContent) && !/Senha não confere/.test(d.getElementById('cs-entrar-msg').textContent));
 }
 
 // ---------- (b) ABERTA com a senha certa ----------

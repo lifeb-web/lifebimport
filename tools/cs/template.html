@@ -164,8 +164,10 @@ ul.ins details p{color:var(--muted);font-size:14px;margin-top:4px}
 .topo-acoes{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
 #cs-entrar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #cs-entrar input{font:inherit;font-size:15px;min-height:44px;border:1.5px solid var(--border);border-radius:10px;padding:0 12px;background:var(--card);color:var(--text);width:190px;max-width:100%}
-#cs-entrar-msg{font-size:14px;font-weight:700;color:#b3263a}
+#cs-entrar-msg{font-size:14px;font-weight:700;color:#b3263a;max-width:34ch}
+#cs-entrar-msg.aguarde{color:var(--muted,#5d6a60);font-weight:600}
 :root[data-theme="dark"] #cs-entrar-msg{color:#ff8f9d}
+:root[data-theme="dark"] #cs-entrar-msg.aguarde{color:var(--muted,#a3ada6)}
 .clk{cursor:pointer}
 .clk:hover,.clk:focus-visible{outline:3px solid var(--purple);outline-offset:-3px}
 .clk-dica{color:var(--purple);font-size:14px;font-weight:700}
@@ -784,19 +786,29 @@ function decifrar(enc,senha){   // MESMA cifra de tools/cs/cifrar_detalhe.py (PB
     return subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
   }).then(function(key){return subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));}).then(function(pt){return JSON.parse(new TD().decode(pt));});
 }
+var ENTRAR_ERRO='';   // por que a ultima tentativa falhou: 'senha' | 'webcrypto' | 'formato' (06/12: Robert ficou na tela de senha sem saber o motivo)
 function destravar(senha){
-  if(!DATA||!DATA.detalhe_cifrado||!senha)return Promise.resolve(false);
+  senha=String(senha==null?'':senha).trim();   // senha colada do WhatsApp vem com espaco ou quebra de linha no fim
+  ENTRAR_ERRO='';
+  if(!DATA||!DATA.detalhe_cifrado||!senha){ENTRAR_ERRO='senha';return Promise.resolve(false);}
   return decifrar(DATA.detalhe_cifrado,senha).then(function(d){
     if(!d||!d.clientes||!d.clientes.length)throw new Error('formato');
     DET=d;try{sessionStorage.setItem('cs-senha',senha);}catch(e){}
     var f=document.getElementById('cs-entrar'),s=document.getElementById('cs-sair');if(f)f.hidden=true;if(s)s.hidden=false;
     render();return true;
-  }).catch(function(){return false;});
+  }).catch(function(e){var m=String(e&&e.message||'');ENTRAR_ERRO=/WebCrypto/.test(m)?'webcrypto':(m==='formato'?'formato':'senha');return false;});
 }
+var ENTRAR_MSG={senha:'Senha não confere. Confira maiúsculas e minúsculas; espaços no início ou no fim são ignorados.',
+  webcrypto:'Este navegador não consegue abrir o cofre das lojas. Abra a página no Safari ou no Chrome, pelo endereço https.',
+  formato:'O cofre das lojas está danificado. Avise o Robert para republicar a página.'};
 function entrar(){
   var inp=document.getElementById('cs-senha'),msg=document.getElementById('cs-entrar-msg'),bt=document.getElementById('cs-entrar-bt');
-  if(!inp)return;if(msg)msg.textContent='';if(bt)bt.disabled=true;
-  destravar(inp.value).then(function(ok){if(bt)bt.disabled=false;if(!ok&&msg)msg.textContent='Senha não confere.';if(ok)inp.value='';});
+  if(!inp)return;if(msg){msg.textContent='Conferindo a senha…';msg.classList.add('aguarde');}if(bt)bt.disabled=true;
+  destravar(inp.value).then(function(ok){
+    if(bt)bt.disabled=false;
+    if(msg){msg.classList.remove('aguarde');msg.textContent=ok?'':(ENTRAR_MSG[ENTRAR_ERRO]||ENTRAR_MSG.senha);}
+    if(ok)inp.value='';else inp.focus();
+  });
 }
 function sair(){DET=null;try{sessionStorage.removeItem('cs-senha');}catch(e){}fecharGaveta();var f=document.getElementById('cs-entrar'),s=document.getElementById('cs-sair');if(f)f.hidden=false;if(s)s.hidden=true;render();}
 function cidK(c){var s=semAc(String(c||'')).trim();return s?s.replace(/\s+/g,'-'):'sem-cidade';}
