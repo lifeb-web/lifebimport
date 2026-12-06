@@ -44,7 +44,7 @@ for (const [w, h] of [[390, 844], [1280, 900]]) for (const tema of ['light', 'da
   await p.click('#cs-limpar'); await p.waitForTimeout(150);
   const hz = await p.evaluate(() => location.hash); if (hz !== '') falha('limpar nao zera o hash: ' + hz);
   // tooltip
-  await p.click('.tip >> nth=0'); await p.waitForTimeout(100); const tb = await p.evaluate(() => { const e = document.getElementById('cs-tipbox'); const r = e.getBoundingClientRect(); return { vis: getComputedStyle(e).display !== 'none', ok: r.left >= 0 && r.right <= document.documentElement.clientWidth }; });
+  await p.locator('.tip').nth(0).scrollIntoViewIfNeeded(); await p.waitForTimeout(150); await p.click('.tip >> nth=0'); await p.waitForTimeout(100); const tb = await p.evaluate(() => { const e = document.getElementById('cs-tipbox'); const r = e.getBoundingClientRect(); return { vis: getComputedStyle(e).display !== 'none', ok: r.left >= 0 && r.right <= document.documentElement.clientWidth }; });
   if (!tb.vis || !tb.ok) falha('tooltip invisivel ou fora da tela ' + JSON.stringify(tb));
   const ext = reqs.filter(u => !u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith(URL_.split('#')[0]));
   console.log(nome, `tema=${m.tema}`, `scroll ${m.sw}/${m.cw}`, `miudo ${m.miudo.length}`, `contraste_baixo ${ruins.length}`, 'req externas:', ext.length, '| filtro', n1, '->', n2, '|', (frase || '').slice(0, 90));

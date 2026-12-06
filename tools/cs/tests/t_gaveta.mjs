@@ -84,7 +84,7 @@ t('camada decifrada == arquivo em claro', JSON.stringify(CS.DET()) === JSON.stri
 t('formulario escondido, botao Esconder visivel, chip "Lojas visíveis"', d.getElementById('cs-entrar').hidden === true && d.getElementById('cs-sair').hidden === false && /Lojas visíveis/.test(d.getElementById('cs-chip-lojas').textContent));
 t('senha guardada so na sessao (sessionStorage), nunca em localStorage', w.sessionStorage.getItem('cs-senha') === senha && w.localStorage.getItem('cs-senha') === null);
 t('agora ha elementos clicaveis com role=button e tabindex', d.querySelectorAll('[data-gv][role=button][tabindex="0"]').length > 20);
-t('DOM aberto (sem gaveta) ainda nao mostra nome de loja: nomes so na gaveta', !nomes.some(n => d.body.textContent.includes(n)));
+{ const cl = d.body.cloneNode(true); for (const id of ['#cs-inad', '#cs-resultados']) { const q = cl.querySelector(id); if (q) q.remove(); } t('DOM aberto (sem gaveta) so mostra nome de loja nas secoes de inadimplentes e resultados (que so existem depois da senha)', !nomes.some(n => cl.textContent.includes(n))); }
 
 // ---------- (c) celula da lista do Paulo: N lojas = numero da pagina ----------
 const faixa = x => ({ F: +String(x.F).replace(/\D/g, ''), R: +String(x.R).replace(/\D/g, '') });

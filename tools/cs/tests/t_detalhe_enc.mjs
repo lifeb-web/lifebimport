@@ -16,7 +16,7 @@ export async function decifrar(enc, senha) {   // MESMA função que a página u
 }
 let falhas = 0; const ok = (c, m) => { if (c) console.log("ok  ", m); else { falhas++; console.log("FALHA", m); } };
 const dec = await decifrar(enc, senha);
-ok(dec.schema === "cs-detalhe/2" || dec.schema === "cs-detalhe/1", "esquema da camada decifrada (cs-detalhe/2)");
+ok(["cs-detalhe/1", "cs-detalhe/2", "cs-detalhe/3"].includes(dec.schema), "esquema da camada decifrada (cs-detalhe/3)");
 ok(dec.clientes.length === claro.clientes.length && dec.clientes.length === enc.n, `clientes: ${dec.clientes.length} (igual à entrada e ao campo n)`);
 ok(JSON.stringify(dec) === JSON.stringify(claro), "conteúdo decifrado idêntico à entrada");
 const encTxt = fs.readFileSync(encPath, "utf8"); const nomes = claro.clientes.map((c) => c.nome).filter((n) => n && n.length > 5).slice(0, 400);

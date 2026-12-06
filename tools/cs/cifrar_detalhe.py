@@ -1,6 +1,6 @@
 #!/usr/bin/env python3 -I
 """Cifra a camada POR CLIENTE da página Sucesso do Cliente (modo B: nomes só com chave; os números continuam públicos).
-Entrada: clientes_detalhe.json (esquema cs-detalhe/1, gerado por ~/.lifeb/paulo/py/cs_detalhe.py; sem CNPJ, telefone ou URL).
+Entrada: clientes_detalhe.json (esquema cs-detalhe/3, gerado por ~/.lifeb/paulo/py/cs_detalhe.py; sem telefone, e-mail ou URL; o CNPJ só é aceito no campo 'cnpj', porque a camada só sai CIFRADA).
 Saída: tools/cs/dados/detalhe.enc = JSON {"schema":"cs-detalhe-enc/1","kdf":"PBKDF2-SHA256","iter":600000,"salt":b64,"iv":b64,"ct":b64,"n":<clientes>,"atualizado_em":...}
 Cifra: AES-256-GCM (WebCrypto no navegador decifra: crypto.subtle.deriveKey(PBKDF2) + decrypt(AES-GCM)). Chave = senha do Keychain `cs-detalhe-chave`
 (ou --senha <texto>, só para teste). Sem dependência externa: usa `cryptography` se existir; senão falha com instrução (nunca cifra fraco).
@@ -17,10 +17,10 @@ def main():
     senha = a.senha or senha_keychain()
     if not senha or len(senha) < 12: sys.exit("sem senha (Keychain cs-detalhe-chave vazio ou curta demais, mínimo 12)")
     dados = json.load(open(a.entrada, encoding="utf-8"))
-    if dados.get("schema") not in ("cs-detalhe/1", "cs-detalhe/2"): sys.exit("entrada não é cs-detalhe/1 nem /2")
+    if dados.get("schema") not in ("cs-detalhe/1", "cs-detalhe/2", "cs-detalhe/3"): sys.exit("entrada não é cs-detalhe/1, /2 nem /3")
     texto = json.dumps(dados, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     for pat in (r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}", r"\(?\d{2}\)?\s?9?\d{4}-?\d{4}", r"https?://", r"@"):
-        if re.search(pat, re.sub(r'"dealId":"\d+"', "", texto.decode("utf-8"))): sys.exit("RECUSADO: a entrada tem padrão proibido (CNPJ/telefone/URL/e-mail): " + pat)
+        if re.search(pat, re.sub(r'"cnpj":"[\d./-]*"', '"cnpj":""', re.sub(r'"dealId":"\d+"', "", texto.decode("utf-8")))): sys.exit("RECUSADO: a entrada tem padrão proibido (CNPJ/telefone/URL/e-mail): " + pat)
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     except ImportError:

@@ -273,19 +273,71 @@ def valida_detalhe_enc(d):
         raise Erro('detalhe.atualizado_em: AAAA-MM-DD [HH:MM]')
 
 
+def valida_inad(d, rotas):
+    """Agregado PUBLICO de inadimplentes (cs-rotas/2): so contagens, datas e cidades; grupos com menos de 3 viram "<3" (celula e cidade). Nenhum nome, CNPJ ou valor."""
+    so_chaves(d, ['planilha_data', 'planilha_hora', 'tabela_anterior_data', 'clientes_na_planilha', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir',
+                  'fora_lista_paulo', 'fora_sem_cnpj_no_cadastro', 'sem_celula', 'por_celula', 'por_rota', 'por_cidade', 'fontes'], 'inadimplencia',
+              ['planilha_data', 'tabela_anterior_data', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir', 'fora_lista_paulo', 'por_celula', 'por_rota', 'por_cidade'])
+    for k in ('planilha_data', 'tabela_anterior_data'):
+        if not DATA_RE.match(d[k]):
+            raise Erro(f'inadimplencia.{k}: data AAAA-MM-DD')
+    for k in ('clientes_na_planilha', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir', 'fora_lista_paulo', 'fora_sem_cnpj_no_cadastro', 'sem_celula'):
+        if k in d:
+            num(d[k], 'inadimplencia.' + k, True)
+    if d['total'] != d['inadimplentes'] + d['novos']:
+        raise Erro('inadimplencia: total precisa ser inadimplentes + novos')
+    ks = {r['k'] for r in rotas}
+    for k, v in d['por_rota'].items():
+        if k not in ks:
+            raise Erro('inadimplencia.por_rota: rota desconhecida ' + k)
+        num(v, 'inadimplencia.por_rota.' + k, True)
+    for k, v in d['por_celula'].items():
+        if not re.match(r'^[1-5]\|[1-5]$', k) or not (v == '<3' or (isinstance(v, int) and v >= 3)):
+            raise Erro('inadimplencia.por_celula: chave F|R e valor >=3 ou "<3"')
+    for i, c in enumerate(d['por_cidade']):
+        so_chaves(c, ['k', 'nome', 'uf', 'n'], f'inadimplencia.por_cidade[{i}]', ['k', 'nome', 'uf', 'n'])
+        texto(c['nome'], 'inadimplencia.por_cidade.nome')
+        if not (c['n'] == '<3' or (isinstance(c['n'], int) and c['n'] >= 3)):
+            raise Erro('inadimplencia.por_cidade: n >=3 ou "<3"')
+
+
+def valida_resultados(d, rotas):
+    """Resultados PUBLICOS (so contagens): passaram ao representante (Ganho no Agendor, NAO e venda) e compraram depois de subir a lista. R$ so com 3+ lojas e arredondado a R$ 100."""
+    so_chaves(d, ['desde', 'pedidos_ate', 'passou', 'comprou', 'valor_comprou', 'por_rota'], 'resultados', ['desde', 'passou', 'comprou', 'por_rota'])
+    for k in ('desde', 'pedidos_ate'):
+        if k in d and d[k] and not DATA_RE.match(d[k]):
+            raise Erro(f'resultados.{k}: data AAAA-MM-DD')
+    num(d['passou'], 'resultados.passou', True); num(d['comprou'], 'resultados.comprou', True)
+    v = d.get('valor_comprou')
+    if v is not None:
+        num(v, 'resultados.valor_comprou')
+        if d['comprou'] < 3 or abs(v / 100 - round(v / 100)) > 1e-6:
+            raise Erro('resultados.valor_comprou: so com 3+ lojas e multiplo de R$ 100')
+    ks = {r['k'] for r in rotas}
+    for k, q in d['por_rota'].items():
+        if k not in ks:
+            raise Erro('resultados.por_rota: rota desconhecida ' + k)
+        so_chaves(q, ['passou', 'comprou'], 'resultados.por_rota.' + k, ['passou', 'comprou'])
+        num(q['passou'], 'resultados.por_rota.passou', True); num(q['comprou'], 'resultados.por_rota.comprou', True)
+
+
 def valida_rotas(d):
     """Rotas do Washington (cs-rotas/1, de cs_detalhe.py): nome, periodo, cidades e CONTAGENS por estado. Nada nominal de cliente."""
-    so_chaves(d, ['schema', 'atualizado_em', 'rotas'], 'rotas', ['schema', 'rotas'])
-    if d['schema'] != 'cs-rotas/1':
-        raise Erro('rotas: schema deve ser cs-rotas/1')
+    so_chaves(d, ['schema', 'atualizado_em', 'rotas', 'inadimplencia', 'resultados'], 'rotas', ['schema', 'rotas'])
+    if d['schema'] not in ('cs-rotas/1', 'cs-rotas/2'):
+        raise Erro('rotas: schema deve ser cs-rotas/1 ou cs-rotas/2')
+    if 'inadimplencia' in d:
+        valida_inad(d['inadimplencia'], d['rotas'])
+    if 'resultados' in d:
+        valida_resultados(d['resultados'], d['rotas'])
     if 'atualizado_em' in d and not re.match(r'^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$', str(d['atualizado_em'])):
         raise Erro('rotas.atualizado_em: AAAA-MM-DD [HH:MM]')
     vistos = set()
     for i, r in enumerate(d['rotas']):
         o = f'rotas[{i}]'
-        so_chaves(r, ['k', 'nome', 'periodo', 'inicio', 'fim', 'cidades', 'cidades_k', 'listas_hoje', 'n_negocios_paulo', 'por_status', 'n_ativos_representante', 'n_conhecidos', 'nota'], o,
+        so_chaves(r, ['k', 'quem', 'nome', 'periodo', 'inicio', 'fim', 'cidades', 'cidades_k', 'listas_hoje', 'n_negocios_paulo', 'por_status', 'n_ativos_representante', 'n_conhecidos', 'nota'], o,
                   ['k', 'nome', 'periodo', 'cidades', 'cidades_k', 'listas_hoje', 'n_negocios_paulo', 'por_status'])
-        for k in ('k', 'nome', 'periodo', 'nota'):
+        for k in ('k', 'quem', 'nome', 'periodo', 'nota'):
             if k in r:
                 texto(r[k], f'{o}.{k}')
         if not re.match(r'^[a-z0-9-]+$', r['k']) or r['k'] in vistos:
