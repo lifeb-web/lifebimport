@@ -76,7 +76,7 @@ const texto = (d) => { const c = d.body.cloneNode(true); c.querySelectorAll('scr
 {
   const { d } = await abrir([{ status: 502, body: { ok: false, erro: 'agendor_indisponivel', mensagem: 'O Agendor não respondeu e ainda não há dados guardados. Tente de novo em alguns instantes.' } }]);
   t('erro: mensagem do servidor e botão Tentar de novo', /O Agendor não respondeu e ainda não há dados guardados/.test(texto(d)) && !!d.getElementById('btn-de-novo'));
-  t('erro: nada de cartões nem "0 lojas"', d.querySelectorAll('article.card').length === 0 && !/\b0 lojas\b/.test(texto(d)) && d.getElementById('status-txt').textContent === 'Sem dados');
+  t('erro: nada de cartões nem "0 lojas"; e a página diz que vai tentar sozinha (07/12: 8 s, 1 de 5)', d.querySelectorAll('article.card').length === 0 && !/\b0 lojas\b/.test(texto(d)) && /^Sem dados · tentando de novo em 8 s \(1 de 5\)$/.test(d.getElementById('status-txt').textContent) && d.defaultView.CSREP.estado.tent === 1 && !!d.defaultView.CSREP.estado.retryTm, d.getElementById('status-txt').textContent);
   t('erro: bolinha vermelha', d.getElementById('dot').className === 'err');
 }
 // 6) rede fora, com cópia do último acesso no aparelho

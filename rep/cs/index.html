@@ -107,7 +107,8 @@ details p em { display:block; font-style:normal; font-size:11.5px; color:var(--m
   function token() { return lsGet('token') || REP_TOKEN; }
 
   var $ = function (id) { return document.getElementById(id); };
-  var estado = { rota: 'auto', data: null, carregando: false, timer: null, ctrl: null };
+  var estado = { rota: 'auto', data: null, carregando: false, timer: null, ctrl: null, tent: 0, retryTm: null };
+  var RETRY_MAX = 5, RETRY_MS = 8000;   // 07/12 (Robert #4988: 'não carrega os dados'): sem dado na tela a página tenta sozinha de novo, a cada 8 s, até 5 vezes, dizendo o que está fazendo
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function digitos(s) { return String(s || '').replace(/\D+/g, ''); }
@@ -182,9 +183,15 @@ details p em { display:block; font-style:normal; font-size:11.5px; color:var(--m
       $('dot').className = 'err';
       $('status-txt').textContent = plural(estado.rota === 'fora' ? (cacheLocal.foraDasRotas || []).length : cacheLocal.totalNaRota || 0, 'loja', 'lojas') + ' · dados de ' + (cacheLocal.atualizadoHHMM || hhmm(cacheLocal.atualizadoEm));
       av = '<div class="aviso err">Mostrando dados de ' + esc(cacheLocal.atualizadoHHMM || hhmm(cacheLocal.atualizadoEm)) + ' (' + esc(motivo) + '). Pode estar desatualizado.<button class="btn" type="button" id="btn-de-novo">Tentar de novo</button></div>';
-    } else { $('lista').innerHTML = ''; $('status-txt').textContent = 'Sem dados'; }
+    } else {
+      $('lista').innerHTML = '';
+      // 07/12: sem NENHUM dado na tela, a página não fica parada esperando o toque: tenta sozinha de novo (8 s, até 5 vezes) e diz isso
+      if (estado.retryTm) { clearTimeout(estado.retryTm); estado.retryTm = null; }
+      if (estado.tent < RETRY_MAX) { estado.tent++; $('status-txt').textContent = 'Sem dados · tentando de novo em ' + Math.round(RETRY_MS / 1000) + ' s (' + estado.tent + ' de ' + RETRY_MAX + ')'; estado.retryTm = setTimeout(function () { estado.retryTm = null; carregar(false); }, RETRY_MS); }
+      else $('status-txt').textContent = 'Sem dados · toque em Tentar de novo';
+    }
     $('avisos').innerHTML = av;
-    var b = $('btn-de-novo'); if (b) b.onclick = function () { carregar(true); };
+    var b = $('btn-de-novo'); if (b) b.onclick = function () { if (estado.retryTm) { clearTimeout(estado.retryTm); estado.retryTm = null; } estado.tent = 0; carregar(true); };
   }
 
   function lerLocal() { try { return JSON.parse(lsGet('ultimo') || 'null'); } catch (e) { return null; } }
@@ -194,7 +201,8 @@ details p em { display:block; font-style:normal; font-size:11.5px; color:var(--m
     if (estado.ctrl) { try { estado.ctrl.abort(); } catch (e) {} }
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null; estado.ctrl = ctrl;
     estado.carregando = true; $('btn-atualizar').disabled = true; $('dot').className = 'carr';
-    if (!estado.data) $('status-txt').textContent = 'Carregando…'; else $('status-txt').textContent = 'Atualizando…';
+    if (!estado.data) { var loc0 = lerLocal(); if (loc0 && loc0.ok) { estado.data = loc0; try { render(loc0); } catch (e) {} } } // 07/12: o que já está guardado neste aparelho aparece NA HORA (dados de hh:mm), enquanto o servidor responde
+    if (!estado.data) $('status-txt').textContent = 'Carregando…'; else $('status-txt').textContent = plural(estado.rota === 'fora' ? (estado.data.foraDasRotas || []).length : estado.data.totalNaRota || 0, 'loja', 'lojas') + ' · dados de ' + (estado.data.atualizadoHHMM || hhmm(estado.data.atualizadoEm)) + ' · atualizando…';
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 70000);
     var rotaParam = estado.rota === 'fora' ? 'auto' : estado.rota;
     var url = API_URL + '/cs?rep=' + REP_NAME + '&rota=' + encodeURIComponent(rotaParam) + (manual ? '&atualizar=1' : '');
@@ -207,7 +215,7 @@ details p em { display:block; font-style:normal; font-size:11.5px; color:var(--m
           var cache = estado.data || lerLocal();
           return erro(cache ? 'O servidor não conseguiu atualizar agora.' : ((x.j && x.j.mensagem) || 'Não foi possível carregar as lojas agora.'), cache, 'o servidor respondeu com erro');
         }
-        estado.data = x.j; lsSet('ultimo', JSON.stringify(x.j));
+        estado.data = x.j; lsSet('ultimo', JSON.stringify(x.j)); estado.tent = 0; if (estado.retryTm) { clearTimeout(estado.retryTm); estado.retryTm = null; }
         render(x.j);
       })
       .catch(function (e) {
