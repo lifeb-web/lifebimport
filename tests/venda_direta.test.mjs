@@ -39,7 +39,7 @@ const ltvM = carregaLtv(htmlM), ltvT = carregaLtv(htmlT);
 let ltv = ltvM;
 const posv = { id: 1, title: "Reposição #2", value: 1000, stage_id: "3861835", status: "won", owner_id: 977506, origin: "outbound", closed_at: "2026-12-03T12:00:00Z", created_at: "2026-11-01T00:00:00Z" };
 const vd = { id: 2, title: "Loja Y", value: 2300, stage_id: "999", funnel_id: "916712", status: "won", owner_id: 1007805, owner_name: "Paulo", origin: "outbound", end_time: "2026-12-05T15:00:00Z", closed_at: "2026-12-05T15:00:00Z", data_real_evento: null };
-const dia = (rows, op) => ltv(rows, "both", "custom", "2026-12-01", "2026-12-31", "2026-12-06", op);
+const dia = (rows, op) => ltv(rows, "both", "custom", "2026-12-01", "2026-12-31", "2026-12-06", undefined, op);
 for (const [pag, fn] of [["celular/PC", ltvM], ["telão", ltvT]]) {
 ltv = fn;
 test(pag + ": sem opts.vd (Vendas, rosca, ranking): venda direta NÃO entra", () => {
@@ -56,7 +56,7 @@ test(pag + ": data_real_evento manda sobre end_time", () => {
 test(pag + ": fora do período, valor 0, perdido e filtro de origem: não contam", () => {
   assert.equal(dia([{ ...vd, end_time: "2026-11-20T10:00:00Z", closed_at: "2026-11-20T10:00:00Z" }], { vd: true }).vd.cont, 0);
   assert.equal(dia([{ ...vd, value: 0 }, { ...vd, id: 3, status: "lost" }], { vd: true }).vd.cont, 0);
-  assert.equal(ltv([vd], "inbound", "custom", "2026-12-01", "2026-12-31", "2026-12-06", { vd: true }).vd.cont, 0);
+  assert.equal(ltv([vd], "inbound", "custom", "2026-12-01", "2026-12-31", "2026-12-06", undefined, { vd: true }).vd.cont, 0);
 });
 test(pag + ": sem nenhuma venda direta: zero, sem quebrar", () => {
   const r = dia([posv], { vd: true }); assert.equal(r.kpis.vdCont, 0); assert.equal(r.kpis.vdValor, 0); assert.deepEqual(r.vd.lista, []); assert.equal(r.kpis.ganhoValorTotal, 1000);
@@ -88,4 +88,16 @@ test("SDR: venda direta fica FORA da conversão (principal e geral) e da conta d
   assert.equal(com.qc, sem.q);
   const e1 = SDR2._core.agrega(SDR2._core.prep(comum, {}), "2026-12-01", "2026-12-31");
   assert.equal(e1.conv, 0.5);
+});
+
+test("SDR: venda direta fica FORA de Finalizados e Iniciados (cartão, conferência e série)", () => {
+  const mk = (id, dono, st, valor) => ({ id, funnel_id: "916713", owner_id: dono, status: st, end_time: "2026-12-04T15:00:00Z", lost_at: "2026-12-04T15:00:00Z", created_at: "2026-12-02T15:00:00Z", origin: "inbound", stage_name: "Q", stage_id: 1, value: valor });
+  const per = { from: "2026-12-01", to: "2026-12-31" };
+  const sem = SDR2._core.prep([mk(1, 976405, "won", 0), mk(2, 976405, "lost", 0)], {});
+  const com = SDR2._core.prep([mk(1, 976405, "won", 0), mk(2, 976405, "lost", 0), mk(3, 1007805, "won", 2300)], {});
+  const cSem = SDR2._core.conferir(sem, null, per).fin, cCom = SDR2._core.conferir(com, null, per).fin;
+  assert.equal(cCom.cartao, cSem.cartao); assert.equal(cCom.partes, cSem.partes); assert.equal(cCom.direto, cSem.direto);
+  assert.equal(SDR2._core.iniDia(com.find(l => l.id === 3), {}), null);
+  const f = r => SDR2._core.serieIniFin(r, {}, per.from, per.to, "d").baldes.reduce((s, b) => s + b.f, 0);
+  assert.equal(f(com), f(sem));
 });
