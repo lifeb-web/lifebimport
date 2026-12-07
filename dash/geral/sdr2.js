@@ -228,6 +228,7 @@
   }
   function noPeriodo(d, from, to) { return d.data && d.data >= from && d.data <= to; }
 
+  function qcN(won) { var n = 0; won.forEach(function (d) { if (!d.vd) n++; }); return n; }
   function agrega(rows, from, to) {
     var won = [], lostM = [], lostS = [], lostD = [], ong = [], fim = [], fila = [];
     var iniMap = S && S.ini && S.ini.map && !S.ini.parcial ? S.ini.map : null; // 04/11: sem a leitura dos marcadores não dá para separar a fila de espera: mantém o comportamento antigo
@@ -246,8 +247,12 @@
     return {
       won: won, lostM: lostM, lostS: lostS, lostD: lostD, ong: ong, fim: fim, fila: fila,
       q: won.length, pm: lostM.length, ps: lostS.length, pd: lostD.length,
-      conv: (won.length + lostM.length) > 0 ? won.length / (won.length + lostM.length) : null,
-      convGeral: (won.length + lostM.length + lostS.length) > 0 ? won.length / (won.length + lostM.length + lostS.length) : null,
+      // 06/12 REGRA: a venda direta do Paulo entra SÓ em Qualificados (q) e no detalhe "dos quais N vendas diretas". Fica FORA da Conversão
+      // (principal e geral): não existe "iniciado" correspondente e os perdidos do Paulo não entram na aba, então contá-la inflaria a taxa.
+      // qc = qualificados da conta de conversão (sem venda direta). Também não entra em Finalizados nem em Iniciados (finTotal, série, conferência e lista usam qc / !d.vd).
+      qc: won.length - won.filter(function (d) { return d.vd; }).length,
+      conv: (qcN(won) + lostM.length) > 0 ? qcN(won) / (qcN(won) + lostM.length) : null,
+      convGeral: (qcN(won) + lostM.length + lostS.length) > 0 ? qcN(won) / (qcN(won) + lostM.length + lostS.length) : null,
       vdN: won.filter(function (d) { return d.vd; }).length, vdValor: won.reduce(function (s, d) { return s + (d.vd ? d.valor : 0); }, 0),
       diasN: dias.length, diasMedia: dias.length ? soma / dias.length : null, diasMed: med,
       migradosGanhos: won.filter(function (d) { return d.migrado && d.dias == null; }).length,
@@ -258,10 +263,10 @@
   function porEtapa(rows, from, to) {
     var res = {};
     Object.keys(CFG.funis).forEach(function (fid) { res[fid] = {}; });
-    function get(d) { var m = res[d.funil]; return m[d.etapa] || (m[d.etapa] = { nome: d.etapa, ord: ordemEtapa(d.etapa), agora: 0, q: 0, pm: 0, ps: 0, pd: 0 }); }
+    function get(d) { var m = res[d.funil]; return m[d.etapa] || (m[d.etapa] = { nome: d.etapa, ord: ordemEtapa(d.etapa), agora: 0, q: 0, qc: 0, pm: 0, ps: 0, pd: 0 }); }
     rows.forEach(function (d) {
       if (d.status === 'ongoing') { if (!d.congelado) get(d).agora++; }
-      else if (d.status === 'won' && noPeriodo(d, from, to)) get(d).q++;
+      else if (d.status === 'won' && noPeriodo(d, from, to)) { get(d).q++; if (!d.vd) get(d).qc++; } // qc: sem venda direta (conversão)
       else if (d.status === 'lost' && noPeriodo(d, from, to)) { if (d.dup) get(d).pd++; else if (d.sistema) get(d).ps++; else get(d).pm++; }
     });
     var out = {};
@@ -413,6 +418,7 @@
   // FINALIZADO = saiu da cadência no período, pela data real do evento (data_real_evento, senão end_time; nunca won_at):
   //  Qualificado (ganho) + Perdido pelo SDR + Cadência esgotada + Duplicado. Duplicado não é decisão do SDR (fora da conversão), mas o lead saiu da cadência: conta como finalizado.
   function iniDia(d, map) {
+    if (d.vd) return null; // venda direta do Paulo não é lead iniciado em cadência
     var m = map && map[d.id];
     if (m) return { dia: m, fonte: 'marcador' };
     if (d.funil === CFG.funilInbound && d.criada && !d.migrado) return { dia: d.criada, fonte: 'criacao' };
@@ -433,12 +439,13 @@
     });
     return { lista: lista, n: lista.length, outN: outN, inN: inN, marc: marc, cria: cria, semOut: semOut, abertos: abertos };
   }
-  function finTotal(a) { return a ? a.q + a.pm + a.ps + a.pd : null; }
+  // 06/12: venda direta (d.vd) NÃO é finalizado (não tem iniciado correspondente): usa qc, não q.
+  function finTotal(a) { return a ? a.qc + a.pm + a.ps + a.pd : null; }
   function serieIniFin(base, map, from, to, gran) {
     var hoje = hojeBRT(), ate = to < hoje ? to : hoje, datas = [];
     base.forEach(function (d) {
       var i = iniDia(d, map); if (i && i.dia >= from && i.dia <= ate) datas.push(i.dia);
-      if ((d.status === 'won' || d.status === 'lost') && noPeriodo(d, from, ate)) datas.push(d.data);
+      if (((d.status === 'won' && !d.vd) || d.status === 'lost') && noPeriodo(d, from, ate)) datas.push(d.data);
     });
     if (!datas.length) return { baldes: [], gran: gran, de: from, ate: ate };
     datas.sort();
@@ -453,7 +460,7 @@
     base.forEach(function (d) {
       var i = iniDia(d, map);
       if (i && i.dia >= de && i.dia <= ate) { var b = idx[chave(i.dia)]; if (b) b.i++; }
-      if ((d.status === 'won' || d.status === 'lost') && noPeriodo(d, de, ate)) { var b2 = idx[chave(d.data)]; if (b2) b2.f++; }
+      if (((d.status === 'won' && !d.vd) || d.status === 'lost') && noPeriodo(d, de, ate)) { var b2 = idx[chave(d.data)]; if (b2) b2.f++; }
     });
     return { baldes: baldes, gran: gran, de: de, ate: ate };
   }
@@ -465,10 +472,10 @@
       if (d.status !== 'won' && d.status !== 'lost') return;
       if (!d.data) { semData++; return; }
       if (d.data < per.from || d.data > per.to) return;
-      if (d.status === 'won') wDir++; else lDir++;
+      if (d.status === 'won') { if (!d.vd) wDir++; } else lDir++;
     });
     var ag = agrega(rows, per.from, per.to);
-    out.fin = { cartao: finTotal(ag), partes: ag.q + ag.pm + ag.ps + ag.pd, q: ag.q, pm: ag.pm, ps: ag.ps, pd: ag.pd, direto: wDir + lDir, wDir: wDir, lDir: lDir, perdasTab: ag.pm + ag.ps + ag.pd, semData: semData };
+    out.fin = { cartao: finTotal(ag), partes: ag.qc + ag.pm + ag.ps + ag.pd, q: ag.qc, pm: ag.pm, ps: ag.ps, pd: ag.pd, direto: wDir + lDir, wDir: wDir, lDir: lDir, perdasTab: ag.pm + ag.ps + ag.pd, semData: semData };
     if (ini) {
       var byId = {}; rows.forEach(function (d) { byId[d.id] = d; });
       var ag2 = agregaIni(rows, ini.map, per.from, per.to);
@@ -732,13 +739,13 @@
   var TIP_FIN = 'Leads que saíram da cadência no período, pela data real do evento (nunca a data de ganho antiga): qualificados (ganho) + perdidos pelo SDR + cadência esgotada + duplicados. O duplicado não é decisão do SDR e fica fora da conversão, mas o lead saiu da cadência, por isso conta aqui. Segue todos os filtros da aba.';
   function chipFinalizados(r) {
     var a = r.ag, p = r.agAnt, tot = finTotal(a);
-    var comp = num(a.q) + ' qualif. · ' + num(a.pm) + ' perd. · ' + num(a.ps) + ' esgot. · ' + num(a.pd) + ' dup.';
+    var comp = num(a.qc) + ' qualif. · ' + num(a.pm) + ' perd. · ' + num(a.ps) + ' esgot. · ' + num(a.pd) + ' dup.';
     return chip('Finalizados ⓘ', num(tot), comp, { tip: TIP_FIN + ' Composição: ' + comp + '.', go: 'fin', delta: delta(tot, p ? finTotal(p) : null) });
   }
 
   function htmlKpis(r) {
     var a = r.ag, p = r.agAnt;
-    var convPct = a.conv == null ? 'n/d' : pct(a.q, a.q + a.pm);
+    var convPct = a.conv == null ? 'n/d' : pct(a.qc, a.qc + a.pm);
     var convPrev = p && p.conv != null ? p.conv : null;
     var convDelta = '';
     if (convPrev != null && a.conv != null) {
@@ -752,7 +759,7 @@
     return chipIniciados(r) + chipFinalizados(r) +
       chip('Qualificados', num(a.q), 'ganhos no funil SDR · dos quais <b>' + a.vdN + '</b> ' + (a.vdN === 1 ? 'venda direta' : 'vendas diretas') + ', ' + moneyBR(a.vdValor), { go: 'won', delta: delta(a.q, p ? p.q : null) }) +
       chip('Perdidos pelo SDR', num(a.pm), 'decisão do SDR (conta na conversão; sem duplicados)', { go: 'lostM', delta: delta(a.pm, p ? p.pm : null) }) +
-      chip('Conversão ⓘ', convPct, 'sem esgotada e duplicados · geral: <b>' + (a.convGeral == null ? 'n/d' : pct(a.q, a.q + a.pm + a.ps)) + '</b>',
+      chip('Conversão ⓘ', convPct, 'sem esgotada e duplicados · geral: <b>' + (a.convGeral == null ? 'n/d' : pct(a.qc, a.qc + a.pm + a.ps)) + '</b>',
         { tip: 'Principal: qualificados ÷ (qualificados + perdidos pelo SDR). Fora da conta: cadência esgotada (recuperável) e perdidos com motivo Duplicado (não é decisão do SDR). Geral: inclui também a cadência esgotada; duplicados ficam fora das duas.', delta: convDelta }) +
       chip('Cadência esgotada', num(a.ps), 'sistema, recuperável (fora da conversão)', { cinza: true, go: 'lostS' }) +
       chip('Em cadência agora', num(a.ong.length), 'iniciados, nas etapas D1 a D10' + (a.fila && a.fila.length ? ' · fora ' + num(a.fila.length) + ' na fila de espera' : ''), { go: 'ong' }) +
@@ -912,7 +919,7 @@
   function htmlCruzada(r) {
     function linha(c) {
       var a = c.a;
-      var conv = (a.q + a.pm) ? pct(a.q, a.q + a.pm) : 'n/d';
+      var conv = (a.qc + a.pm) ? pct(a.qc, a.qc + a.pm) : 'n/d';
       function cel(v, cls) { return '<td class="' + (v ? (cls || '') : 'z') + '">' + (v ? num(v) : '·') + '</td>'; }
       return '<tr data-go="' + c.tipo + ':' + c.key + '"><td title="' + esc(c.label) + '"><i class="s2-dot" style="background:' + c.cor + ';margin-right:5px"></i>' + esc(c.label) + '</td>' +
         cel(a.q, 'qc') + cel(a.pm, 'pc') + cel(a.ps, 'gc') + cel(a.pd, 'gc') + '<td>' + conv + '</td>' + cel(a.ong.length) + '</tr>';
@@ -1235,7 +1242,7 @@
   function lista(kind) {
     var a = S.last.ag;
     if (kind === 'ini') return (S.last.ini ? S.last.ini.a.lista : []).map(function (x) { return Object.assign({}, x.d, { data: x.dia, rot: 'iniciado em' + (x.fonte === 'criacao' ? ' (criação)' : '') }); });
-    if (kind === 'fin') return [].concat(a.won, a.lostM, a.lostS, a.lostD).map(function (d) { return Object.assign({}, d, { rot: 'finalizado em' }); });
+    if (kind === 'fin') return [].concat(a.won.filter(function (d) { return !d.vd; }), a.lostM, a.lostS, a.lostD).map(function (d) { return Object.assign({}, d, { rot: 'finalizado em' }); });
     return kind === 'won' ? a.won : kind === 'lostM' ? a.lostM : kind === 'lostS' ? a.lostS : kind === 'lostD' ? a.lostD : kind === 'ong' ? a.ong : kind === 'fim' ? a.fim : [];
   }
   var TIT = { ini: 'Iniciados', fin: 'Finalizados', won: 'Qualificados', lostM: 'Perdidos pelo SDR', lostS: 'Cadência esgotada', lostD: 'Duplicados (fora da conta)', ong: 'Em cadência agora', fim: 'Fim da cadência (aguardando)' };

@@ -1043,7 +1043,7 @@ body.tv-grande .rv-k-val{font-size:19px}
 </style>
 <!-- Dossiê do SDR (Fase 1): padrão da aba SDR; ?sdr=1 volta à aba antiga -->
 <link rel="stylesheet" href="legivel.css?v=20261109b">
-<script>if (true) document.write('<script src="../sdr2.js?v=20261111a"><\/script>');</script>
+<script>if (true) document.write('<script src="../sdr2.js?v=20261206vd"><\/script>');</script>
 <script>if (true) document.write('<script src="../agentes.js?v=20261111a"><\/script>');</script>
 <script>if (true) document.write('<script src="../rfm.js?v=20261109a"><\/script>');</script>
 <script src="../dados.js?v=20261117a"></script><!-- 17/11: política de dados compartilhada com o painel (retentativas, faixa de estado, recuperação) -->
@@ -2126,6 +2126,19 @@ const ACQ_STAGE_IDS = new Set(['3771722', '3771723', '3771724', '3771725']);
 // em nenhum conjunto → não conta em lugar nenhum"), mas nenhum negócio real
 // tinha chegado até essas etapas até hoje. Adiciona as 2 etapas que faltavam.
 const REATIVACAO75_STAGE_IDS = new Set(['3872291', '3872292', '3872293']);
+// >>> VENDA_DIRETA_REGRA (06/12/2026, decisão do Robert) — copiada de bia-dash-sync-v2/src/deals_sync.js (ehVendaDireta) e de sdr2.js; mudou aqui, mude lá.
+// Venda direta do Paulo (SDR de Sucesso do Cliente): negócio do funil SDR (916712/916713) GANHO, dono Paulo (1007805) e valor > 0
+// (o Ganho normal de "passar ao representante" grava valor 0; só a venda direta grava o valor do pedido).
+// Na aba LTV conta como reposição com a etiqueta "venda direta · Paulo"; na aba Vendas NÃO entra; no SDR continua sendo 1 qualificado do Paulo.
+const VENDA_DIRETA_FUNIS_ = ['916712', '916713'];
+const VENDA_DIRETA_DONO_ = '1007805';
+function ehVendaDireta(d) {
+  if (!d) return false;
+  const f = d.funnel_id == null ? '' : String(d.funnel_id);
+  const o = d.owner_id == null ? '' : String(d.owner_id);
+  return VENDA_DIRETA_FUNIS_.indexOf(f) >= 0 && d.status === 'won' && o === VENDA_DIRETA_DONO_ && parseFloat(d.value) > 0;
+}
+// <<< VENDA_DIRETA_REGRA
 const POSVENDA_STAGE_IDS = new Set(['3861835', '3861836', '3861837', ...REATIVACAO75_STAGE_IDS]);
 const LTV_STAGES = {
   '3872291': { name: 'Reativação +75 Dias', color: 'amber', seq: 0 },
@@ -2505,7 +2518,7 @@ function computeDashboardData(allRows, originFilter, periodType, customFrom, cus
 // _rawDeals já buscado (zero fetch novo), mesma assinatura, mesmo filtro de
 // período/origem/frozen; só troca o conjunto de stage_id e o vocabulário de
 // etapa (LTV_STAGES). Criado 25-26/08 junto do fix de conversão acima.
-function computeLtvData(allRows, originFilter, periodType, customFrom, customTo, todayStr, corteExt) {
+function computeLtvData(allRows, originFilter, periodType, customFrom, customTo, todayStr, corteExt, opts) {
   const period = getPeriodDatesClient(periodType, customFrom, customTo, todayStr);
   const periodFrom = new Date(period.from + 'T00:00:00');
   const periodTo = new Date(period.to + 'T23:59:59');
@@ -2556,14 +2569,42 @@ function computeLtvData(allRows, originFilter, periodType, customFrom, customTo,
     r.conversao = rl > 0 ? Math.round((r.ganhoCont / rl) * 1000) / 10 : null;
   });
 
+  // 06/12 VENDA DIRETA DO PAULO: só quando opts.vd (aba LTV). Entra SEPARADA: o funil, a conversão, o ticket e o ranking dos
+  // representantes ficam como eram; somam no total ganho (hero/lista) com a etiqueta "venda direta · Paulo". Data = data_real_evento,
+  // senão end_time (nunca won_at). Respeita o filtro de origem como qualquer ganho.
+  const vdLista = [];
+  if (opts && opts.vd) {
+    allRows.forEach(d => {
+      if (!ehVendaDireta(d)) return;
+      if (originFilter !== 'both' && d.origin !== originFilter) return;
+      const raw = d.data_real_evento ? d.data_real_evento + 'T12:00:00Z' : (d.end_time || d.closed_at);
+      if (!raw) return;
+      const t = new Date(raw);
+      if (isNaN(t) || t < periodFrom || t > periodTo) return;
+      vdLista.push({
+        id: d.id, title: d.title || '(sem título)', value: parseFloat(d.value) || 0,
+        repId: d.owner_id || null, rep: d.owner_name || 'Paulo',
+        closedAt: String(raw).substring(0, 10), closedAtRaw: raw, _origin: d.origin || null, vd: true
+      });
+    });
+  }
+  const vdValor = vdLista.reduce((s, x) => s + x.value, 0);
+  result.kpis.vdCont = vdLista.length;
+  result.kpis.vdValor = vdValor;
+  // kpis.ganhoCont/ganhoValor ficam PUROS (funil, linha Ganhos do funil, conversão e ranking não mudam); o total com venda direta vai em *Total.
+  result.kpis.ganhoContTotal = result.kpis.ganhoCont + vdLista.length;
+  result.kpis.ganhoValorTotal = result.kpis.ganhoValor + vdValor;
+  const recentWonTodos = vdLista.length ? result.recentWon.concat(vdLista).sort((a, b) => b.closedAt.localeCompare(a.closedAt)) : result.recentWon;
+
   return {
     ok: true,
     kpis: result.kpis,
     funnel: result.funnel,
     reps: result.reps,
     deals: result.deals,
-    recentWon: result.recentWon,
+    recentWon: recentWonTodos,
     recentLost: result.recentLost,
+    vd: { cont: vdLista.length, valor: vdValor, lista: vdLista },
     period,
     truncated: false,
     updatedAt: new Date().toISOString()
@@ -3038,7 +3079,7 @@ function pzBd_() {
     if (vis === 'ciclo') {
       const g = { c1: { label: 'Reposição #1', color: '#0e9aa0' }, c2: { label: 'Reposição #2', color: '#eda100' }, c3: { label: 'Reposição #3 ou mais', color: '#704B9B' }, c0: { label: 'Sem número do ciclo', color: '#9a96a8' } };
       const acc = { c1: [0, 0], c2: [0, 0], c3: [0, 0], c0: [0, 0] };
-      (d.recentWon || []).forEach(w => { const m = /Reposi[cç][aã]o\s*#\s*(\d+)/i.exec(w.title || ''); const k = m ? (+m[1] >= 3 ? 'c3' : (+m[1] === 2 ? 'c2' : 'c1')) : 'c0'; acc[k][0] += pzNum_(w.value); acc[k][1]++; });
+      (d.recentWon || []).forEach(w => { if (w.vd) return; /* venda direta fica fora da rosca (06/12) */ const m = /Reposi[cç][aã]o\s*#\s*(\d+)/i.exec(w.title || ''); const k = m ? (+m[1] >= 3 ? 'c3' : (+m[1] === 2 ? 'c2' : 'c1')) : 'c0'; acc[k][0] += pzNum_(w.value); acc[k][1]++; });
       return pzFecha_({ canais: ['c1', 'c2', 'c3', 'c0'].map(k => ({ key: k, label: g[k].label, color: g[k].color, tx: pzEscuro_(g[k].color), sub: '', valor: acc[k][0], cont: acc[k][1] })).filter(c => c.cont > 0) });
     }
     const reps = (d.reps || []).filter(r => pzNum_(r.ganhoValor) > 0 || pzNum_(r.ganhoCont) > 0).slice();
@@ -5606,14 +5647,14 @@ function renderLtvIfPossible_() {
   if (!_ltvViewActive || !_rawDeals || !_data || !_data.period) return;
   const today = todayLocalStr();
   const effPeriodType = _period === 'month_pick' ? 'custom' : _period;
-  const ltv = computeLtvData(_rawDeals, _originMode, effPeriodType, _customFrom, _customTo, today);
+  const ltv = computeLtvData(_rawDeals, _originMode, effPeriodType, _customFrom, _customTo, today, undefined, { vd: true });
   _ltvData = ltv;
   renderLtvSectionTelao(ltv);
   // 17/09 (mesmo achado do mobile) — hero/KPIs de Vendas/Ads já tinham seta
   // "vs período anterior" (renderDeltas()); LTV nunca ganhou o mesmo no topo.
   const isTotalPeriod = ltv.period.type === 'total';
   const prevRange = isTotalPeriod ? null : prevRangeOf(ltv.period);
-  const prevLtv = isTotalPeriod ? null : computeLtvData(_rawDeals, _originMode, 'custom', prevRange.from, prevRange.to, today);
+  const prevLtv = isTotalPeriod ? null : computeLtvData(_rawDeals, _originMode, 'custom', prevRange.from, prevRange.to, today, undefined, { vd: true });
   renderLtvDeltas(ltv.kpis, prevLtv && prevLtv.kpis);
 }
 
@@ -5625,7 +5666,7 @@ function renderLtvDeltas(k, prev) {
     el('ltv-k-leads-delta').innerHTML = '';
     return;
   }
-  el('ltv-hero-delta').innerHTML = deltaHTML(pctDelta(k.ganhoValor, prev.ganhoValor));
+  el('ltv-hero-delta').innerHTML = deltaHTML(pctDelta(k.ganhoValorTotal, prev.ganhoValorTotal));
   el('ltv-k-conv-delta').innerHTML = kcDeltaHTML(pctDelta(k.conversao, prev.conversao));
   el('ltv-k-leads-delta').innerHTML = kcDeltaHTML(pctDelta(k.leadsNoPeriodo, prev.leadsNoPeriodo));
 }
@@ -5636,11 +5677,28 @@ function renderLtvDeltas(k, prev) {
 // de duplicar CSS/markup novo. Ranking e feed aqui não abrem modal (só
 // Vendas tem openRepModal/openWonModal/etc. hoje) — linhas de negócio
 // continuam clicáveis de verdade pro Agendor (feed-row já é <a href>).
+// 06/12 venda direta do Paulo (mesma regra do celular/PC): linha própria ao fim do ranking de reposição; sempre aparece, 0 sem quebrar.
+function ltvVendaDiretaRowTelao_(vd) {
+  const n = vd ? vd.cont : 0, v = vd ? vd.valor : 0;
+  return `
+      <div class="lb-row" id="ltv-vd-row" style="cursor:default">
+        <div class="lb-top-row">
+          <span class="lb-rank">—</span>
+          <span class="lb-name">Venda direta · Paulo</span>
+          <span class="lb-conv"></span>
+          <div class="pipeline-cell"><span class="pipeline-val">Sucesso do Cliente</span></div>
+          <span class="lb-num">${fmtMoney(v)}</span>
+          <span class="lb-num" style="min-width:36px"></span>
+        </div>
+        <div class="lb-sub"><span>Vendas diretas <b>${n}</b></span><span>Conta como reposição, fora do ranking</span></div>
+      </div>`;
+}
 function renderLtvSectionTelao(d) {
   const k = d.kpis;
   pzLtvDado_(d);
-  el('ltv-hero-val').textContent = fmtMoney(k.ganhoValor);
-  el('ltv-hero-sub').textContent = k.ganhoCont + ' negócio' + (k.ganhoCont !== 1 ? 's' : '');
+  el('ltv-hero-val').textContent = fmtMoney(k.ganhoValorTotal);
+  el('ltv-hero-sub').textContent = k.ganhoContTotal + ' negócio' + (k.ganhoContTotal !== 1 ? 's' : '') +
+    (k.vdCont > 0 ? ' · inclui ' + k.vdCont + ' venda' + (k.vdCont !== 1 ? 's' : '') + ' direta' + (k.vdCont !== 1 ? 's' : '') + ' do Paulo (' + fmtMoney(k.vdValor) + ')' : '');
   if (d.period) {
     const buckets = sparkBuckets(d.recentWon, d.period.from, d.period.to);
     el('ltv-hero-spark').innerHTML = sparklineSVG(buckets, '#E92085');
@@ -5768,10 +5826,10 @@ function renderLtvSectionTelao(d) {
           <span>Ciclos <b>${r.leadsNoPeriodo || 0}</b></span>
         </div>
       </div>`;
-  }).join('');
+  }).join('') + ltvVendaDiretaRowTelao_(d.vd);
   autoScrollIfNeeded('ltv-lb-rows');
 
-  el('ltv-won-total').textContent = fmtMoney(k.ganhoValor);
+  el('ltv-won-total').textContent = fmtMoney(k.ganhoValorTotal);
   el('ltv-won-rows').innerHTML = d.recentWon.length === 0
     ? '<div class="feed-empty">Nenhuma recompra fechada no período</div>'
     : d.recentWon.slice(0, 300).map(x => `
@@ -5779,7 +5837,7 @@ function renderLtvSectionTelao(d) {
         <div class="feed-dot fd-green"></div>
         <div class="feed-info">
           <div class="feed-co"><span class="og-title-text">${escHtml(x.title)}</span>${originBadge(x._origin)}</div>
-          <div class="feed-rep">${escHtml(x.rep||'—')}</div>
+          <div class="feed-rep">${x.vd ? 'venda direta · Paulo' : escHtml(x.rep||'—')}</div>
         </div>
         <div class="feed-right">
           <div class="feed-val won">${fmtMoney(x.value)}</div>
