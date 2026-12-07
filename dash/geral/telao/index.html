@@ -414,7 +414,7 @@ body.ag-ana #bia-status,body.ag-ana #bia-periodo-aviso,body.ag-ana #bia-hero-row
    de um jeito pior ainda. Voltou pro empilhado (única disposição que
    cabe de largura em qualquer tela) — a altura curta é resolvida
    abaixo, dentro do próprio @media(max-height:860px). */
-.hero-repo-row{display:flex;flex-direction:column;gap:2px;font-size:11px;font-weight:700;color:var(--muted);overflow:hidden}
+.hero-repo-row{display:flex;flex-direction:row;flex-wrap:wrap;column-gap:8px;row-gap:1px;font-size:11px;font-weight:700;color:var(--muted);overflow:hidden}/* 07/12: 3 itens (reposição, venda direta, total) em 2 linhas */
 .hero-repo-item b{color:var(--text);font-weight:800;font-variant-numeric:tabular-nums}
 .hero-repo-total b{color:var(--purple)}
 .delta{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px}
@@ -1046,6 +1046,7 @@ body.tv-grande .rv-k-val{font-size:19px}
 <script>if (true) document.write('<script src="../sdr2.js?v=20261206vd"><\/script>');</script>
 <script>if (true) document.write('<script src="../agentes.js?v=20261111a"><\/script>');</script>
 <script>if (true) document.write('<script src="../rfm.js?v=20261109a"><\/script>');</script>
+<script>if (true) document.write('<script src="../cs.js?v=20261207a"><\/script>');</script><!-- 07/12: aba Sucesso do Cliente + filtro de vendas por SDR (mesmo motor do celular) -->
 <script src="../dados.js?v=20261117a"></script><!-- 17/11: política de dados compartilhada com o painel (retentativas, faixa de estado, recuperação) -->
 </head>
 <body>
@@ -1070,9 +1071,16 @@ body.tv-grande .rv-k-val{font-size:19px}
       <button class="ochip" data-v="ltv" onclick="setView(this)">LTV</button>
       <button class="ochip" data-v="rfm" onclick="setView(this)">RFM</button>
       <button class="ochip" data-v="sdr" onclick="setView(this)">SDR</button>
+      <button class="ochip" data-v="cs" onclick="setView(this)" title="Sucesso do Cliente (Paulo)">SUCESSO</button>
       <button class="ochip" data-v="ads" onclick="setView(this)">ADS</button>
       <button class="ochip" data-v="ga4" onclick="setView(this)">GA4</button>
       <button class="ochip" data-v="bia" onclick="setView(this)">AGENTES</button>
+    </div>
+    <div class="oseg" id="sdr-seg" title="Separar as vendas por SDR que qualificou o lead (ligação por nome)">
+      <button class="ochip active" data-s="todos" onclick="setSdrFiltro(this)">Todos os SDRs</button>
+      <button class="ochip" data-s="976405" onclick="setSdrFiltro(this)">Felipe</button>
+      <button class="ochip" data-s="1007805" onclick="setSdrFiltro(this)">Paulo</button>
+      <button class="ochip" data-s="outros" onclick="setSdrFiltro(this)">Sem SDR</button>
     </div>
   </div>
 
@@ -1132,6 +1140,7 @@ body.tv-grande .rv-k-val{font-size:19px}
       </div>
       <div class="hero-repo-row" id="hero-repo-row" style="display:none">
         <span class="hero-repo-item">+ Reposições <b id="hero-repo-val">—</b></span>
+        <span class="hero-repo-item" id="hero-vd-item" title="Venda direta do Paulo (SDR de Sucesso do Cliente), fora do ranking e da rosca">+ Venda direta Paulo <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
         <span class="hero-repo-item hero-repo-total">Total <b id="hero-repo-total-val">—</b></span>
       </div>
     </div>
@@ -1297,6 +1306,7 @@ body.tv-grande .rv-k-val{font-size:19px}
   <div id="s2-root" style="display:none"></div>
   <div id="ag-root" style="display:none"></div>
   <div id="rf-root" style="display:none"></div>
+  <div id="cs-root" style="display:none"></div><!-- Sucesso do Cliente (07/12): cs.js -->
 
   <div id="sdr-main">
     <div id="sdr-col-left">
@@ -2849,10 +2859,10 @@ function renderOrigem_(d) {
   try {
     if (!_rawDeals || !d || !d.period) return;
     const today = todayLocalStr();
-    const bd = computeOrigemBreakdown(_rawDeals, d.period.from, d.period.to, today);
+    const bd = computeOrigemBreakdown(_rowsSdr_(), d.period.from, d.period.to, today);
     const isTotal = d.period.type === 'total';
     let prev = null;
-    if (!isTotal) { const pr = prevRangeOf(d.period); prev = computeOrigemBreakdown(_rawDeals, pr.from, pr.to, today); }
+    if (!isTotal) { const pr = prevRangeOf(d.period); prev = computeOrigemBreakdown(_rowsSdr_(), pr.from, pr.to, today); }
     _origemData = { bd, prev, isTotal };
     // anima a entrada só quando o dado mudou de verdade (troca de período, venda
     // nova...) — o poll de 20s repinta sem animar, senão o telão ficaria piscando.
@@ -4565,7 +4575,7 @@ let _originMode = 'both';
 // mês) igual pedido agora.
 const UI_STATE_KEY = 'dash_geral_telao_ui_state_v1';
 function _currentViewName_() {
-  return _ltvViewActive ? 'ltv' : _rfmViewActive ? 'rfm' : _sdrViewActive ? 'sdr' : _adsViewActive ? 'ads' : _ga4ViewActive ? 'ga4' : _biaViewActive ? 'bia' : 'vendas';
+  return _ltvViewActive ? 'ltv' : _csViewActive ? 'cs' : _rfmViewActive ? 'rfm' : _sdrViewActive ? 'sdr' : _adsViewActive ? 'ads' : _ga4ViewActive ? 'ga4' : _biaViewActive ? 'bia' : 'vendas';
 }
 function saveUiState_() {
   try {
@@ -4800,7 +4810,7 @@ function setOrigin(btn) {
   // reproduzido ao vivo via CDP). Trocado pra 1 flag "estou em Vendas" em
   // vez de enumerar cada aba não-Vendas — não quebra de novo se uma aba
   // nova aparecer no futuro.
-  const _emVendas = !_ltvViewActive && !_rfmViewActive && !_sdrViewActive && !_adsViewActive && !_ga4ViewActive && !_biaViewActive;
+  const _emVendas = !_ltvViewActive && !_rfmViewActive && !_csViewActive && !_sdrViewActive && !_adsViewActive && !_ga4ViewActive && !_biaViewActive;
   if (_emVendas) {
     el('h-title-text').textContent = label;
     el('footer-mode').textContent = label;
@@ -5073,9 +5083,9 @@ async function loadData(force, silent) {
     // mpSelectMonth() (mesma tradução que periodQuery() fazia antes da
     // migração pro Supabase).
     const effPeriodType = _period === 'month_pick' ? 'custom' : _period;
-    const curr = computeDashboardData(_rawDeals, _originMode, effPeriodType, _customFrom, _customTo, today);
+    const curr = computeDashboardData(_rowsSdr_(), _originMode, effPeriodType, _customFrom, _customTo, today);
     let ibData = null;
-    if (_originMode === 'both') ibData = computeDashboardData(_rawDeals, 'inbound', effPeriodType, _customFrom, _customTo, today);
+    if (_originMode === 'both') ibData = computeDashboardData(_rowsSdr_(), 'inbound', effPeriodType, _customFrom, _customTo, today);
     else if (_originMode === 'inbound') ibData = curr;
 
     // Período anterior (mesmo tamanho de janela) só pra delta — cálculo local,
@@ -5086,10 +5096,10 @@ async function loadData(force, silent) {
     // uma janela antes mesmo da conta existir.
     const isTotalPeriod = curr.period.type === 'total';
     const prevRange = isTotalPeriod ? null : prevRangeOf(curr.period);
-    const prev = isTotalPeriod ? null : computeDashboardData(_rawDeals, _originMode, 'custom', prevRange.from, prevRange.to, today);
+    const prev = isTotalPeriod ? null : computeDashboardData(_rowsSdr_(), _originMode, 'custom', prevRange.from, prevRange.to, today);
     let prevIbData = null;
     if (!isTotalPeriod) {
-      if (_originMode === 'both') prevIbData = computeDashboardData(_rawDeals, 'inbound', 'custom', prevRange.from, prevRange.to, today);
+      if (_originMode === 'both') prevIbData = computeDashboardData(_rowsSdr_(), 'inbound', 'custom', prevRange.from, prevRange.to, today);
       else if (_originMode === 'inbound') prevIbData = prev;
     }
 
@@ -5103,6 +5113,7 @@ async function loadData(force, silent) {
     renderLtvIfPossible_();
     refreshSdrIfActive_();
     refreshRfmIfActive_();
+    refreshCsIfActive_();
     refreshAdsHierarchyIfActive_();
     refreshGa4IfActive_();
     refreshBiaIfActive_();
@@ -5418,6 +5429,17 @@ let _sdrRaw = null;
 let _ltvData = null;
 let _ltvViewActive = false;
 let _rfmViewActive = false;
+let _csViewActive = false;
+// 07/12: filtro de vendas por SDR ('todos' | '976405' Felipe | '1007805' Paulo | 'outros'). 'todos' devolve o MESMO array (nenhum número muda).
+let _sdrFiltro = 'todos';
+function _rowsSdr_() { return (window.CS && _rawDeals) ? CS.filtraSdr(_rawDeals, _sdrFiltro) : _rawDeals; }
+function setSdrFiltro(btn) {
+  btn.closest('.oseg').querySelectorAll('.ochip').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  _sdrFiltro = btn.dataset.s || 'todos';
+  if (_rawDeals) loadData(false);
+}
+function sdrSegMostrar_(view) { const x = el('sdr-seg'); if (x) x.style.visibility = (view === 'vendas' || view === 'ltv') ? '' : 'hidden'; }
 let _sdrViewActive = false;
 let _sdrLoading = false;
 let _sdrLastData = null;
@@ -5549,6 +5571,17 @@ function rfmActivate_() {
   RFM.activate();
 }
 function refreshRfmIfActive_() { if (_rfmViewActive && window.RFM) RFM.render(); }
+// Sucesso do Cliente (07/12/2026): lê o MESMO _rawDeals (zero fonte nova, zero escrita); cs.js desenha (modo telão).
+function csActivate_() {
+  const r = el('cs-root'); if (!r) return;
+  if (!window.CS) { r.innerHTML = '<div class="feed-empty">Não consegui carregar o módulo do Sucesso do Cliente.</div>'; return; }
+  CS.init({ root: r, mode: 'tv', getRows: () => _rawDeals, getErr: () => window.__lbErr || null, retry: () => loadData(true),
+            getPeriod: () => (_data && _data.period) ? { from: _data.period.from, to: _data.period.to, label: (_period === 'month_pick' && _monthPickLabel) ? _monthPickLabel : _data.period.label } : null,
+            getPrev: () => (_data && _data.period && _data.period.type !== 'total') ? prevRangeOf(_data.period) : null,
+            getAtrasado: () => !!_dadosEstado_ });
+  CS.activate();
+}
+function refreshCsIfActive_() { if (_csViewActive && window.CS) CS.render(); }
 
 function setView(btn) {
   const bar = btn.closest('.oseg');
@@ -5564,6 +5597,7 @@ function setView(btn) {
   }
   _ltvViewActive = view === 'ltv';
   _rfmViewActive = view === 'rfm';
+  _csViewActive = view === 'cs';
   _sdrViewActive = view === 'sdr';
   _adsViewActive = view === 'ads';
   _ga4ViewActive = view === 'ga4';
@@ -5578,6 +5612,8 @@ function setView(btn) {
   el('sdr-main').style.display     = view === 'sdr' && !SDR2_ON ? 'grid' : 'none';
   el('s2-root').style.display      = view === 'sdr' && SDR2_ON ? 'flex' : 'none';
   el('rf-root').style.display      = view === 'rfm' ? 'flex' : 'none';
+  el('cs-root').style.display      = view === 'cs' ? 'flex' : 'none';
+  sdrSegMostrar_(view);
   el('ads-hero-row').style.display  = view === 'ads' ? 'grid' : 'none';
   el('ads-hero-row2').style.display = view === 'ads' ? 'grid' : 'none';
   el('ads-main').style.display      = view === 'ads' ? 'grid' : 'none';
@@ -5592,13 +5628,14 @@ function setView(btn) {
   // sem nunca ter tocado o filtro de origem deixava os dois textos errados
   // ("Painel Geral"/"Dados: Agendor") mesmo com uma aba de fonte diferente
   // claramente ativa.
-  const label = view === 'rfm' ? 'RFM' : view === 'ltv' ? 'LTV (Pós-venda)' : (view === 'sdr' ? 'SDR (Felipe)' : (view === 'ads' ? 'Meta Ads' : (view === 'ga4' ? 'GA4 Analytics' : (view === 'bia' ? (_agTab_ === 'ana' ? 'Agentes (Ana)' : 'Agentes (Bia)') : ORIGIN_LABELS[_originMode]))));
-  const source = (view === 'ltv' || view === 'rfm') ? 'Agendor' : (view === 'sdr' ? (SDR2_ON ? 'Agendor' : 'GS Engage') : (view === 'ads' ? 'Meta Ads' : (view === 'ga4' ? 'Google Analytics' : (view === 'bia' ? (_agTab_ === 'ana' ? 'ana-painel' : 'bia-dash-sync') : 'Agendor'))));
+  const label = view === 'cs' ? 'Sucesso do Cliente' : view === 'rfm' ? 'RFM' : view === 'ltv' ? 'LTV (Pós-venda)' : (view === 'sdr' ? 'SDR (Felipe)' : (view === 'ads' ? 'Meta Ads' : (view === 'ga4' ? 'GA4 Analytics' : (view === 'bia' ? (_agTab_ === 'ana' ? 'Agentes (Ana)' : 'Agentes (Bia)') : ORIGIN_LABELS[_originMode]))));
+  const source = (view === 'ltv' || view === 'rfm' || view === 'cs') ? 'Agendor' : (view === 'sdr' ? (SDR2_ON ? 'Agendor' : 'GS Engage') : (view === 'ads' ? 'Meta Ads' : (view === 'ga4' ? 'Google Analytics' : (view === 'bia' ? (_agTab_ === 'ana' ? 'ana-painel' : 'bia-dash-sync') : 'Agendor'))));
   el('footer-mode').textContent = label;
   el('h-title-text').textContent = label;
   el('footer-source').textContent = source;
   if (_ltvViewActive) renderLtvIfPossible_();
   if (_rfmViewActive) rfmActivate_();
+  if (_csViewActive) csActivate_();
   if (_sdrViewActive && SDR2_ON) {
     sdr2Activate_();
   } else if (_sdrViewActive) {
@@ -5647,14 +5684,14 @@ function renderLtvIfPossible_() {
   if (!_ltvViewActive || !_rawDeals || !_data || !_data.period) return;
   const today = todayLocalStr();
   const effPeriodType = _period === 'month_pick' ? 'custom' : _period;
-  const ltv = computeLtvData(_rawDeals, _originMode, effPeriodType, _customFrom, _customTo, today, undefined, { vd: true });
+  const ltv = computeLtvData(_rowsSdr_(), _originMode, effPeriodType, _customFrom, _customTo, today, undefined, { vd: true });
   _ltvData = ltv;
   renderLtvSectionTelao(ltv);
   // 17/09 (mesmo achado do mobile) — hero/KPIs de Vendas/Ads já tinham seta
   // "vs período anterior" (renderDeltas()); LTV nunca ganhou o mesmo no topo.
   const isTotalPeriod = ltv.period.type === 'total';
   const prevRange = isTotalPeriod ? null : prevRangeOf(ltv.period);
-  const prevLtv = isTotalPeriod ? null : computeLtvData(_rawDeals, _originMode, 'custom', prevRange.from, prevRange.to, today, undefined, { vd: true });
+  const prevLtv = isTotalPeriod ? null : computeLtvData(_rowsSdr_(), _originMode, 'custom', prevRange.from, prevRange.to, today, undefined, { vd: true });
   renderLtvDeltas(ltv.kpis, prevLtv && prevLtv.kpis);
 }
 
@@ -7037,14 +7074,20 @@ function renderHero(k, period, recentWon, truncated) {
 // _rawDeals já carregado pra Vendas (zero fetch novo), mesmo filtro de
 // período/origem selecionado. Só o valor bruto, sem análise — a análise de
 // verdade mora na aba LTV.
+let _vdVendas_ = []; // vendas diretas do período, usadas também no modal de ganhos
 function renderHeroRepoBreakdown_(vendasGanhoValor) {
   if (!_rawDeals) return;
   const effPeriodType = _period === 'month_pick' ? 'custom' : _period;
-  const ltv = computeLtvData(_rawDeals, _originMode, effPeriodType, _customFrom, _customTo, todayLocalStr());
+  // 07/12 (Robert #4811): venda direta do Paulo DISCRIMINADA aqui e somada ao Total; Ganho puro/funil/ranking/ticket/rosca não mudam.
+  const ltv = computeLtvData(_rowsSdr_(), _originMode, effPeriodType, _customFrom, _customTo, todayLocalStr(), undefined, { vd: true });
   const repoValor = ltv.kpis.ganhoValor || 0;
+  const vdValor = ltv.vd ? ltv.vd.valor : 0, vdN = ltv.vd ? ltv.vd.cont : 0;
+  _vdVendas_ = ltv.vd ? ltv.vd.lista : [];
   el('hero-repo-row').style.display = 'flex';
   el('hero-repo-val').textContent = fmtMoney(repoValor);
-  el('hero-repo-total-val').textContent = fmtMoney(vendasGanhoValor + repoValor);
+  el('hero-vd-val').textContent = fmtMoney(vdValor);
+  el('hero-vd-n').textContent = vdN + (vdN === 1 ? ' venda' : ' vendas');
+  el('hero-repo-total-val').textContent = fmtMoney(vendasGanhoValor + repoValor + vdValor);
 }
 
 function renderKpis(k, deals) {
@@ -7223,7 +7266,7 @@ function rankingReps_(salesReps) {
   try {
     if (typeof _rawDeals !== 'undefined' && _rawDeals) {
       const eff = _period === 'month_pick' ? 'custom' : _period;
-      repos = computeLtvData(_rawDeals, _originMode, eff, _customFrom, _customTo, todayLocalStr()).reps || [];
+      repos = computeLtvData(_rowsSdr_(), _originMode, eff, _customFrom, _customTo, todayLocalStr()).reps || [];
     }
   } catch (e) { repos = []; }
   const m = {};
@@ -7444,7 +7487,7 @@ function openStageModal(stageId, stageName) {
 // entrada já vem pré-recortada pra 1 rep só. Espelha dash/geral/index.html —
 // manter em sincronia.
 function computeRepScoped(repId) {
-  const repRows = (_rawDeals || []).filter(d => String(d.owner_id) === String(repId));
+  const repRows = (_rowsSdr_() || []).filter(d => String(d.owner_id) === String(repId));
   const today = todayLocalStr();
   const effPeriodType = _period === 'month_pick' ? 'custom' : _period;
   const curr = computeDashboardData(repRows, _originMode, effPeriodType, _customFrom, _customTo, today, ticketCorteDe_(_data && _data.kpis));
@@ -7620,7 +7663,9 @@ function openPipelineModal() {
 
 function openWonModal() {
   if (!_data) return;
-  const deals = _data.recentWon;
+  // 07/12: vendas diretas do Paulo entram na lista com a etiqueta no lugar do representante (não entram em _data: ranking/funil/rosca puros)
+  const vds = (_vdVendas_ || []).map(x => Object.assign({}, x, { rep: 'venda direta · Paulo' }));
+  const deals = _data.recentWon.concat(vds).sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)));
   el('modal-title').textContent = 'Negócios Ganhos · ' + deals.length;
   el('modal-body').innerHTML = deals.length === 0
     ? '<div class="modal-empty">Nenhum ganho no período</div>'
@@ -7819,7 +7864,7 @@ function openLtvStaleModal() {
 // próprios de LTV. Cache e aba (_ltvRepViewTab) separados dos de Vendas de
 // propósito — nunca vazar estado de um modal pro outro.
 function computeLtvRepScoped(repId) {
-  const repRows = (_rawDeals || []).filter(d => String(d.owner_id) === String(repId));
+  const repRows = (_rowsSdr_() || []).filter(d => String(d.owner_id) === String(repId));
   const today = todayLocalStr();
   const effPeriodType = _period === 'month_pick' ? 'custom' : _period;
   const curr = computeLtvData(repRows, _originMode, effPeriodType, _customFrom, _customTo, today, ticketCorteDe_(_ltvData && _ltvData.kpis));
