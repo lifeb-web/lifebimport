@@ -10,6 +10,7 @@ def ruim(v, onde, achados):
         for k, x in v.items(): ruim(x, onde + "." + k, achados)
     elif isinstance(v, list):
         for i, x in enumerate(v): ruim(x, onde + "[%d]" % i, achados)
+# status_agendor.json: contagens por segmento e por etapa (ex.: hibernando em cadencia = 2) sao ESTADO DA FILA, nao identificam loja (sem nome, CNPJ, cidade ou dado por loja): ACEITAS.
 # DECISAO (revisao de seguranca 06/12): por_status da rota (fila/hibernando/em cadencia) e status_agendor.json sao ESTADO DA FILA, nao identificam loja: contagem crua 1 ou 2
 # neles (ex.: hibernando em cadencia = 2 em status_agendor.json) e ACEITA. Ja as QUEBRAS (inadimplentes por rota/cidade/celula, passou/comprou por rota, vendas por rota) sao tudo-ou-nada.
 r = json.load(open(D + "rotas.json", encoding="utf-8")); a = []
