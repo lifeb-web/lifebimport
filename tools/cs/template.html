@@ -1004,7 +1004,7 @@ function copiarTexto(txt,n){
 // ---------- ROTAS DE VISITA (datas, cidades, contagens; público) ----------
 function vendasDaRota(k){
   if(DET){var L=DET.clientes.filter(function(x){return rotaDaLoja(x)===k;});return {passou:L.filter(function(x){return x.passou;}).length,comprou:L.filter(function(x){return x.comprou;}).length,vendeu:L.filter(function(x){return x.vendeu;}).length};}
-  var q=RES&&RES.por_rota&&RES.por_rota[k];return q?{passou:q.passou,comprou:q.comprou,vendeu:(RES.vendeu_por_rota&&RES.vendeu_por_rota[k])||0}:{passou:0,comprou:0,vendeu:0};
+  var q=RES&&RES.por_rota&&RES.por_rota[k];return q?{passou:q.passou,comprou:q.comprou,vendeu:(RES.vendeu_por_rota?(RES.vendeu_por_rota[k]||0):null)}:{passou:0,comprou:0,vendeu:null};
 }
 function inadDaRota(k){if(DET)return DET.clientes.filter(function(x){return isInad(x)&&rotaDaLoja(x)===k;}).length;return (INAD&&INAD.por_rota&&INAD.por_rota[k])||0;}
 function htmlRotas(){
@@ -1013,7 +1013,7 @@ function htmlRotas(){
   ROTAS.forEach(function(r){
     var ps=r.por_status||{},on=FILT.rota.indexOf(r.k)>=0;
     h+='<div class="rota" data-rota="'+esc(r.k)+'" data-n="'+dn(r.n_negocios_paulo)+'"><h3>'+esc(r.nome)+'</h3><div class="per">'+esc(r.periodo)+(r.quem?' · visita de '+esc(r.quem):'')+'</div>'+
-      (function(){var v=vendasDaRota(r.k),tx=nf.format(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+((DET||v.vendeu===0||v.vendeu>=3)?nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'):'menos de 3 venderam')+' · '+nf.format(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(v.passou||v.comprou||v.vendeu?'':' zero')+'" data-passou="'+v.passou+'" data-comprou="'+v.comprou+'" data-vendeu="'+((DET||v.vendeu===0||v.vendeu>=3)?v.vendeu:'<3')+'">'+tx+'</div>';})()+
+      (function(){var v=vendasDaRota(r.k),tx=nf.format(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nf.format(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(v.passou||v.comprou||v.vendeu?'':' zero')+'" data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"'+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
       (function(){var ni=inadDaRota(r.k),lbl=ni==='<3'?'menos de 3':nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
       '<div class="cids" role="group" aria-label="Cidades da '+esc(r.nome)+'">'+r.cidades.map(function(c,i){var k=r.cidades_k[i];var tem=CIDK.indexOf(k)>=0;return tem?chipBtn('cidade',k,c):'<span class="fc" aria-disabled="true" title="Sem cliente na carteira">'+esc(c)+'</span>';}).join('')+'</div>'+
       '<div class="nums"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+

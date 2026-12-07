@@ -242,8 +242,10 @@ if (d.getElementById('cs-fn-total')) {
   const txt = w4.CS.textoLista([V[0]], 'Teste');
   t('texto copiado: "comprou: R$ ... em dd/mm/aaaa (fechou: ...)"', /comprou: R\$ [\d.,]+ em \d{2}\/\d{2}\/\d{4} \(fechou: /.test(txt));
   const dom5 = abrir(); const R5 = dom5.window.CS.RES;
-  t('publico: vendeu_n mascarado NO JSON pelo gerador (1 e 2 viram "<3"); R$ publico so com 3+ lojas e multiplo de 100', (V.length < 3 && V.length > 0 ? R5.vendeu_n === '<3' : R5.vendeu_n === V.length) && (R5.vendeu_valor == null ? V.length < 3 : (V.length >= 3 && R5.vendeu_valor % 100 === 0)) && Object.values(R5.vendeu_por_rota).every(v => v === '<3' || v === 0 || v >= 3));
+  t('publico: vendeu_n mascarado NO JSON pelo gerador (1 e 2 viram "<3"); R$ publico so com 3+ lojas e multiplo de 100', (V.length < 3 && V.length > 0 ? R5.vendeu_n === '<3' : R5.vendeu_n === V.length) && (R5.vendeu_valor == null ? V.length < 3 : (V.length >= 3 && R5.vendeu_valor % 100 === 0)) && (R5.vendeu_por_rota === null || Object.values(R5.vendeu_por_rota).every(v => v === 0 || v >= 3)) /* tudo ou nada: nunca '<3' por rota */);
   const rp = dom5.window.document.getElementById('cs-res-vendas').textContent;
+  t('publico: com 1 venda nao ha numero por rota (supressao complementar) e o cartao da rota diz "com a senha"', R5.vendeu_por_rota === null && /vendas por rota: com a senha/.test(dom5.window.document.querySelector('.rota .vendr').textContent) && !dom5.window.document.querySelector('.rota .vendr[data-vendeu]'));
+  t('com senha o cartao da rota mostra o numero exato', (await dom4.window.CS.destravar(senha), /1 vendeu/.test(d4.querySelector('.rota[data-rota="' + V[0].rota + '"] .vendr').textContent)));
   t('publico: nenhum valor por loja no cartao (so "menos de 3 lojas" ou R$ arredondado)', V.length >= 3 || /oculto|R\$ 0/.test(rp));
 }
 console.log(`t_gaveta: ${ok} ok, ${bad} falhas`); process.exit(bad ? 1 : 0);

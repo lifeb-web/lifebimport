@@ -340,11 +340,23 @@ def valida_resultados(d, rotas):
                 raise Erro('resultados.vendeu_valor: so com 3+ lojas e multiplo de R$ 100')
     elif d.get('vendeu_valor') is not None:
         raise Erro('resultados.vendeu_valor: sem vendeu_n')
-    for k, q in (d.get('vendeu_por_rota') or {}).items():
-        if k not in ks:
-            raise Erro('resultados.vendeu_por_rota: rota desconhecida ' + k)
-        if not mascarado(q):
-            raise Erro(f'resultados.vendeu_por_rota.{k}: 0, 3 ou mais, ou "<3" (1 e 2 nunca saem crus)')
+    # por rota: TUDO OU NADA (supressao complementar). Celula "<3" nao existe: se qualquer rota teria 1 ou 2, o gerador NAO publica vendeu_por_rota (null),
+    # senao a diferenca com o total entregaria o numero (total 5 e rota A = 3 => rota B = 2). Os numeros exatos por rota ficam so na camada cifrada.
+    vpr = d.get('vendeu_por_rota')
+    if vpr is not None:
+        ok0 = lambda v: isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3)
+        for k, q in vpr.items():
+            if k not in ks:
+                raise Erro('resultados.vendeu_por_rota: rota desconhecida ' + k)
+            if not ok0(q):
+                raise Erro(f'resultados.vendeu_por_rota.{k}: 0 ou 3 ou mais (1, 2 e "<3" nunca saem por rota: tudo ou nada)')
+        n = d.get('vendeu_n')
+        if isinstance(n, int) and not isinstance(n, bool):
+            resto = n - sum(vpr.values())
+            if not ok0(resto):
+                raise Erro('resultados.vendeu_por_rota: o que sobra do total fora das rotas seria 1 ou 2 (vazaria por diferenca)')
+        elif n is not None:
+            raise Erro('resultados.vendeu_por_rota: com vendeu_n "<3" nao se publica numero por rota')
     for k, q in d['por_rota'].items():
         if k not in ks:
             raise Erro('resultados.por_rota: rota desconhecida ' + k)
@@ -353,14 +365,21 @@ def valida_resultados(d, rotas):
 
 
 def mascara_vendas(d):
-    """Escreve "<3" no JSON ANTES de embutir (nao depende da mascara do navegador): vendeu_n e vendeu_por_rota com 1 ou 2 viram "<3"; vendeu_valor so existe com 3+ lojas."""
+    """Mascara PUBLICA das vendas, escrita no JSON ANTES de embutir (nao depende do navegador): vendeu_n 1 ou 2 vira "<3" (e vendeu_valor some);
+    vendeu_por_rota e TUDO OU NADA: so e publicado se todas as rotas forem 0 ou 3+, o total for 0 ou 3+ e o que sobra fora das rotas tambem; senao vira null
+    (a diferenca com o total entregaria 1 ou 2). Os numeros exatos por rota ficam so na camada cifrada."""
     r = d.get('resultados')
     if not r: return
-    m = lambda v: '<3' if isinstance(v, int) and not isinstance(v, bool) and v in (1, 2) else v
+    ok0 = lambda v: isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3)
+    n = r.get('vendeu_n') if isinstance(r.get('vendeu_n'), int) and not isinstance(r.get('vendeu_n'), bool) else None   # exato, so aqui dentro
     if 'vendeu_n' in r:
-        if isinstance(r['vendeu_n'], int) and r['vendeu_n'] < 3: r['vendeu_valor'] = None
-        r['vendeu_n'] = m(r['vendeu_n'])
-    if r.get('vendeu_por_rota'): r['vendeu_por_rota'] = {k: m(v) for k, v in r['vendeu_por_rota'].items()}
+        if n is not None and n < 3: r['vendeu_valor'] = None
+        if n in (1, 2): r['vendeu_n'] = '<3'
+    vpr = r.get('vendeu_por_rota')
+    if vpr is not None:
+        vals = list(vpr.values())
+        ok = all(ok0(v) for v in vals) and n is not None and ok0(n) and ok0(n - sum(vals))
+        if not ok: r['vendeu_por_rota'] = None
 
 
 def valida_rotas(d):

@@ -20,17 +20,29 @@ def base(**kw):
 def vale(d):
     try: g.valida_resultados(d, ROTAS); return True
     except g.Erro: return False
-casos2 = [("sem vendeu_*", base(), True), ("vendeu_n 0 e por_rota 0", base(vendeu_n=0, vendeu_por_rota={"r1": 0}), True), ("vendeu_n '<3'", base(vendeu_n="<3", vendeu_por_rota={"r1": "<3"}), True),
+casos2 = [("sem vendeu_*", base(), True), ("vendeu_n 0 e por_rota 0", base(vendeu_n=0, vendeu_por_rota={"r1": 0}), True), ("vendeu_n '<3' sem por_rota", base(vendeu_n="<3"), True), ("celula '<3' por rota: rejeitada (tudo ou nada)", base(vendeu_n=5, vendeu_por_rota={"r1": "<3"}), False), ("por_rota null", base(vendeu_n="<3", vendeu_por_rota=None), True), ("por_rota com total '<3'", base(vendeu_n="<3", vendeu_por_rota={"r1": 0}), False), ("por_rota 3+0 e resto 2 fora das rotas", base(vendeu_n=5, vendeu_por_rota={"r1": 3, "r2": 0}), False), ("por_rota 3+0 total 3", base(vendeu_n=3, vendeu_por_rota={"r1": 3, "r2": 0}), True),
           ("vendeu_n 3 com valor 1200", base(vendeu_n=3, vendeu_valor=1200), True), ("vendeu_n cru 1", base(vendeu_n=1), False), ("vendeu_n cru 2", base(vendeu_n=2), False),
           ("vendeu_por_rota cru 1 SEM vendeu_n", base(vendeu_por_rota={"r1": 1}), False), ("vendeu_por_rota rota desconhecida SEM vendeu_n", base(vendeu_por_rota={"zzz": 0}), False),
-          ("vendeu_por_rota 2 com vendeu_n", base(vendeu_n=5, vendeu_por_rota={"r1": 2}), False), ("vendeu_por_rota ok com vendeu_n 5", base(vendeu_n=5, vendeu_por_rota={"r1": 3, "r2": "<3"}), True),
+          ("vendeu_por_rota 2 com vendeu_n", base(vendeu_n=5, vendeu_por_rota={"r1": 2}), False), ("vendeu_por_rota 3 e 2 (vaza por diferenca)", base(vendeu_n=5, vendeu_por_rota={"r1": 3, "r2": 2}), False),
           ("vendeu_por_rota booleano", base(vendeu_por_rota={"r1": True}), False), ("vendeu_valor com n '<3'", base(vendeu_n="<3", vendeu_valor=300), False),
           ("vendeu_valor nao multiplo de 100", base(vendeu_n=4, vendeu_valor=1234), False), ("vendeu_valor sem vendeu_n", base(vendeu_valor=300), False)]
 for n, d, e in casos2:
     if vale(d) != e: print("FALHOU: gerador:", n); f += 1
-r = {"resultados": {"vendeu_n": 1, "vendeu_valor": 3100.0, "vendeu_por_rota": {"r1": 1, "r2": 0, "r3": 2}}}; g.mascara_vendas(r); q = r["resultados"]
-if not (q["vendeu_n"] == "<3" and q["vendeu_valor"] is None and q["vendeu_por_rota"] == {"r1": "<3", "r2": 0, "r3": "<3"}): print("FALHOU: mascara 1/2 -> <3 no JSON", q); f += 1
-r = {"resultados": {"vendeu_n": 5, "vendeu_valor": 4200.0, "vendeu_por_rota": {"r1": 5}}}; g.mascara_vendas(r); q = r["resultados"]
-if not (q["vendeu_n"] == 5 and q["vendeu_valor"] == 4200.0 and q["vendeu_por_rota"] == {"r1": 5}): print("FALHOU: mascara nao mexe em 3+", q); f += 1
-tot = len(casos) + len(casos2) + 2
+def mk(n, por, valor=None):
+    r = {"resultados": {"vendeu_n": n, "vendeu_valor": valor, "vendeu_por_rota": por}}; g.mascara_vendas(r); return r["resultados"]
+tests = []
+q = mk(5, {"r1": 3, "r2": 2}, 4200.0); tests.append(("{a:3,b:2} total 5 -> por_rota null, total segue 5", q["vendeu_por_rota"] is None and q["vendeu_n"] == 5 and q["vendeu_valor"] == 4200.0))
+q = mk(3, {"r1": 3, "r2": 0}, 900.0); tests.append(("{a:3,b:0} total 3 -> publica normalmente", q["vendeu_por_rota"] == {"r1": 3, "r2": 0} and q["vendeu_n"] == 3))
+q = mk(1, {"r1": 1, "r2": 0}, 3100.0); tests.append(("{a:1} total 1 -> por_rota null, total \"<3\", sem valor", q["vendeu_por_rota"] is None and q["vendeu_n"] == "<3" and q["vendeu_valor"] is None))
+q = mk(0, {"r1": 0, "r2": 0}); tests.append(("{a:0,b:0} total 0 -> publica zeros", q["vendeu_por_rota"] == {"r1": 0, "r2": 0} and q["vendeu_n"] == 0))
+q = mk(2, {"r1": 0, "r2": 0}); tests.append(("total 2 com rotas 0 (as 2 fora das rotas) -> null e \"<3\"", q["vendeu_por_rota"] is None and q["vendeu_n"] == "<3"))
+q = mk(5, {"r1": 3, "r2": 0}); tests.append(("total 5, rotas 3+0, 2 fora das rotas -> null", q["vendeu_por_rota"] is None))
+q = mk(6, {"r1": 3, "r2": 3}); tests.append(("{3,3} total 6 -> publica", q["vendeu_por_rota"] == {"r1": 3, "r2": 3}))
+for n, c in tests:
+    if not c: print("FALHOU: mascara:", n); f += 1
+# o que a mascara produz sempre passa na validacao
+for n, por in [(5, {"r1": 3, "r2": 2}), (3, {"r1": 3, "r2": 0}), (1, {"r1": 1}), (0, {"r1": 0, "r2": 0}), (6, {"r1": 3, "r2": 3}), (2, {"r1": 0})]:
+    dd = base(vendeu_n=n, vendeu_por_rota=por); g.mascara_vendas({"resultados": dd})
+    if not vale(dd): print("FALHOU: saida mascarada rejeitada", n, por); f += 1
+tot = len(casos) + len(casos2) + len(tests) + 6
 print(f"t_vendas_mock: {tot - f} ok, {f} falhas")
