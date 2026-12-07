@@ -942,10 +942,11 @@ function fechouTxt(x){return x.vendeu?'fechou: '+x.vendeu.fechou:'';}
 function htmlResultados(){
   if(!RES)return '';
   var p=nResult('passou'),c=nResult('comprou'),nv=nResult('vendeu'),v=valorCompras(),vv=valorVendas(),ate=dmyIso(RES.pedidos_ate),desde=dmyIso(RES.desde);
+  var nvn=(typeof nv==='number')?nv:0;   // publico: vendeu_n pode ser "<3" (o gerador ja mascara); nao entra na soma
   var txV=nv===0?'R$ 0':(vv==null?'R$ oculto (menos de 3 lojas)':(DET?brl2(vv):'R$ '+nf.format(vv)));
-  var h='<h2>Resultados <span class="n" id="cs-res-n" data-n="'+(p+nv+c)+'">'+nf.format(p+nv+c)+'</span></h2><p class="sub">O que o trabalho do Paulo já rendeu desde que a lista subiu, em '+desde+'.</p>'+
+  var h='<h2>Resultados <span class="n" id="cs-res-n" data-n="'+(p+nvn+c)+'">'+nf.format(p+nvn+c)+'</span></h2><p class="sub">O que o trabalho do Paulo já rendeu desde que a lista subiu, em '+desde+'.</p>'+
    '<div class="mud tres" id="cs-res-mud"><div class="ok"><small>Passaram ao representante (Ganho no Agendor)</small><b data-k="passou">'+nf.format(p)+'</b><span class="mini">qualificou e o representante assume; não é venda</span></div>'+
-   '<div class="ok" id="cs-res-vendas"><small>Vendas fechadas ('+(DET?nf.format(nv):cn(nv))+')</small><b data-k="vendeu">'+txV+'</b><span class="mini">negócio ganho com valor no Agendor</span></div>'+
+   '<div class="ok" id="cs-res-vendas"><small>Vendas fechadas ('+(typeof nv==='string'?nv:(DET?nf.format(nv):cn(nv)))+')</small><b data-k="vendeu">'+txV+'</b><span class="mini">negócio ganho com valor no Agendor</span></div>'+
    '<div class="ok"><small>Compraram nos ERPs depois de subir a lista</small><b data-k="comprou">'+nf.format(c)+'</b><span class="mini">valor: <span data-k="valor">'+(c===0?'R$ 0':(v==null?'menos de 3 lojas':compacto(v)))+'</span></span></div></div>'+
    '<p class="nota" id="cs-res-nota"><b>Vendas fechadas</b> = negócio com status Ganho e valor no Agendor (funil do Paulo como closer ou Arena), na loja da lista; a página mostra quem fechou: o Paulo ou o representante dono do negócio. <b>Passou ao representante</b> = o Paulo marcou Ganho no funil SDR: qualificou a loja e o representante assume. Não é venda. <b>Compraram nos ERPs</b> = pedido novo depois de '+desde+'; os pedidos que a página enxerga vão até '+(ate||'a última atualização')+'.'+(DET?'':' Os nomes e os valores de cada loja ficam depois de Entrar.')+'</p>';
   if(DET){
@@ -1187,9 +1188,12 @@ function iniciar(){
   if(DATA.detalhe_cifrado){
     document.getElementById('cs-entrar').hidden=false;
     var inp=document.getElementById('cs-chave');if(inp)inp.name='cs-chave-'+Date.now().toString(36);   // nome novo a cada carga: o navegador nao reconhece como campo de senha salva
-    var lg=lerLogin(),sv='';try{sv=sessionStorage.getItem('cs-senha')||'';}catch(e){}
-    if(lg)destravar(lg.s,lg.ate).then(function(ok){if(!ok){try{localStorage.removeItem(CHAVE_LOGIN);}catch(e){}}});
-    else if(sv)destravar(sv).then(function(ok){if(!ok){try{sessionStorage.removeItem('cs-senha');}catch(e){}}});
+    try{localStorage.removeItem('cs-chave-v1');sessionStorage.removeItem('cs-senha');}catch(e){}   // limpa o que versoes antigas guardaram: a senha nunca fica gravada
+    idbLer().then(function(rec){
+      if(!rec)return;
+      if(!rec.key||typeof rec.ate!=='number'||rec.ate<=Date.now()){idbApagar();return;}   // vencido ou estragado: apaga
+      return destravar(rec.key,rec.ate).then(function(ok){if(!ok)idbApagar();});   // chave que nao abre mais (cofre republicado): apaga e pede a senha
+    });
   }
   try{var mq=window.matchMedia('(max-width:560px)');if(mq.addEventListener)mq.addEventListener('change',function(){render();});}catch(e){}
 }
@@ -1201,36 +1205,47 @@ var ST_NOME={na_fila:'Na fila (com o Paulo, cadência não iniciada)',em_cadenci
 function gvAttr(c){return 'data-gv="'+esc(JSON.stringify(c))+'"';}
 function dmyHora(s){s=String(s||'');var m=s.match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/);return m?m[3]+'/'+m[2]+'/'+m[1]+(m[4]?' '+m[4]:''):s;}
 function b64(s){var bin=atob(s),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
-function decifrar(enc,senha){   // MESMA cifra de tools/cs/cifrar_detalhe.py (PBKDF2-SHA256 + AES-256-GCM); igual ao teste t_detalhe_enc.mjs
-  var cr=window.crypto,subtle=cr&&cr.subtle,TE=window.TextEncoder,TD=window.TextDecoder;
-  if(!subtle||!TE||!TD)return Promise.reject(new Error('sem WebCrypto'));
+function chaveDe(enc,senha){   // PBKDF2-SHA256 -> CryptoKey AES-GCM NAO extraivel (extractable:false): nem o proprio script consegue ler os bytes da chave
+  var cr=window.crypto,subtle=cr&&cr.subtle,TE=window.TextEncoder;
+  if(!subtle||!TE||!window.TextDecoder)return Promise.reject(new Error('sem WebCrypto'));
   return subtle.importKey('raw',new TE().encode(senha),'PBKDF2',false,['deriveKey']).then(function(base){
     return subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
-  }).then(function(key){return subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));}).then(function(pt){return JSON.parse(new TD().decode(pt));});
+  });
+}
+function decifrar(enc,x){   // x = senha (texto) OU uma CryptoKey ja derivada. MESMA cifra de tools/cs/cifrar_detalhe.py; igual ao teste t_detalhe_enc.mjs
+  var cr=window.crypto,subtle=cr&&cr.subtle,TD=window.TextDecoder;
+  if(!subtle||!TD)return Promise.reject(new Error('sem WebCrypto'));
+  var pk=(typeof x==='string')?chaveDe(enc,x):Promise.resolve(x);
+  return pk.then(function(key){return subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));}).then(function(pt){return JSON.parse(new TD().decode(pt));});
 }
 var ENTRAR_ERRO='';   // por que a ultima tentativa falhou: 'senha' | 'webcrypto' | 'formato' (06/12: Robert ficou na tela de senha sem saber o motivo)
-var VALE_DIAS=30, CHAVE_LOGIN='cs-chave-v1', LOGIN_ATE=0;   // login DURAVEL (Robert 06/12): senha em localStorage desta pagina por 30 dias, alem da sessionStorage
+// LOGIN DURAVEL (Robert 06/12; revisao de seguranca): a SENHA nunca e gravada (nem localStorage, nem sessionStorage, nem IndexedDB).
+// Guarda-se so a CryptoKey NAO extraivel derivada dela, no IndexedDB desta pagina ('cs-login', store 'chave'), com validade de 30 dias.
+var VALE_DIAS=30, LOGIN_ATE=0, IDB_NOME='cs-login', IDB_STORE='chave';
+function idbAbrir(){return new Promise(function(res,rej){try{var q=window.indexedDB.open(IDB_NOME,1);q.onupgradeneeded=function(){q.result.createObjectStore(IDB_STORE);};q.onsuccess=function(){res(q.result);};q.onerror=function(){rej(q.error);};}catch(e){rej(e);}});}
+function idbOp(modo,fn){return idbAbrir().then(function(db){return new Promise(function(res,rej){var tx=db.transaction(IDB_STORE,modo),r=fn(tx.objectStore(IDB_STORE));tx.oncomplete=function(){try{db.close();}catch(e){}res(r?r.result:null);};tx.onerror=tx.onabort=function(){rej(tx.error);};});});}
+function idbLer(){return idbOp('readonly',function(st){return st.get('k');}).then(function(v){return v||null;},function(){return null;});}
+function idbGravar(rec){return idbOp('readwrite',function(st){st.put(rec,'k');return null;}).then(function(){return true;},function(){return false;});}
+function idbApagar(){return idbOp('readwrite',function(st){st.delete('k');return null;}).then(function(){return true;},function(){return false;});}
 function dmyData(ms){var d=new Date(ms);function z(n){return (n<10?'0':'')+n;}return z(d.getDate())+'/'+z(d.getMonth()+1)+'/'+d.getFullYear();}
-function lerLogin(){   // -> {s,ate} valido, ou null (e apaga o que estiver vencido ou estragado)
-  try{var j=JSON.parse(localStorage.getItem(CHAVE_LOGIN)||'null');if(j&&typeof j.s==='string'&&j.s&&typeof j.ate==='number'&&j.ate>Date.now())return j;if(localStorage.getItem(CHAVE_LOGIN)!==null)localStorage.removeItem(CHAVE_LOGIN);}catch(e){try{localStorage.removeItem(CHAVE_LOGIN);}catch(x){}}
-  return null;
-}
 function faixaLogin(){
   var el=document.getElementById('cs-faixa');if(!el)return;
   if(DET){el.className='on';el.innerHTML='<span id="cs-faixa-txt">Entrou: nomes das lojas visíveis neste computador até '+dmyData(LOGIN_ATE)+'.</span><button type="button" class="btn" id="cs-sair">Sair</button>';}
   else{el.className='';el.innerHTML='<span id="cs-faixa-txt">'+(DATA&&DATA.detalhe_cifrado?'Só números: entre com a senha para ver as lojas.':'Só números agregados.')+'</span>';}
 }
-function destravar(senha,ate){
-  senha=String(senha==null?'':senha).trim();   // senha colada do WhatsApp vem com espaco ou quebra de linha no fim
+function destravar(x,ate){   // x = senha (texto) ou CryptoKey ja derivada (login guardado)
+  var porSenha=(typeof x==='string');
+  if(porSenha)x=String(x).trim();   // senha colada do WhatsApp vem com espaco ou quebra de linha no fim
   ENTRAR_ERRO='';
-  if(!DATA||!DATA.detalhe_cifrado||!senha){ENTRAR_ERRO='senha';return Promise.resolve(false);}
-  return decifrar(DATA.detalhe_cifrado,senha).then(function(d){
+  if(!DATA||!DATA.detalhe_cifrado||!x){ENTRAR_ERRO='senha';return Promise.resolve(false);}
+  var pk=porSenha?chaveDe(DATA.detalhe_cifrado,x):Promise.resolve(x),chave=null;
+  return pk.then(function(k){chave=k;return decifrar(DATA.detalhe_cifrado,k);}).then(function(d){
     if(!d||!d.clientes||!d.clientes.length)throw new Error('formato');
     DET=d;LOGIN_ATE=(ate&&ate>Date.now())?ate:Date.now()+VALE_DIAS*864e5;
-    try{sessionStorage.setItem('cs-senha',senha);}catch(e){}
-    try{localStorage.setItem(CHAVE_LOGIN,JSON.stringify({s:senha,ate:LOGIN_ATE}));}catch(e){}
     var f=document.getElementById('cs-entrar');if(f)f.hidden=true;
-    render();return true;
+    render();
+    if(porSenha)return idbGravar({key:chave,ate:LOGIN_ATE}).then(function(){return true;});
+    return true;
   }).catch(function(e){var m=String(e&&e.message||'');ENTRAR_ERRO=/WebCrypto/.test(m)?'webcrypto':(m==='formato'?'formato':'senha');return false;});
 }
 var ENTRAR_MSG={senha:'Senha não confere. Confira maiúsculas e minúsculas; espaços no início ou no fim são ignorados.',
@@ -1245,7 +1260,7 @@ function entrar(){
     if(ok)inp.value='';else inp.focus();
   });
 }
-function sair(){DET=null;LOGIN_ATE=0;try{sessionStorage.removeItem('cs-senha');}catch(e){}try{localStorage.removeItem(CHAVE_LOGIN);}catch(e){}fecharGaveta();var f=document.getElementById('cs-entrar');if(f)f.hidden=false;render();}
+function sair(){DET=null;LOGIN_ATE=0;idbApagar();fecharGaveta();var f=document.getElementById('cs-entrar');if(f)f.hidden=false;render();}
 function cidK(c){var s=semAc(String(c||'')).trim();return s?s.replace(/\s+/g,'-'):'sem-cidade';}
 function faixa(x){return {F:+String(x.F||'').replace(/\D/g,'')||0,R:+String(x.R||'').replace(/\D/g,'')||0};}
 function isInad(x){return !!(x.inad&&(x.inad.situacao==='inadimplente'||x.inad.situacao==='novo'));}   // vale a planilha mais recente; "a conferir" e "regularizou" não contam

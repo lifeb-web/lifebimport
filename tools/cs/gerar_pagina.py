@@ -325,21 +325,42 @@ def valida_resultados(d, rotas):
         num(v, 'resultados.valor_comprou')
         if d['comprou'] < 3 or abs(v / 100 - round(v / 100)) > 1e-6:
             raise Erro('resultados.valor_comprou: so com 3+ lojas e multiplo de R$ 100')
-    if 'vendeu_n' in d:   # vendas fechadas (negocio Ganho com valor no Agendor): contagem publica; R$ so com 3+ lojas e multiplo de R$ 100
-        num(d['vendeu_n'], 'resultados.vendeu_n', True)
+    ks = {r['k'] for r in rotas}
+    # vendas fechadas (negocio Ganho com valor no Agendor): contagem PUBLICA com a mesma mascara de valida_inad (0, 3 ou mais, ou "<3"); 1 e 2 nunca saem crus.
+    # vendeu_por_rota e validado SEMPRE (mesmo sem vendeu_n); R$ so com 3+ lojas e multiplo de R$ 100.
+    mascarado = lambda v: v == '<3' or (isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3))
+    if 'vendeu_n' in d:
+        n = d['vendeu_n']
+        if not mascarado(n):
+            raise Erro('resultados.vendeu_n: 0, 3 ou mais, ou "<3" (1 e 2 nunca saem crus)')
         vv = d.get('vendeu_valor')
         if vv is not None:
             num(vv, 'resultados.vendeu_valor')
-            if d['vendeu_n'] < 3 or abs(vv / 100 - round(vv / 100)) > 1e-6:
+            if not (isinstance(n, int) and n >= 3) or abs(vv / 100 - round(vv / 100)) > 1e-6:
                 raise Erro('resultados.vendeu_valor: so com 3+ lojas e multiplo de R$ 100')
-        for k, q in (d.get('vendeu_por_rota') or {}).items():
-            num(q, 'resultados.vendeu_por_rota.' + k, True)
-    ks = {r['k'] for r in rotas}
+    elif d.get('vendeu_valor') is not None:
+        raise Erro('resultados.vendeu_valor: sem vendeu_n')
+    for k, q in (d.get('vendeu_por_rota') or {}).items():
+        if k not in ks:
+            raise Erro('resultados.vendeu_por_rota: rota desconhecida ' + k)
+        if not mascarado(q):
+            raise Erro(f'resultados.vendeu_por_rota.{k}: 0, 3 ou mais, ou "<3" (1 e 2 nunca saem crus)')
     for k, q in d['por_rota'].items():
         if k not in ks:
             raise Erro('resultados.por_rota: rota desconhecida ' + k)
         so_chaves(q, ['passou', 'comprou'], 'resultados.por_rota.' + k, ['passou', 'comprou'])
         num(q['passou'], 'resultados.por_rota.passou', True); num(q['comprou'], 'resultados.por_rota.comprou', True)
+
+
+def mascara_vendas(d):
+    """Escreve "<3" no JSON ANTES de embutir (nao depende da mascara do navegador): vendeu_n e vendeu_por_rota com 1 ou 2 viram "<3"; vendeu_valor so existe com 3+ lojas."""
+    r = d.get('resultados')
+    if not r: return
+    m = lambda v: '<3' if isinstance(v, int) and not isinstance(v, bool) and v in (1, 2) else v
+    if 'vendeu_n' in r:
+        if isinstance(r['vendeu_n'], int) and r['vendeu_n'] < 3: r['vendeu_valor'] = None
+        r['vendeu_n'] = m(r['vendeu_n'])
+    if r.get('vendeu_por_rota'): r['vendeu_por_rota'] = {k: m(v) for k, v in r['vendeu_por_rota'].items()}
 
 
 def valida_rotas(d):
@@ -507,7 +528,7 @@ def main():
             detalhe = json.load(open(a.detalhe, encoding='utf-8')); valida_detalhe_enc(detalhe)
         rotas = None
         if a.rotas:
-            rotas = json.load(open(a.rotas, encoding='utf-8')); valida_rotas(rotas)
+            rotas = json.load(open(a.rotas, encoding='utf-8')); mascara_vendas(rotas); valida_rotas(rotas)
         snaps = []
         if a.snapshots:
             confere_registro(a.snapshots)

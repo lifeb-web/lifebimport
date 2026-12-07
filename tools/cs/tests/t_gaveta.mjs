@@ -13,11 +13,16 @@ const CLARO = JSON.parse(fs.readFileSync(process.env.HOME + '/.lifeb/cs/dados/cl
 const ROTAS_ARQ = JSON.parse(fs.readFileSync(ROOT + '/tools/cs/dados/rotas.json', 'utf8'));
 let senha = process.env.CS_SENHA || ''; if (!senha) { try { senha = execFileSync('security', ['find-generic-password', '-s', 'cs-detalhe-chave', '-w'], { encoding: 'utf8' }).trim(); } catch (e) { senha = ''; } }
 if (!senha) { console.error('sem senha (CS_SENHA ou Keychain cs-detalhe-chave)'); process.exit(2); }
+// IndexedDB falso (jsdom nao traz): cada JSDOM recebe um Map proprio, a menos que se passe o mesmo Map (= mesmo perfil de navegador, para simular recarregar a pagina)
+const fakeIDB = (store = new Map()) => ({ open(nome) { const q = {}; setTimeout(() => { if (!store.has(nome)) { store.set(nome, new Map()); q.result = { createObjectStore() {} }; q.onupgradeneeded && q.onupgradeneeded(); }
+  const m = store.get(nome); q.result = { createObjectStore() {}, close() {}, transaction() { const tx = {}; tx.objectStore = () => ({ get(k) { const r = { result: m.get(k) }; return r; }, put(v, k) { m.set(k, v); return {}; }, delete(k) { m.delete(k); return {}; } }); setTimeout(() => tx.oncomplete && tx.oncomplete(), 0); return tx; } }; q.onsuccess && q.onsuccess(); }, 0); return q; } });
+const novoPerfil = () => new Map();
+const derivar = async (enc, senha) => { const b = s => Buffer.from(s, 'base64'); const base = await webcrypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']); return webcrypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(enc.salt), iterations: enc.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); };
 let ok = 0, bad = 0;
 const t = (nome, cond, extra = '') => { if (cond) ok++; else { bad++; console.log('FALHOU:', nome, extra); } };
 const abrir = (hash = '') => {
   const dom = new JSDOM(HTML, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/' + hash, beforeParse(w) {
-    Object.defineProperty(w, 'crypto', { value: webcrypto, configurable: true }); w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; } });
+    Object.defineProperty(w, 'crypto', { value: webcrypto, configurable: true }); w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; w.__perfil = novoPerfil(); w.indexedDB = fakeIDB(w.__perfil); } });
   return dom;
 };
 const sa = x => (x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -64,13 +69,14 @@ const dealIds = CLARO.clientes.map(c => c.dealId).filter(Boolean);
   d.getElementById('cs-chave').value = senha + ' '; d.getElementById('cs-entrar').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
   t('ao enviar, mostra "Conferindo a senha…" imediatamente (classe aguarde, nao vermelho)', /Conferindo a senha/.test(d.getElementById('cs-entrar-msg').textContent) && d.getElementById('cs-entrar-msg').classList.contains('aguarde') && d.getElementById('cs-entrar-bt').disabled === true);
   for (let i = 0; i < 50 && d.getElementById('cs-entrar').hidden === false; i++) await new Promise(r => setTimeout(r, 100));
+  await new Promise(r => setTimeout(r, 300));
   t('formulario com espaco no fim: entrou (formulario escondido, mensagem limpa, botao reativado, campo vazio)', d.getElementById('cs-entrar').hidden === true && d.getElementById('cs-entrar-msg').textContent === '' && !d.getElementById('cs-entrar-msg').classList.contains('aguarde') && d.getElementById('cs-entrar-bt').disabled === false && d.getElementById('cs-chave').value === '');
-  t('senha guardada na sessao SEM o espaco', w.sessionStorage.getItem('cs-senha') === senha);
+  t('depois de entrar a senha NAO esta em nenhum storage (nem com o espaco colado)', !JSON.stringify([...Array(w.localStorage.length).keys()].map(i => w.localStorage.getItem(w.localStorage.key(i)))).includes(senha) && !JSON.stringify([...Array(w.sessionStorage.length).keys()].map(i => w.sessionStorage.getItem(w.sessionStorage.key(i)))).includes(senha) && w.sessionStorage.length === 0);
 }
 {
   // navegador sem WebCrypto (http, webview antigo): a mensagem diz o que fazer em vez de "Senha não confere"
   const dom = new JSDOM(HTML, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/', beforeParse(w) {
-    Object.defineProperty(w, 'crypto', { value: {}, configurable: true }); w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; } });
+    Object.defineProperty(w, 'crypto', { value: {}, configurable: true }); w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; w.__perfil = novoPerfil(); w.indexedDB = fakeIDB(w.__perfil); } });
   const w = dom.window; const d = w.document; const CS = w.CS;
   t('sem WebCrypto: destravar devolve false', (await CS.destravar(senha)) === false && CS.DET() === null);
   d.getElementById('cs-chave').value = senha; d.getElementById('cs-entrar').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
@@ -84,7 +90,7 @@ const okSenha = await CS.destravar(senha);
 t('senha certa destrava (WebCrypto PBKDF2 + AES-GCM)', okSenha === true && CS.DET() && CS.DET().clientes.length === CLARO.clientes.length);
 t('camada decifrada == arquivo em claro', JSON.stringify(CS.DET()) === JSON.stringify(CLARO));
 t('formulario escondido, botao Esconder visivel, chip "Lojas visíveis"', d.getElementById('cs-entrar').hidden === true && !!d.getElementById('cs-sair') && /Lojas visíveis/.test(d.getElementById('cs-chip-lojas').textContent));
-t('login duravel (regra de 06/12): senha na sessionStorage E em localStorage cs-chave-v1 {s, ate} com validade de 30 dias; a chave antiga cs-senha nunca vai para o localStorage', (() => { const j = JSON.parse(w.localStorage.getItem('cs-chave-v1') || 'null'); const dias = j ? (j.ate - Date.now()) / 864e5 : 0; return w.sessionStorage.getItem('cs-senha') === senha && j && j.s === senha && dias > 29.9 && dias <= 30.01 && w.localStorage.getItem('cs-senha') === null; })());
+t('login duravel: so a CryptoKey NAO extraivel vai para o IndexedDB cs-login/chave com validade de 30 dias; a SENHA nao esta em localStorage, sessionStorage nem no registro', await (async () => { await new Promise(r => setTimeout(r, 100)); const m = w.__perfil && w.__perfil.get('cs-login'); const rec = m && m.get('k'); const dias = rec ? (rec.ate - Date.now()) / 864e5 : 0; const storages = [w.localStorage, w.sessionStorage].map(st => JSON.stringify([...Array(st.length).keys()].map(i => st.getItem(st.key(i))))).join(); return !!rec && rec.key && rec.key.extractable === false && rec.key.type === 'secret' && dias > 29.9 && dias <= 30.01 && !storages.includes(senha) && !JSON.stringify({ ate: rec.ate }).includes(senha) && Object.keys(rec).sort().join() === 'ate,key'; })());
 t('faixa verde: "Entrou: nomes das lojas visíveis neste computador até dd/mm/aaaa" com botao Sair', (() => { const f = d.getElementById('cs-faixa'); return f.classList.contains('on') && /Entrou: nomes das lojas visíveis neste computador até \d{2}\/\d{2}\/\d{4}\./.test(f.textContent) && f.querySelector('#cs-sair').textContent === 'Sair'; })());
 t('agora ha elementos clicaveis com role=button e tabindex', d.querySelectorAll('[data-gv][role=button][tabindex="0"]').length > 20);
 { const cl = d.body.cloneNode(true); for (const id of ['#cs-inad', '#cs-resultados']) { const q = cl.querySelector(id); if (q) q.remove(); } t('DOM aberto (sem gaveta) so mostra nome de loja nas secoes de inadimplentes e resultados (que so existem depois da senha)', !nomes.some(n => cl.textContent.includes(n))); }
@@ -185,35 +191,40 @@ if (d.getElementById('cs-fn-total')) {
 // ---------- Esconder lojas ----------
 {
   CS.sair();
-  t('Sair: apaga a senha da sessao e do localStorage; camada apagada, formulario volta, nada clicavel, sem nome no DOM', CS.DET() === null && d.getElementById('cs-entrar').hidden === false && d.querySelectorAll('.clk').length === 0 && !nomes.some(n => d.body.textContent.includes(n)) && w.sessionStorage.getItem('cs-senha') === null);
+  t('Sair: apaga a senha da sessao e do localStorage; camada apagada, formulario volta, nada clicavel, sem nome no DOM', CS.DET() === null && d.getElementById('cs-entrar').hidden === false && d.querySelectorAll('.clk').length === 0 && !nomes.some(n => d.body.textContent.includes(n)) && (await new Promise(r => setTimeout(r, 100)), !(w.__perfil.get('cs-login') || new Map()).has('k')));
 }
-// ---------- senha lembrada na sessao ----------
+// ---------- login duravel (revisao de seguranca 06/12): CryptoKey nao extraivel no IndexedDB, 30 dias; a senha nunca e gravada ----------
 {
-  const dom2 = abrir(); const w2 = dom2.window; w2.sessionStorage.setItem('cs-senha', senha);
-  const dom3 = new JSDOM(HTML, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/', beforeParse(x) { Object.defineProperty(x, 'crypto', { value: webcrypto, configurable: true }); x.TextEncoder = TextEncoder; x.TextDecoder = TextDecoder; x.sessionStorage.setItem('cs-senha', senha); } });
-  await new Promise(r => setTimeout(r, 1500));
-  t('senha na sessionStorage destrava sozinha ao recarregar', dom3.window.CS.DET() !== null && !!dom3.window.document.getElementById('cs-sair'));
-}
-// ---------- login duravel: validade de 30 dias, expirada nao destrava, Sair apaga as duas ----------
-{
-  const com = (ls, ss) => new JSDOM(HTML, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/', beforeParse(x) { Object.defineProperty(x, 'crypto', { value: webcrypto, configurable: true }); x.TextEncoder = TextEncoder; x.TextDecoder = TextDecoder; if (ls) x.localStorage.setItem('cs-chave-v1', ls); if (ss) x.sessionStorage.setItem('cs-senha', ss); } });
-  const ate = Date.now() + 10 * 864e5;
-  const a = com(JSON.stringify({ s: senha, ate }));
-  await new Promise(r => setTimeout(r, 1500));
-  t('localStorage valido (10 dias): destrava sozinho SEM sessionStorage, mostra a data de validade guardada', a.window.CS.DET() !== null && a.window.document.getElementById('cs-faixa').textContent.includes(new Date(ate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })) && a.window.localStorage.getItem('cs-chave-v1') && JSON.parse(a.window.localStorage.getItem('cs-chave-v1')).ate === ate);
-  const e = com(JSON.stringify({ s: senha, ate: Date.now() - 1000 }));
-  await new Promise(r => setTimeout(r, 1500));
-  t('localStorage EXPIRADO nao destrava, e a chave vencida e apagada', e.window.CS.DET() === null && e.window.localStorage.getItem('cs-chave-v1') === null && e.window.document.getElementById('cs-entrar').hidden === false && /Só números/.test(e.window.document.getElementById('cs-faixa').textContent));
-  const x = com('{"s":"senha-errada","ate":' + (Date.now() + 864e5) + '}');
-  await new Promise(r => setTimeout(r, 1500));
-  t('localStorage com senha que nao confere nao destrava e e apagado', x.window.CS.DET() === null && x.window.localStorage.getItem('cs-chave-v1') === null);
-  const g = com('lixo{');
-  await new Promise(r => setTimeout(r, 800));
-  t('localStorage estragado nao quebra a pagina', g.window.CS.DET() === null && g.window.localStorage.getItem('cs-chave-v1') === null);
-  const b = com(JSON.stringify({ s: senha, ate }), senha);
-  await new Promise(r => setTimeout(r, 1500));
-  b.window.document.getElementById('cs-sair').click();
-  t('Sair apaga sessionStorage e localStorage, volta a faixa cinza e o formulario', b.window.CS.DET() === null && b.window.sessionStorage.getItem('cs-senha') === null && b.window.localStorage.getItem('cs-chave-v1') === null && !b.window.document.getElementById('cs-sair') && b.window.document.getElementById('cs-entrar').hidden === false && /Só números: entre com a senha/.test(b.window.document.getElementById('cs-faixa').textContent));
+  const enc = CS.DATA.detalhe_cifrado;
+  const com = (perfil, lixo) => new JSDOM(HTML, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/', beforeParse(x) { Object.defineProperty(x, 'crypto', { value: webcrypto, configurable: true }); x.TextEncoder = TextEncoder; x.TextDecoder = TextDecoder; x.__perfil = perfil; x.indexedDB = fakeIDB(perfil); if (lixo) { x.localStorage.setItem('cs-chave-v1', JSON.stringify({ s: senha, ate: Date.now() + 864e5 })); x.sessionStorage.setItem('cs-senha', senha); } } });
+  const semear = (perfil, rec) => { perfil.set('cs-login', new Map([['k', rec]])); };
+  const espera = ms => new Promise(r => setTimeout(r, ms));
+  const ate = Date.now() + 10 * 864e5; const chave = await derivar(enc, senha);
+  // chave valida destrava SEM senha
+  const p1 = novoPerfil(); semear(p1, { key: chave, ate }); const a = com(p1); await espera(1500);
+  t('chave valida (10 dias) no IndexedDB destrava sozinho, sem senha, e a faixa mostra a validade guardada', a.window.CS.DET() !== null && a.window.document.getElementById('cs-faixa').textContent.includes(new Date(ate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })) && /neste computador/.test(a.window.document.getElementById('cs-faixa').textContent) && a.window.document.getElementById('cs-entrar').hidden === true);
+  // expirada nao destrava e e apagada
+  const p2 = novoPerfil(); semear(p2, { key: chave, ate: Date.now() - 1000 }); const e = com(p2); await espera(1500);
+  t('chave EXPIRADA nao destrava e o registro e apagado', e.window.CS.DET() === null && !p2.get('cs-login').has('k') && e.window.document.getElementById('cs-entrar').hidden === false && /Só números/.test(e.window.document.getElementById('cs-faixa').textContent));
+  // chave de outra senha (cofre republicado / senha trocada)
+  const p3 = novoPerfil(); semear(p3, { key: await derivar(enc, senha + 'x'), ate }); const x = com(p3); await espera(1500);
+  t('chave que nao abre o cofre nao destrava e e apagada (pede a senha de novo)', x.window.CS.DET() === null && !p3.get('cs-login').has('k'));
+  // registro estragado
+  const p4 = novoPerfil(); semear(p4, { key: 'lixo', ate }); const g = com(p4); await espera(1000);
+  t('registro estragado nao quebra a pagina e e apagado', g.window.CS.DET() === null && !p4.get('cs-login').has('k'));
+  // senha digitada grava so a chave; recarregar (mesmo perfil) destrava sem senha
+  const p5 = novoPerfil(); const b = com(p5, true);
+  t('storages antigos com a senha (versoes anteriores) sao apagados ao abrir', (await espera(300), b.window.localStorage.getItem('cs-chave-v1') === null && b.window.sessionStorage.getItem('cs-senha') === null));
+  t('senha certa destrava e grava o registro', (await b.window.CS.destravar(senha)) === true && p5.get('cs-login').has('k'));
+  const rec = p5.get('cs-login').get('k');
+  t('registro = {key nao extraivel, ate}; a senha nao aparece em nenhum storage nem no registro', rec.key.extractable === false && Object.keys(rec).sort().join() === 'ate,key' && ![b.window.localStorage, b.window.sessionStorage].some(st => [...Array(st.length).keys()].some(i => st.getItem(st.key(i)).includes(senha))));
+  const r2 = com(p5); await espera(1500);
+  t('recarregar a pagina (mesmo perfil): destrava sem pedir senha', r2.window.CS.DET() !== null && !!r2.window.document.getElementById('cs-sair'));
+  // Sair
+  r2.window.document.getElementById('cs-sair').click(); await espera(200);
+  t('Sair apaga o registro do IndexedDB, volta a faixa cinza e o formulario', r2.window.CS.DET() === null && !p5.get('cs-login').has('k') && !r2.window.document.getElementById('cs-sair') && r2.window.document.getElementById('cs-entrar').hidden === false && /Só números: entre com a senha/.test(r2.window.document.getElementById('cs-faixa').textContent));
+  const r3 = com(p5); await espera(1000);
+  t('depois do Sair, recarregar NAO destrava', r3.window.CS.DET() === null);
 }
 // ---------- venda fechada (negocio GANHO com valor no Agendor; Robert 06/12) ----------
 {
@@ -231,7 +242,7 @@ if (d.getElementById('cs-fn-total')) {
   const txt = w4.CS.textoLista([V[0]], 'Teste');
   t('texto copiado: "comprou: R$ ... em dd/mm/aaaa (fechou: ...)"', /comprou: R\$ [\d.,]+ em \d{2}\/\d{2}\/\d{4} \(fechou: /.test(txt));
   const dom5 = abrir(); const R5 = dom5.window.CS.RES;
-  t('publico: vendeu_n do arquivo; R$ publico so com 3+ lojas e multiplo de 100', R5.vendeu_n === V.length && (R5.vendeu_valor == null ? V.length < 3 : (V.length >= 3 && R5.vendeu_valor % 100 === 0)));
+  t('publico: vendeu_n mascarado NO JSON pelo gerador (1 e 2 viram "<3"); R$ publico so com 3+ lojas e multiplo de 100', (V.length < 3 && V.length > 0 ? R5.vendeu_n === '<3' : R5.vendeu_n === V.length) && (R5.vendeu_valor == null ? V.length < 3 : (V.length >= 3 && R5.vendeu_valor % 100 === 0)) && Object.values(R5.vendeu_por_rota).every(v => v === '<3' || v === 0 || v >= 3));
   const rp = dom5.window.document.getElementById('cs-res-vendas').textContent;
   t('publico: nenhum valor por loja no cartao (so "menos de 3 lojas" ou R$ arredondado)', V.length >= 3 || /oculto|R\$ 0/.test(rp));
 }
