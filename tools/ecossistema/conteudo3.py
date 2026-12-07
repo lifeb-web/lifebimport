@@ -1,5 +1,5 @@
 """Seções 16 a 22 do Ecossistema."""
-VERSAO = "2026-12-06.3"
+VERSAO = "2026-12-06.4"
 import json as _j1, os as _o1
 DATA_V = _j1.load(open(_o1.path.join(_o1.path.dirname(_o1.path.abspath(__file__)), "estado.json"), encoding="utf-8"))["atualizado_em"]
 from comp import *
@@ -158,7 +158,8 @@ def s_versoes():
       + grid([card("Atualização automática pelo deploy", "<p>O roteiro de deploy de cada sistema chama a atualização do arquivo de versões depois de publicar (versão, data e resultado de cada verificação) e remonta esta página. Hoje o comando existe; ligá-lo em cada roteiro de deploy é o próximo passo.</p>", p="pl"),
               card("Documentação de cada verificação", "<p>Cada deploy deixa registro: o que foi varrido, quais testes rodaram e o resultado, quem auditou e o veredito, o resultado da fumaça e como voltar atrás. Os registros ficam nos documentos do projeto e as linhas de resumo aparecem aqui.</p>", p="ok")], 2)
       + '<h3 class="mt">Histórico de versões desta página</h3>' + tabela_curta(["Versão", "Data", "O que mudou"], [
-        [VERSAO, "06/12/2026", "Estado de 06/12/2026 (fim de tarde): salvar campos otimista da página Hoje LIGADO, só Salvo no clique, relatório completo à diretoria quando a conferência não bate; sincronizador do Dash gravando só o que mudou."],
+        [VERSAO, "06/12/2026", "Estado de 06/12/2026 (noite): Ana com a onda 1 das 20 decisões do dono no ar (parar encerra tudo, descarte reabrível, compra pede CNPJ e decisor, teto de 12 trocas, divulgação repetida, 1º contato barrado em 24 h, assunto não lojista); onda 2 em preparação; venda direta do SDR de Sucesso do Cliente no ar na Bia, na página Hoje e no Dash (discriminada em LTV e em Qualificados); aviso Hoje lenta; página Sucesso do Cliente rodada 2 publicada (auditor final em curso)."],
+        ["2026-12-06.3", "06/12/2026", "Estado de 06/12/2026 (fim de tarde): salvar campos otimista da página Hoje LIGADO, só Salvo no clique, relatório completo à diretoria quando a conferência não bate; sincronizador do Dash gravando só o que mudou."],
         ["2026-12-06.2", "06/12/2026", "Estado de 06/12/2026 (tarde): página Hoje com clique instantâneo no Salvar; sincronização dos negócios do Dash gravando só o que mudou (corte da fatura da Cloudflare); Bia com salvar campos otimista pronto e desligado por chave."],
         ["2026-12-06.1", "06/12/2026", "Estado de 06/12/2026: Bia (salvar campos otimista pronto e desligado por chave; aviso de venda fechada à diretoria) e página Hoje (resposta otimista na tela, proteção contra leitura atrasada, aviso de conferência com Tentar de novo)."],
         ["2026-12-04.1", "04/12/2026", "Estado de 04/12/2026: Bia (observação do SDR obrigatória no Ganho do Sucesso do Cliente; card ao representante com telefone fixo e sem Etapa; busca da página Hoje com ganhos e perdidos do próprio SDR; aviso de venda fechada à diretoria a cada venda pela raia Closer, em segundo plano), página Hoje (janela do Ganho da Reativação pede a Observação do SDR; botão da venda em verde; textos da raia Closer para Arena e Reativação) e página Sucesso do Cliente clicável (gaveta cifrada por loja, rotas do representante com data, filtro por rota)."],
