@@ -152,6 +152,21 @@ footer{color:var(--muted);font-size:14px;padding:6px 0 24px}
 .ck input{width:20px;height:20px;accent-color:var(--purple);flex:none}
 .ck small{color:var(--muted);font-weight:600;font-size:13px}
 .tip{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:transparent;color:var(--muted);font:700 13px/1 var(--font);padding:0;margin-left:4px;cursor:pointer;vertical-align:middle}
+.como{background:transparent;border:0;padding:0 0 0 6px;margin:0;color:var(--purple);font:700 13px/1.2 var(--font);text-decoration:underline;cursor:pointer;min-height:28px}
+.como:focus-visible{outline:3px solid var(--purple);outline-offset:2px}
+#cs-como{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);background:var(--card);color:var(--text);border-left:1px solid var(--border);box-shadow:-8px 0 30px rgba(0,0,0,.22);z-index:70;flex-direction:column;box-sizing:border-box;overflow:hidden;max-width:100vw}
+#cs-como:not([hidden]){display:flex}
+#cs-como header{padding:14px 16px 10px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+#cs-como h2{font-size:18px;margin:0}
+#cs-como .corpo{padding:12px 16px 20px;overflow-y:auto;overflow-x:hidden;font-size:16px;line-height:1.45;overflow-wrap:anywhere}
+#cs-como h3{font-size:16px;margin:16px 0 6px}
+#cs-como ol{padding-left:20px;margin:6px 0}
+#cs-como .tw{overflow-x:auto;max-width:100%}
+#cs-como table{width:100%;border-collapse:collapse;font-size:14px}
+#cs-como th,#cs-como td{padding:6px 2px;border-top:1px solid var(--border);text-align:right}
+#cs-como th{white-space:nowrap;overflow-wrap:normal;font-size:13px}
+#cs-como th:first-child,#cs-como td:first-child{text-align:left}
+#cs-como .formula{background:var(--soft);border-radius:10px;padding:10px 12px;font-weight:700}
 #cs-tipbox{display:none;position:fixed;z-index:50;background:var(--text);color:var(--bg);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.4;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .destaque{font-size:18px;line-height:1.4;background:var(--soft);border-left:6px solid var(--purple);border-radius:10px;padding:12px 14px;margin:12px 0}
 ul.ins{list-style:none;margin:6px 0 0;padding:0}
@@ -477,6 +492,7 @@ details.rec-int>summary{cursor:pointer;font-size:16px}
 </header>
 <noscript><div class="aviso">Esta página precisa de JavaScript para desenhar os números.</div></noscript>
 <div id="cs-veu" hidden></div>
+<aside id="cs-como" role="dialog" aria-modal="true" aria-labelledby="cs-como-t" hidden></aside>
 <aside id="cs-gaveta" role="dialog" aria-modal="true" aria-labelledby="cs-gv-titulo" hidden></aside>
 <div id="cs-barra" role="region" aria-label="Filtro atual"><div id="cs-contador" aria-live="polite"></div><div><button type="button" class="btn" id="cs-copiar-rep" hidden>Copiar lista para o representante</button> <span id="cs-aviso-copia" role="status" aria-live="polite"></span> <button type="button" class="btn" id="cs-copiar">Copiar link do filtro</button> <button type="button" class="btn pri" id="cs-limpar" disabled>Limpar filtros</button></div><nav id="cs-indice" aria-label="Ir para a seção"><a href="#cs-kpis">Resumo</a><a href="#cs-resultados">Resultados</a><a href="#cs-matriz">Matriz</a><a href="#cs-rotas">Rotas</a><a href="#cs-inad">Inadimplentes</a><a href="#cs-lotes">Listas</a><a href="#cs-comecar">Como começar</a><a href="#cs-limites">Fontes</a></nav></div>
 <div id="cs-topo"></div>
@@ -739,7 +755,7 @@ function alternar(dim,val){var i=FILT[dim].indexOf(val);if(i<0)FILT[dim].push(va
 function limpar(){aplicarFiltro(null);}
 
 var TIPS={
- recuperavel:'Referência conservadora do que pode voltar em 90 dias: clientes do grupo × taxa de volta espontânea (sem ninguém ligar) × valor esperado de compra. É um piso para o trabalho do Paulo superar, não um teto nem uma promessa.',
+ recuperavel:'Referência conservadora do que pode voltar em 90 dias: clientes do grupo × taxa de volta espontânea (sem ninguém ligar) × valor esperado de compra. É um piso para o trabalho do Paulo superar, não um teto nem uma promessa. Toque em “Como é calculado” para ver a base, o método e a tabela de taxas.',
  taxa:'De cada 100 clientes do grupo que estavam parados, quantos voltaram a comprar SOZINHOS em até 93 dias, medido em 7 datas reais do passado, sem reativação.',
  onda:'A ordem de ataque do Paulo: a Onda 1 volta mais e rende mais por ligação; a Onda 3 é o esforço mais barato e o retorno menor.',
  F:'F = frequência: quantas compras o cliente fez na janela de 24 meses (F5 = 5 ou mais).',
@@ -749,6 +765,35 @@ var TIPS={
  estimado:'O til (~) indica estimativa: grupos pequenos usam a média da carteira inteira para o mesmo grupo da matriz.',
  lote:'Lote 1 = primeiro lote de trabalho do Paulo: clientes da lista do Washington com 4 ou mais compras, mais os clientes da lista em Anápolis.'
 };
+
+// ---------- PAINEL "Como é calculado" (07/12/2026): tudo lido do JSON; só o método (93 dias, 7 datas) é constante nomeada ----------
+var BACKTEST={datas:7,janela_dias:93};   // descrição do método do teste de volta espontânea (tip 'taxa'); não vem do JSON
+var COMO={aberto:false,origem:null};
+function comoBtn(){return '<button type="button" class="como" data-como="1" aria-haspopup="dialog">Como é calculado</button>';}
+function pct1(x){return (x*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';}
+function htmlComo(){
+  var R=DATA.rfm,T=R.taxas||{},minRs=(R.cubo&&R.cubo.min_clientes_rs)||3,t=total(),af=filtroAtivo();
+  var h='<header><h2 id="cs-como-t">Como é calculada a referência conservadora</h2><button type="button" class="btn" id="cs-como-fechar" aria-label="Fechar o painel">Fechar</button></header><div class="corpo">';
+  h+='<h3>1. Base</h3><p>Histórico de compras: '+esc(String(R.fonte||'').replace(/(\d{4})-(\d{2})-(\d{2})/g,'$3/$2/$1'))+'. Dados até <b>'+dmy(R.dados_ate)+'</b>; pedidos dos ERPs desde '+dmy(R.erp_desde)+' e histórico mensal desde '+dmy(R.historico_desde)+'. '+esc(R.escopo||'')+'.</p>';
+  h+='<h3>2. Método, em 3 passos</h3><ol><li>Cada cliente parado (sem comprar há mais de 90 dias) entra num grupo RFM (recência, frequência e valor).</li>'+
+   '<li>Para cada grupo, medimos no histórico real quantos clientes parados voltaram a comprar sozinhos em '+BACKTEST.janela_dias+' dias. O teste foi feito em '+BACKTEST.datas+' datas do passado, sem ninguém ligar.</li>'+
+   '<li>Referência do grupo = clientes do grupo × taxa de volta × valor médio por pedido desses clientes. A faixa usa a taxa um pouco menor e um pouco maior.</li></ol>'+
+   '<p class="formula">clientes × taxa de volta × valor médio por pedido = referência</p>'+
+   '<p>É um <b>piso</b>: o que voltaria sem o Paulo. Não é meta nem promessa.</p>';
+  h+='<h3>3. Taxas medidas no histórico</h3><div class="tw"><table id="cs-como-taxas"><thead><tr><th>Grupo</th><th>Voltaram</th><th>De</th><th>Taxa</th><th>Usada</th></tr></thead><tbody>';
+  SEGS.forEach(function(s){var x=T[s.k];if(!x)return;h+='<tr data-seg="'+s.k+'" data-v="'+x.voltaram+'" data-n="'+x.n+'"><td><i class="dot" style="background:'+s.c+'"></i> '+esc(s.n)+'</td><td>'+nf.format(x.voltaram)+'</td><td>'+nf.format(x.n)+'</td><td>'+pct1(x.taxa_bruta)+'</td><td>'+pct1(x.taxa_usada)+'</td></tr>';});
+  h+='</tbody></table></div><p>“Usada” puxa um pouco para a média geral nos grupos pequenos. Os mesmos clientes se repetem entre as datas, então a amostra vale menos do que parece.</p>';
+  h+='<h3>4. Regra de privacidade</h3><p>R$ só aparece em grupos com '+minRs+' ou mais clientes; abaixo disso a página mostra &lt;'+minRs+' e o valor sobe para um grupo maior.</p>';
+  h+='<h3>5. Conta do filtro atual</h3>';
+  if(t.l>=minRs){
+    h+='<p>'+(af?'Com o filtro aplicado':'Na carteira inteira')+': <b>'+nf.format(t.l)+'</b> clientes parados na lista.</p><div class="tw"><table id="cs-como-conta"><thead><tr><th>Grupo</th><th>Clientes</th><th>R$ por cliente</th><th>Subtotal</th></tr></thead><tbody>';
+    SEGS.forEach(function(s){var ps=t.porSeg[s.k];if(!ps||!ps.l||!REC[s.k])return;h+='<tr><td>'+esc(s.n)+'</td><td>'+nf.format(ps.l)+'</td><td>'+brl(REC[s.k].c)+'</td><td>'+(ps.l>=minRs?brl(ps.l*REC[s.k].c):'&lt;'+minRs)+'</td></tr>';});
+    h+='</tbody></table></div><p><b>Central '+compacto(t.rc)+'</b> (faixa '+compacto(t.rb)+' a '+compacto(t.ra)+'). “R$ por cliente” = taxa × valor médio por pedido do grupo.</p>';
+  }else h+='<p>Sem lista suficiente neste filtro para mostrar a conta (menos de '+minRs+' clientes).</p>';
+  return h+'</div>';
+}
+function abrirComo(el){var p=document.getElementById('cs-como');if(!p)return;COMO.origem=el||null;p.innerHTML=htmlComo();p.hidden=false;COMO.aberto=true;var f=document.getElementById('cs-como-fechar');if(f)f.focus();}
+function fecharComo(){var p=document.getElementById('cs-como');if(!p||!COMO.aberto)return;p.hidden=true;p.innerHTML='';COMO.aberto=false;if(COMO.origem&&document.body.contains(COMO.origem))COMO.origem.focus();COMO.origem=null;}
 function tip(k){return '<button type="button" class="tip" data-tip="'+esc(TIPS[k])+'" aria-label="O que é isto? '+esc(TIPS[k])+'">?</button>';}
 
 // ---------- SEÇÕES (todas leem o cubo filtrado) ----------
@@ -763,7 +808,7 @@ function htmlKpis(){
    '<div class="kpi" data-ir="#cs-matriz"><small>Clientes '+(af?'no filtro':'na carteira')+'</small><b>'+cn(t.n)+'</b><span>'+(af?'de '+nf.format(T.n)+' na carteira GO/DF':'GO/DF, com compra em 24 meses')+'</span></div>'+
    '<div class="kpi" data-ir="#cs-matriz"><small>Comprado em 12 meses</small><b>'+(t.n?rsC(t.n,t.v,t.est):'-')+'</b><span>até '+dmy(DATA.rfm.dados_ate)+'</span></div>'+
    '<div class="kpi" data-ir="#cs-funil" '+gvAttr({lista:1,t:'Lista do Sucesso do Cliente',s:cn(t.l)+' clientes parados há mais de 90 dias'})+'><small>Na lista do Sucesso do Cliente</small><b>'+cn(t.l)+'</b><span>parados há mais de 90 dias '+tip('parado')+'</span></div>'+
-   '<div class="kpi" data-ir="#cs-ondas"><small>Referência conservadora (90 dias) '+tip('recuperavel')+'</small><b>'+(t.l?rsG(t.l,t.rc):'-')+'</b><span>'+(t.l>=3?'faixa '+compacto(t.rb)+' a '+compacto(t.ra):'sem lista suficiente neste filtro')+'</span></div>'+
+   '<div class="kpi" data-ir="#cs-ondas"><small>Referência conservadora (90 dias) '+tip('recuperavel')+comoBtn()+'</small><b>'+(t.l?rsG(t.l,t.rc):'-')+'</b><span>'+(t.l>=3?'faixa '+compacto(t.rb)+' a '+compacto(t.ra):'sem lista suficiente neste filtro')+'</span></div>'+
    '</section>';
 }
 function htmlComecar(){
@@ -934,7 +979,7 @@ function htmlOndas(){
       '<div class="big">'+(n>=3?(af?'~':'')+compacto(c):'<3')+'</div><p class="fx">referência conservadora em 90 dias'+(n>=3?', faixa '+compacto(b)+' a '+compacto(a):'')+'</p>'+
       '<p><b>'+cn(n)+'</b> clientes</p><ul>'+ss.map(function(s){return '<li><span><i class="dot" style="background:'+SEG[s.seg].c+'"></i>'+esc(SEG[s.seg].n)+'</span><span>'+cn(t.porSeg[s.seg].l)+'</span></li>';}).join('')+'</ul></div>';
   });
-  return '<section class="card" id="cs-ondas">'+h+'</div>'+htmlPiso()+'<p class="nota">Referência conservadora = taxa de volta espontânea de cada grupo nos testes passados × valor esperado de compra do cliente. É uma faixa, não uma promessa.</p>'+htmlTaxas()+'</section>';
+  return '<section class="card" id="cs-ondas">'+h+'</div>'+htmlPiso()+'<p class="nota">Referência conservadora = taxa de volta espontânea de cada grupo nos testes passados × valor esperado de compra do cliente. É uma faixa, não uma promessa. '+comoBtn()+'</p>'+htmlTaxas()+'</section>';
 }
 
 // ---------- INADIMPLENTES (06/12/2026) ----------
@@ -1239,6 +1284,9 @@ function ligar(){
     if(ir&&!(DET&&ir.hasAttribute('data-gv'))&&!e.target.closest('a,button,.tip')){var al=document.querySelector(ir.getAttribute('data-ir'));if(al){abrirSecao(al);if(al.scrollIntoView)al.scrollIntoView({behavior:'smooth',block:'start'});return;}}
     var ia=e.target.closest&&e.target.closest('#cs-indice a');
     if(ia){e.preventDefault();var al=document.querySelector(ia.getAttribute('href'));abrirSecao(al);if(al&&al.scrollIntoView)al.scrollIntoView({behavior:'smooth',block:'start'});return;}
+    var cb=e.target.closest&&e.target.closest('[data-como]');
+    if(cb){e.preventDefault();abrirComo(cb);return;}
+    if(e.target.id==='cs-como-fechar'){fecharComo();return;}
     var tp=e.target.closest&&e.target.closest('.tip');
     if(tp){e.preventDefault();mostrarTip(tp);return;}
     esconderTip();
@@ -1263,7 +1311,7 @@ function ligar(){
   document.addEventListener('input',function(e){if(e.target.id==='cs-cid-q'){CIDBUSCA=e.target.value;sincFiltros();}if(e.target.id==='cs-gv-q'){GAV.busca=e.target.value;renderGaveta(true);}});
   document.addEventListener('submit',function(e){if(e.target.id==='cs-entrar'){e.preventDefault();entrar();}});
   document.addEventListener('keydown',function(e){
-    if(e.key==='Escape'){esconderTip();if(GAV.aberta){fecharGaveta();e.preventDefault();}return;}
+    if(e.key==='Escape'){esconderTip();if(COMO.aberto){fecharComo();e.preventDefault();return;}if(GAV.aberta){fecharGaveta();e.preventDefault();}return;}
     if((e.key==='Enter'||e.key===' ')&&DET){var el=e.target&&e.target.closest&&e.target.closest('[data-gv]');if(el&&el.getAttribute('role')==='button'&&!(e.target.closest('a,button,input'))){e.preventDefault();abrirGaveta(JSON.parse(el.getAttribute('data-gv')),el);}}
   });
   window.addEventListener('scroll',esconderTip,{passive:true});

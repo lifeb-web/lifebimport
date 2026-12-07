@@ -70,6 +70,7 @@ So contagens; a pagina mostra "<3" para 1 ou 2. O filtro "Rota" da pagina aplica
 ## Testes
 `CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_cs.mjs` (jsdom, totais, privacidade, gerador, isolamento), `python3 tools/cs/tests/t_contraste.py`, `python3 -I tools/cs/tests/t_status.py`, `node tools/cs/tests/shot.mjs <pasta>` (Chromium headless, 2 larguras x 2 temas, um por vez),
 `CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_filtros.mjs` (cubo, filtros, privacidade), `node tools/cs/tests/t_detalhe_enc.mjs` (cifra ida e volta),
+`CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_como.mjs` (painel "Como é calculado": abre/fecha, 7 linhas = taxas do JSON, sem número à mão).
 `CS_JSDOM=/tmp/jsd/node_modules node tools/cs/tests/t_gaveta.mjs` (gaveta clicavel: nada nominal sem senha, decifra, celula abre N lojas, links Agendor/Hoje, Esc, filtros de cidade e rota).
 
 ## Cubo e filtros (01/12/2026, cs-rfm/2 com `cubo`)
