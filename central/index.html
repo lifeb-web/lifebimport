@@ -593,6 +593,7 @@ code{overflow-wrap:normal;word-break:keep-all}
   .igtab{flex:1 1 auto}
 }
 
+body.papel-sdr .strip,body.papel-sdr .top .live{display:none}body.aba-inicio #btnAtualizar{display:none}   /* 07/12: SDR sem faixa técnica do worker; no Início só o Atualizar da mesa */
 /* 07/12/2026: Início de trabalho (sóbrio, mesmas cores e fonte da Central e da Hoje) */
 .mesa{margin:0 0 22px}.mHead{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.mHead h2{margin:0;font-size:22px;line-height:1.2;font-weight:700;color:var(--fg)}.mSub{margin:4px 0 0;font-size:13px;line-height:1.45;color:var(--muted)}
 .mHeadR{display:flex;align-items:center;gap:10px}.mHora{font-size:12px;color:var(--muted)}
@@ -1014,7 +1015,8 @@ function uiRepor(c,s,auto){   // auto=true (atualização sozinha): devolve tamb
 function render(op){var auto=!!(op&&op.auto);
   document.body.className=document.body.className.replace(/\baba-\S+/g,'').trim()+' aba-'+S.aba;
   var c=$('conteudo');var a=ABAS.filter(function(x){return x[0]===S.aba;})[0];
-  $('titulo').firstChild.nodeValue=a[1];$('subtitulo').textContent=a[3];
+  document.body.classList.toggle('papel-sdr',!!(S.eu&&S.eu.papel==='sdr'));
+  var _sdrIni=S.eu&&S.eu.papel==='sdr'&&S.aba==='inicio';$('titulo').firstChild.nodeValue=_sdrIni?'Sua mesa':a[1];$('subtitulo').textContent=_sdrIni?'Seus números do dia e a sua Hoje':a[3];   // 07/12: para o SDR o início se chama Sua mesa
   $('buscaBox').classList.toggle('hide',['estado','leitura','hist'].indexOf(S.aba)<0);
   // 13/11 (Robert: 'fica atualizando e tirando o scroll'): a atualização geral (a cada 45 s e a cada leitura de saúde/histórico/filas/calendário) chamava render() e REFAZIA o Atendimento inteiro (lista, busca, conversa e ficha), voltando a conversa para o fim. Agora, com o Atendimento já montado, nada é refeito aqui: a lista, a conversa e a ficha têm as próprias atualizações incrementais (atAtualizarLista/atBuscarConversa) que preservam a posição de leitura.
   if(S.aba==='atend'&&c.querySelector('.ax')&&document.getElementById('atChat'))return;
@@ -2557,7 +2559,7 @@ function mesaParados(){var P=AT.par;var pode=abasDoEu().indexOf('atend')>=0||aba
 function mesaDesenhar(){
   var box=document.getElementById('mesaBox');if(!box)return;var modo=mesaModo();box.textContent='';var j=MESA.j||{};
   var cab=el('header','mHead');var tt=el('div');tt.appendChild(el('h2',null,modo==='gestao'?'Hoje, '+mesaDia():'Sua mesa, '+mesaDia()));tt.appendChild(el('p','mSub',modo==='gestao'?'O que pede atenção agora. Números do dia no horário de Brasília.':(modo==='sdr'?'Seus números do dia e o caminho para a sua Hoje.':'')));cab.appendChild(tt);
-  if(modo!=='sdrsem'){var ab=el('div','mHeadR');if(MESA.ult)ab.appendChild(el('span','mHora','Atualizado '+mesaHora(MESA.ult)));ab.appendChild(mesaBotao('Atualizar',function(){MESA.est='idle';mesaCarregar(true);mesaDesenhar();toast('Atualizando...');},'mesaAtualizar'));cab.appendChild(ab);}
+  if(modo!=='sdrsem'){var ab=el('div','mHeadR');if(MESA.ult)ab.appendChild(el('span','mHora','Atualizado '+mesaHora(MESA.ult)));ab.appendChild(mesaBotao('Atualizar',function(){MESA.est='idle';mesaCarregar(true);mesaDesenhar();if(modo==='gestao'){hubSondar(true);hubCarregar(true);}toast('Atualizando...');},'mesaAtualizar'));cab.appendChild(ab);}
   box.appendChild(cab);
   if(modo==='sdrsem'){var av=el('div','mAviso');av.setAttribute('role','status');av.appendChild(el('b',null,'Defina o SDR deste usuário'));av.appendChild(el('p',null,'Seu acesso ainda não está ligado a um SDR (Felipe ou Paulo), então não sei qual é a sua Hoje. Peça ao Robert para definir na aba Usuários.'));box.appendChild(av);return;}
   if(MESA.est==='erro'&&!MESA.j){var er=el('div','mAviso ruim');er.setAttribute('role','alert');er.appendChild(el('b',null,'Não consegui carregar os números do dia.'));er.appendChild(mesaBotao('Tentar de novo',function(){MESA.est='idle';mesaCarregar(true);mesaDesenhar();},'mesaRetry'));box.appendChild(er);}
@@ -2571,11 +2573,11 @@ function mesaDesenhar(){
   }
   // gestão (robert/admin)
   var g2=el('div','mGrid');
-  var L=j.leads;var ln=L&&!L.indisponivel?L.total:null;var ls=null;if(L&&!L.indisponivel){ls=(L.porRepresentante&&L.porRepresentante.length)?L.porRepresentante.map(function(x){return x.nome+' '+x.n;}).join(' · '):'Nenhum lead novo até agora.';if(L.reativacoes)ls+=(ls?'. ':'')+'Mais '+L.reativacoes+(L.reativacoes===1?' reativação atribuída':' reativações atribuídas')+' pelo SDR.';}else ls=(MESA.est==='carregando'||MESA.est==='idle')?'Conferindo...':'A leitura do Agendor falhou agora. Tente atualizar.';
+  var L=j.leads;var ln=L&&!L.indisponivel?L.total:null;var ls=null;if(L&&!L.indisponivel){var _pr=(L.porRepresentante||[]).map(function(x){return x.nome+' '+x.n;}).concat((L.porSdr||[]).map(function(x){return x.nome+' (SDR) '+x.n;}));ls=_pr.length?_pr.join(' · '):'Nenhum lead novo até agora.';if(L.reativacoes)ls+=(ls?'. ':'')+'Mais '+L.reativacoes+(L.reativacoes===1?' reativação atribuída':' reativações atribuídas')+' pelo SDR.';}else ls=(MESA.est==='carregando'||MESA.est==='idle')?'Conferindo...':'A leitura do Agendor falhou agora. Tente atualizar.';
   g2.appendChild(mesaCard('Leads de hoje',ln,ls,null,'leads'));
   var pa=mesaParados();var pdx=null;var pn=pa.n;
   var pbt=mesaBotao('Ver a lista',function(){AT.filtro='paradas';AT.jan='';AT.lim=60;AT.fone=null;AT.conv=null;ir('atend');if(AT.par.est===''||AT.par.est==='erro')atParadasCarregar(false);},'mesaIrParadas');
-  g2.appendChild(mesaCard('Atendimentos parados de verdade',pn,pn==null?(pa.carregando?'Conferindo...':'Sem leitura agora.'):(pn===0?'Nenhuma conversa ativa sem próximo toque.':'Ativas, sem retorno agendado. Pausadas, com a equipe ou encerradas não contam.'),pbt,'paradas'));
+  g2.appendChild(mesaCard('Atendimentos parados de verdade',pn,pn==null?(pa.carregando?'Conferindo...':'Sem leitura agora.'):(pn===0?'Nenhuma conversa ativa sem próximo toque.':'Ativas, sem retorno agendado. Pausadas, com a equipe ou encerradas não contam.')+(pn===null?'':(S.ag&&((S.ag.conversasTotal||0)>200||(S.ag.conversas||[]).length>=200)?' Parcial: o cruzamento usa só as 200 conversas mais recentes.':' Cruzado com as 200 conversas mais recentes.')),pbt,'paradas'));
   var dv=el('a','btn ghost sm','Abrir o Dash Geral');dv.href='/dash/geral/';dv.target='_blank';dv.rel='noopener noreferrer';dv.id='mesaDash';
   g2.appendChild(mesaCard('Vendas do dia',null,(j.vendas&&j.vendas.motivo)||'As vendas do dia ficam no Dash Geral.',dv,'vendas','No Dash Geral'));
   var at=atencoes();var us=(S.usuarios||[]).filter(function(u){return u.papel==='sdr'&&u.ativo!==false&&!u.slug;});
@@ -2594,7 +2596,7 @@ function telaInicio(c){
   var top=el('div','htop');
   var lb=el('label','hbusca');lb.appendChild(el('span','sr','Buscar atalhos'));var inp=el('input');inp.type='search';inp.id='hubBusca';inp.placeholder='Buscar atalho';inp.title='Ex.: dash, hoje, instagram, apresentação';inp.autocomplete='off';inp.value=HUB.busca;inp.maxLength=60;
   inp.oninput=function(){HUB.busca=inp.value;hubDesenhar();};lb.appendChild(inp);top.appendChild(lb);
-  var at=el('button','btn ghost sm','Atualizar');at.type='button';at.onclick=function(){hubSondar(true);hubCarregar(true);if(HUB.estado!=='ok')hubDesenhar();else toast('Atualizando os atalhos...');};top.appendChild(at);
+  var at=el('button','btn ghost sm','Atualizar');at.type='button';at.onclick=function(){hubSondar(true);hubCarregar(true);if(HUB.estado!=='ok')hubDesenhar();else toast('Atualizando os atalhos...');};if(!modoM)top.appendChild(at);   // 07/12: com a mesa de trabalho há um só Atualizar (o da mesa)
   if(S.eu&&S.eu.papel==='robert'){var gv=el('button','btn sm','Quem vê cada atalho');gv.type='button';gv.id='hubGerenciar';gv.onclick=function(){hubGerenciar();};top.appendChild(gv);}
   wrap.appendChild(top);var corpo=el('div',null);corpo.id='hubCorpo';wrap.appendChild(corpo);c.appendChild(wrap);
   HUB.disp=hubDispLer();hubDesenhar();

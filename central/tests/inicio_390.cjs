@@ -15,6 +15,8 @@ const inicio = (papel) => papel === "sdr" ? { ok: true, dia: "07/12/2026", meus:
     const p = await B.novaPagina(ctx, mock); await B.entrar(p, ""); await p.waitForTimeout(1200);
     const id = `${papel}/${slug || "sem"}/${nome}`;
     const m = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth, fora: [...document.querySelectorAll("#conteudo *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map((e) => (e.className || e.tagName)).slice(0, 5) }));
+    const vis = await p.evaluate(() => [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Atualizar" && b.offsetParent !== null).length); if (papel !== "sdr" || slug) S.ok(vis === 1, `${id}: um só "Atualizar" visível (${vis})`);
+    if (papel === "sdr") S.ok(await p.evaluate(() => !document.querySelector(".strip") || getComputedStyle(document.querySelector(".strip")).display === "none"), `${id}: SDR sem faixa técnica do worker`);
     S.ok(m.sw <= m.iw, `${id}: início sem rolagem lateral (scrollWidth ${m.sw} <= ${m.iw})`); S.ok(m.fora.length === 0, `${id}: nada do início fora da tela | ${m.fora}`);
     if (papel === "sdr" && slug) { const h = await p.$eval("#mesaHoje", (e) => e.href); S.ok(h === `https://projetojlbv.com.br/hoje/${slug}/`, `${id}: card da Hoje dele`); }
     if (papel === "sdr" && !slug) S.ok(/Defina o SDR deste usuário/.test(await p.$eval("#mesaBox", (e) => e.textContent)), `${id}: pede definição`);

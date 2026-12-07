@@ -12,7 +12,7 @@ const F1 = "5562999990001", F2 = "5562999990002", F3 = "5562999990003", F4 = "55
 const NOW = Date.now();
 const CONVS = [{ fone: F1, nome: "Ativa sem toque", estagio: "perguntou_cnpj", humano: false, pausado: false, ts: NOW - 1e6 }, { fone: F2, nome: "Com a equipe", estagio: "perguntou_cnpj", humano: true, pausado: false, ts: NOW - 1e6 }, { fone: F3, nome: "Pausada", estagio: "perguntou_cnpj", humano: false, pausado: true, ts: NOW - 1e6 }, { fone: F4, nome: "Encerrada", estagio: "encerrado", humano: false, pausado: false, ts: NOW - 1e6 }, { fone: F5, nome: "Precisa de voce", estagio: "aguardando_humano", humano: false, pausado: false, ts: NOW - 1e6 }];
 const PARADAS = [F1, F2, F3, F4, F5, "5562999990006"].map((f, i) => ({ fone: f, nome: "P" + i, estagio: f === F4 ? "encerrado" : "perguntou_cnpj", atrasado: false, desde: NOW - 5e8, diasParada: 5 }));
-async function boot(papel, { slug = null, hash = "", inicio, paradas = PARADAS, w390 = false } = {}) {
+async function boot(papel, { slug = null, hash = "", inicio, paradas = PARADAS, w390 = false, agConversas = 0 } = {}) {
   const erros = [], chamadas = []; const vc = new VirtualConsole(); vc.on("jsdomError", (e) => { const t = String(e.detail || e.message); if (/Could not parse CSS|parse CSS stylesheet/i.test(t + String(e.message))) return; erros.push("jsdomError: " + t.slice(0, 300)); }); vc.on("error", (m) => erros.push("console.error: " + m));
   const dom = new JSDOM(html, { url: "https://projetojlbv.com.br/central/" + hash, runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: vc, beforeParse(w) {
     w.__CENTRAL_TESTE = true; w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }); w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = () => {};
@@ -25,10 +25,10 @@ async function boot(papel, { slug = null, hash = "", inicio, paradas = PARADAS, 
       else if (p === "/eu") j = { ok: true, usuario: papel + "@x", nome: papel, papel, slug, precisaSlug: papel === "sdr" && !slug, trocarSenha: false };
       else if (p === "/papeis") j = { ok: true, v: 0, abas: MATRIZ.robert.map((id) => ({ id, nome: id })), areas: AREAS.map((id) => ({ id, nome: id })), papeis: ["robert", "admin", "sdr"].map((id) => ({ id, nome: id, abas: MATRIZ[id], areas: AREAS, embutido: true })), minhasAbas: MATRIZ[papel], minhasAreas: AREAS, meuPapelNome: papel };
       else if (p === "/hub/config") j = { ok: true, v: 0, cards: {} };
-      else if (p === "/inicio") j = inicio !== undefined ? inicio : (papel === "sdr" ? { ok: true, dia: "07/12/2026", papel, slug, ...(slug ? { meus: { leadsHoje: slug === "felipe" ? 3 : 1 } } : { precisaSlug: true }) } : { ok: true, dia: "07/12/2026", papel, slug: null, leads: { total: 5, reativacoes: 2, porRepresentante: [{ nome: "Washington", n: 3 }, { nome: "Felipe Cassiano", n: 2 }] }, vendas: { indisponivel: true, motivo: "As vendas do dia ficam no Dash Geral." } });
+      else if (p === "/inicio") j = inicio !== undefined ? inicio : (papel === "sdr" ? { ok: true, dia: "07/12/2026", papel, slug, ...(slug ? { meus: { leadsHoje: slug === "felipe" ? 3 : 1 } } : { precisaSlug: true }) } : { ok: true, dia: "07/12/2026", papel, slug: null, leads: { total: 5, reativacoes: 2, porRepresentante: [{ nome: "Washington", n: 3 }], porSdr: [{ slug: "felipe", nome: "Felipe", n: 2 }] }, vendas: { indisponivel: true, motivo: "As vendas do dia ficam no Dash Geral." } });
       else if (p === "/estado") j = { ...fx.est, agora: Date.now() }; else if (p === "/historico") j = fx.h; else if (p === "/filas") j = { ok: true, itens: [] }; else if (p === "/calendario") j = { ok: true, hoje: "2026-12-07", dias: [] };
       else if (p === "/agentes/paradas") j = { ok: true, itens: paradas, total: paradas.length, universo: 50, visitadas: 50, semLeitura: 0, naoVisitadas: 0 };
-      else if (p === "/agentes") j = { ok: true, agentes: [{ id: "sdr_inbound", nome: "Ana", saude: { ok: true, killSwitch: false }, config: {}, editaveis: [], conversas: CONVS, auditoria: [] }] };
+      else if (p === "/agentes") j = { ok: true, agentes: [{ id: "sdr_inbound", nome: "Ana", saude: { ok: true, killSwitch: false }, config: {}, editaveis: [], conversas: agConversas ? Array.from({ length: agConversas }, (_, i) => ({ fone: "55629" + String(80000000 + i), nome: "L" + i, estagio: "novo", humano: false, pausado: false, ts: NOW - i })).concat(CONVS) : CONVS, auditoria: [] }] };
       else if (p === "/agentes/conversa") j = { ok: true, humano: false, pausado: false, estagio: "perguntou_cnpj", pendentes: 0, hist: [], nome: "Lead", notas: [], log: [], dados: {} };
       else if (p === "/usuarios") j = { ok: true, itens: [{ usuario: "robert@x", nome: "Robert", papel: "robert", ativo: true, slug: null }, { usuario: "felipe@x", nome: "Felipe", papel: "sdr", ativo: true, slug: "felipe" }, { usuario: "velho@x", nome: "Velho", papel: "sdr", ativo: true, slug: null }] };
       return { ok: status < 400, status, json: async () => j, text: async () => JSON.stringify(j) }; };
@@ -85,7 +85,7 @@ const q = (B, s) => B.d.querySelector(s), qa = (B, s) => [...B.d.querySelectorAl
     if (slug === "felipe") ok(/Atendimentos esperando você\s*2/.test(q(B, "[data-bloco='esperando']").textContent), "sdr/felipe: 2 esperando (mesma regra do filtro 'Precisam de você': equipe atendendo + aguardando humano) | " + q(B, "[data-bloco='esperando']").textContent.replace(/\s+/g, " "));
     ok(!B.chamadas.includes("GET /usuarios"), "sdr/" + slug + ": não pede a lista de usuários");
     // abas de gestão pelo endereço: barradas
-    for (const hash of ["#chaves", "#usuarios", "#bia", "#filas", "#historico", "#ana", "#visao"]) { B.w.location.hash = hash; await tick(120); ok(B.titulo() === "Início e atalhos", "sdr/" + slug + ": " + hash + " barrado, continua no Início | " + B.titulo()); }
+    for (const hash of ["#chaves", "#usuarios", "#bia", "#filas", "#historico", "#ana", "#visao"]) { B.w.location.hash = hash; await tick(120); ok(B.titulo() === "Sua mesa", "sdr/" + slug + ": " + hash + " barrado, continua no Início | " + B.titulo()); }
   }
   // 3. SDR antigo sem slug
   { const B = await boot("sdr", { slug: null }); ok(B.erros.length === 0, "sdr sem slug: sem erro | " + B.erros.slice(0, 2));
@@ -101,7 +101,7 @@ const q = (B, s) => B.d.querySelector(s), qa = (B, s) => [...B.d.querySelectorAl
     B.w.location.hash = "#inicio"; await tick(200); ok(B.titulo() === "Início e atalhos", "da âncora para o Início"); B.w.location.hash = "#atendimento-paradas"; await tick(500); ok(B.titulo() === "Atendimento" && !!q(B, "button.cp2[data-f='paradas'][aria-pressed='true']"), "âncora paradas também pelo hashchange"); }
   { const B = await boot("robert", { hash: "#atendimento-" + F1 }); ok(B.titulo() === "Atendimento", "âncora #atendimento-<fone> abre o Atendimento"); await tick(300); ok(B.chamadas.some((c) => c.startsWith("GET /agentes/conversa") && c.includes(F1)), "âncora fone: abriu a conversa do fone | " + B.chamadas.filter((c) => /conversa/.test(c))); }
   { const B = await boot("sdr", { slug: "felipe", hash: "#atendimento-paradas" }); ok(B.titulo() === "Atendimento", "sdr/felipe: âncora paradas funciona (Atendimento é dele)"); }
-  { const B = await boot("sdr", { slug: "paulo", hash: "#atendimento-paradas" }); ok(B.titulo() === "Início e atalhos", "sdr/paulo: âncora de atendimento barrada | " + B.titulo()); }
+  { const B = await boot("sdr", { slug: "paulo", hash: "#atendimento-paradas" }); ok(B.titulo() === "Sua mesa", "sdr/paulo: âncora de atendimento barrada | " + B.titulo()); }
   // 6. usuários: seleção de SDR
   { const B = await boot("robert", { hash: "#usuarios" }); await tick(300); ok(B.titulo() === "Usuários", "usuários abriu");
     const sels = qa(B, "select.usuSlugSel"); ok(sels.length === 2, "usuários: select de SDR só para papel sdr (2) | " + sels.length); ok(sels.some((s) => s.value === "felipe") && sels.some((s) => s.value === ""), "usuários: valores felipe e vazio");
@@ -117,5 +117,14 @@ const q = (B, s) => B.d.querySelector(s), qa = (B, s) => [...B.d.querySelectorAl
     ok(/overflow-wrap:anywhere/.test(mesaCss), "390 px: texto da mesa quebra em qualquer ponto");
     ok(/body:has\(\.ax\.chatAberto\) \.top/.test(css) && /\.ax \.bb\{font-size:14\.5px;max-width:100%;overflow-wrap:anywhere;word-break:break-word\}/.test(css), "390 px: conversa usa a tela toda e o balão quebra palavra longa");
     const B = await boot("robert", { w390: true }); ok(B.w.innerWidth === 390 && B.w.document.documentElement.scrollWidth <= B.w.innerWidth, "jsdom 390: scrollWidth (" + B.w.document.documentElement.scrollWidth + ") <= innerWidth (390)"); }
+  // 8. correções do auditor (07/12)
+  { const B = await boot("robert"); const l = q(B, "[data-bloco='leads']").textContent;
+    ok(/Felipe \(SDR\) 2/.test(l) && /Washington 3/.test(l) && !/Felipe Cassiano/.test(l), "leads: SDR rotulado '(SDR)', fora da lista de representantes | " + l.replace(/\s+/g, " "));
+    ok(/200 conversas mais recentes/.test(q(B, "[data-bloco='paradas']").textContent), "parados: diz que o cruzamento usa as 200 conversas mais recentes");
+    ok(qa(B, "#conteudo button").filter((b) => b.textContent.trim() === "Atualizar").length === 1, "robert: um só 'Atualizar' no conteúdo do Início | " + qa(B, "#conteudo button").map((b) => b.textContent.trim()).join(","));
+    ok(/body\.aba-inicio #btnAtualizar\{display:none\}/.test(html), "Início esconde o Atualizar do cabeçalho (no celular não quebra linha)"); }
+  { const B = await boot("robert", { agConversas: 200 }); ok(/Parcial: o cruzamento usa só as 200/.test(q(B, "[data-bloco='paradas']").textContent), "parados: 200 conversas carregadas = marca 'Parcial'"); }
+  for (const slug of ["felipe", "paulo"]) { const B = await boot("sdr", { slug }); ok(B.titulo() === "Sua mesa" && !/atalhos de tudo|Início e atalhos/.test(B.d.getElementById("subtitulo").textContent + B.titulo()), "sdr/" + slug + ": título 'Sua mesa' | " + B.titulo()); ok(B.d.body.classList.contains("papel-sdr"), "sdr/" + slug + ": classe papel-sdr (esconde faixa técnica e ponto 'sem dados')"); ok(qa(B, "#conteudo button").filter((b) => b.textContent.trim() === "Atualizar").length === 1, "sdr/" + slug + ": um só Atualizar"); }
+  ok(/body\.papel-sdr \.strip,body\.papel-sdr \.top \.live\{display:none\}/.test(html), "css: SDR sem faixa de latência do worker nem ponto 'sem dados'");
   console.log(`inicio_2sdrs_jsdom: ${n} verificações; falhas: ${falhas.length}`); falhas.forEach((f) => console.log(" - " + f)); process.exit(falhas.length ? 1 : 0);
 })();
