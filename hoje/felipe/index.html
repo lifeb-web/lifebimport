@@ -2278,8 +2278,12 @@ function pessoaPrincipal(lead) { var ps = (lead && lead.pessoas) || []; for (var
 function chavesPessoa(lead) { var p = pessoaPrincipal(lead); return p ? [{ k: 'p.' + p.id + '.nome', rot: 'Nome do contato', tipo: 'nome', tok: [] }, { k: 'p.' + p.id + '.whatsapp', rot: 'WhatsApp do contato', tipo: 'fone', tok: [] }, { k: 'p.' + p.id + '.cargo', rot: 'Cargo do contato', tipo: 'texto', tok: ['cargo'] }] : []; }
 var CAMPOS_CLOSER = ['e.nome', 'e.razao_social', 'e.end.cep', 'e.end.rua', 'e.end.numero', 'e.end.complemento', 'e.end.bairro', 'e.end.cidade', 'e.end.uf', 'n.observacao_sdr']; // 17.8: o servidor recusa CNPJ e as perguntas de qualificação no negócio do Arena
 function camposVisiveis(lead) { var t = todosCampos(lead); if (!lead || lead.funil !== 'closer') return t; return t.filter(function (f) { return CAMPOS_CLOSER.indexOf(f.k) >= 0 || /^p\./.test(f.k); }); }
-function todosCampos(lead) { return CAMPOS.concat(chavesPessoa(lead)); }
-function campoDeK(lead, k) { return campoDe(k) || chavesPessoa(lead).filter(function (c) { return c.k === k; })[0] || null; }
+// 07/12 (Robert, adendo 2): negócio GANHO + sinal do servidor `acoes.camposEmpresaGanho === true` => só estes 3 campos da EMPRESA ficam editáveis (pela rota /campos). Sem o sinal, o ganho continua somente leitura.
+var GANHO_EMP_KS = ['e.quantidade_de_lojas', 'e.cnpj_loja_02', 'e.cnpj_loja_03'];
+var CAMPOS_LOJAS = [{ k: 'e.cnpj_loja_02', rot: 'CNPJ loja 02', tipo: 'cnpj', tok: [] }, { k: 'e.cnpj_loja_03', rot: 'CNPJ loja 03', tipo: 'cnpj', tok: [] }];
+function ganhoEmpresaOn(lead) { return !!(lead && lead.status === 'ganho' && lead.acoes && lead.acoes.camposEmpresaGanho === true); }
+function todosCampos(lead) { return CAMPOS.concat(chavesPessoa(lead), ganhoEmpresaOn(lead) ? CAMPOS_LOJAS : []); }
+function campoDeK(lead, k) { return campoDe(k) || chavesPessoa(lead).filter(function (c) { return c.k === k; })[0] || (ganhoEmpresaOn(lead) ? CAMPOS_LOJAS.filter(function (c) { return c.k === k; })[0] : null) || null; }
 function valorOrig(lead, k) {
   var p = k.split('.'); lead = lead || {};
   if (p[0] === 'e') { var e = lead.empresa || {}; if (p[1] === 'end') return (e.endereco || {})[p[2]] || ''; if (p[1] === 'razao_social') return e.razaoSocial || ''; if (p[1] === 'cnpj' || p[1] === 'nome' || p[1] === 'segmento') return e[p[1]] || ''; return (e.campos || {})[p[1]] || ''; }
@@ -2300,9 +2304,9 @@ function gravarLocal(lead, k, v) { // aplica no objeto local (atualização otim
 }
 function digFone(v) { var d = soDigitos(v).replace(/^0+/, ''); return d.length > 11 && d.indexOf('55') === 0 ? d.slice(2) : d; } // tira o zero da esquerda e o 55 antes de contar
 function mascFone(v) { var d = digFone(v).slice(0, 11); if (d.length > 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length - 4) + '-' + d.slice(-4); if (d.length > 2) return '(' + d.slice(0, 2) + ') ' + d.slice(2); return d; }
-function normVal(k, v) { v = String(v == null ? '' : v).trim(); if (/\.whatsapp$/.test(k)) return digFone(v); if (k === 'e.cnpj' || k === 'e.end.cep') return soDigitos(v); if (k === 'e.end.uf') return v.toUpperCase(); return v; }
+function normVal(k, v) { v = String(v == null ? '' : v).trim(); if (/\.whatsapp$/.test(k)) return digFone(v); if (k === 'e.cnpj' || /^e\.cnpj_loja_\d+$/.test(k) || k === 'e.end.cep') return soDigitos(v); if (k === 'e.end.uf') return v.toUpperCase(); return v; }
 function valorAtual(k) { var L = S.L; return L && Object.prototype.hasOwnProperty.call(L.edits, k) ? L.edits[k] : fmtOrig(k, valorOrig(L && L.lead, k)); }
-function fmtOrig(k, v) { return /\.whatsapp$/.test(k) ? mascFone(v) : k === 'e.cnpj' ? mascCnpj(v) : k === 'e.end.cep' ? mascCep(v) : String(v == null ? '' : v); }
+function fmtOrig(k, v) { return /\.whatsapp$/.test(k) ? mascFone(v) : (k === 'e.cnpj' || /^e\.cnpj_loja_\d+$/.test(k)) ? mascCnpj(v) : k === 'e.end.cep' ? mascCep(v) : String(v == null ? '' : v); }
 var RE_RECUP = /^\s*Recupera[cç][aã]o\s*:/i;
 function obsTexto(L) { return String(valorAtual('n.observacao_sdr') || '').trim(); }
 function obsNorm(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\s.,;:!?…-]+$/, ''); }   // compara sem diferença de maiúsculas, espaços e pontuação final
@@ -2326,6 +2330,7 @@ function calcDiff(L) { // só o que mudou de verdade (e não está vazio)
   var out = [];
   todosCampos(L.lead).forEach(function (f) {
     if (!Object.prototype.hasOwnProperty.call(L.edits, f.k)) return;
+    if (ganhoEmpresaOn(L.lead) && GANHO_EMP_KS.indexOf(f.k) < 0) return;   // ganho: SÓ os 3 campos da empresa vão ao servidor (rascunho antigo de outro campo nunca sai)
     var n = normVal(f.k, L.edits[f.k]), o = normVal(f.k, valorOrig(L.lead, f.k)); var colapsa = function (x) { return String(x).replace(/\s+/g, ' '); }; // 17/11: 'Alfa  Drogaria' (espaço duplicado) é o mesmo texto: não é alteração
     if (n !== '' && colapsa(n) !== colapsa(o)) out.push({ k: f.k, v: n });
   });
@@ -2604,11 +2609,17 @@ function renderLead() {
   corpo.appendChild(secaoTarefas(L)); // o que fazer agora vem logo depois de quem ligar
   var sn = secaoNota(L); if (sn) corpo.appendChild(sn); // 05/11: Anotar (nota livre, não cria tarefa)
   // 2) empresa
-  var emp = lead.empresa || {}; var s3 = el('details', 'secao sec-empresa'); s3.open = lead.completo === false; s3.appendChild(el('summary', null, 'Empresa e qualificação')); var dl = el('dl');
+  var emp = lead.empresa || {}; var s3 = el('details', 'secao sec-empresa'); s3.open = lead.completo === false || ganhoEmpresaOn(lead); s3.appendChild(el('summary', null, 'Empresa e qualificação')); var dl = el('dl');
   function par(t, v) { if (!v) return; dl.appendChild(el('dt', null, t)); dl.appendChild(el('dd', null, v)); }
   if (emp.nome && emp.nome !== lead.titulo) par('Empresa', emp.nome); par('Razão social', emp.razaoSocial); par('CNPJ', fmtCnpj(emp.cnpj)); par('Segmento', emp.segmento); par('Endereço', enderecoTxt(emp.endereco));
   CAMPOS.forEach(function (f) { if (f.op && f.k !== 'e.segmento') par(f.rot, (emp.campos || {})[f.op]); });
-  par('Dono do negócio', lead.dono && lead.dono.nome); par('Criado em', dataBR(lead.criadoEm, true)); s3.appendChild(dl); corpo.appendChild(s3);
+  par('Dono do negócio', lead.dono && lead.dono.nome); par('Criado em', dataBR(lead.criadoEm, true)); s3.appendChild(dl);
+  if (ganhoEmpresaOn(lead)) { // 07/12: lojas e CNPJs extras da empresa em negócio ganho (só com o sinal do servidor)
+    var gb = el('div', 'campos-ganho-emp'); gb.setAttribute('data-fk', 'campos-empresa-ganho'); gb.appendChild(el('p', 'sub', 'Se a empresa tem mais lojas, complete aqui: quantidade de lojas e o CNPJ da loja 02 e da loja 03.'));
+    [campoDe('e.quantidade_de_lojas')].concat(CAMPOS_LOJAS).forEach(function (f) { gb.appendChild(campoEl(L, f, 'lf_', false)); });
+    var sv = el('button', 'forte', 'Salvar'); sv.type = 'button'; sv.setAttribute('data-fk', 'salvar-empresa-ganho'); sv.onclick = function () { salvarCampos(L); }; L.refs.salvar = sv; gb.appendChild(sv); atualizarSalvar(L); s3.appendChild(gb);
+  }
+  corpo.appendChild(s3);
   // 4) Dados do lead: edição OPCIONAL (nada é cobrado aqui; quem cobra é o pop-up de Ganho)
   var editavel = ac.campos && lead.status !== 'perdido';
   if (editavel) {
@@ -2672,7 +2683,7 @@ function campoEl(L, f, pref, req, marcar) {
     var aplicaSn = function () { if (ckn.checked) { inp.value = '0'; inp.disabled = true; L.edits[f.k] = '0'; dicaSn.textContent = 'Vai como 0. Coloque quadra, lote ou ponto de referência no campo Complemento.'; } else { inp.disabled = false; if (inp.value === '0') inp.value = ''; L.edits[f.k] = inp.value; dicaSn.textContent = ''; } delete L.origemCampo[f.k]; gravarRascunho(L); if (err.textContent) { marcar = false; mostrarErro(); } atualizarSalvar(L); atualizarGanhoBtn(L); };
     ckn.onchange = aplicaSn; if (String(atual).trim() === '0') { ckn.checked = true; inp.disabled = true; dicaSn.textContent = 'Vai como 0. Coloque quadra, lote ou ponto de referência no campo Complemento.'; }
   }
-  inp.addEventListener('blur', function () { var m = mostrarErro(); if (f.tipo === 'cnpj' && !m) consultarReceita(L); });
+  inp.addEventListener('blur', function () { var m = mostrarErro(); if (f.k === 'e.cnpj' && !m) consultarReceita(L); });
   wrap.appendChild(inp); wrap.appendChild(err); pos.forEach(function (x) { wrap.appendChild(x); }); if (f.tipo === 'cnpj') wrap.appendChild(el('div', 'dica-c', 'Ao sair do campo, eu consulto a Receita e posso preencher o resto.'));
   if (marcar) mostrarErro();
   return wrap;
@@ -2896,7 +2907,7 @@ async function carregarMotivosCloser(L) {
 async function salvarCampos(L) { // botão Salvar do painel
   if (L.ocupado || S.L !== L) return;
   if (L.salvandoCampos) { L.salvarDepois = true; setEstado(L, 'salvando', 'Salvando… o que você mudou agora será salvo em seguida.'); return; } // 01/12: o botão segue ligado; a 2ª ordem entra atrás da 1ª
-  var bad = null; todosCampos(L.lead).forEach(function (f) { if (!Object.prototype.hasOwnProperty.call(L.edits, f.k)) return; var m = validarCampo(L, f); if (m && !bad) bad = f; });
+  var bad = null; todosCampos(L.lead).forEach(function (f) { if (!Object.prototype.hasOwnProperty.call(L.edits, f.k)) return; if (ganhoEmpresaOn(L.lead) && GANHO_EMP_KS.indexOf(f.k) < 0) return; var m = validarCampo(L, f); if (m && !bad) bad = f; });
   if (bad) { renderLead(); var inp = document.getElementById('lf_' + bad.k.replace(/\./g, '_')); var dt = $('leadCorpo').querySelector('details.dados-opcional'); if (dt) { dt.open = true; L.dadosAberto = true; } if (inp) { try { inp.focus(); inp.dispatchEvent(new Event('blur')); } catch (e) { logFalha('l1443 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } } setEstado(L, 'erro', 'Confira o campo marcado em vermelho antes de salvar.'); return; }
   await enviarCampos(L);
 }

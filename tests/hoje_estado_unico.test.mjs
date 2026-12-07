@@ -77,4 +77,34 @@ async function cenario(espelho) {
   c.p.w.close(); }
 { const p = pagina(); const S = p.w.__shTeste.estado(); S.dados = { espelhoCoord: "true" }; t("M8 só o booleano true liga o sinal (string 'true' não)", p.w.__shTeste.espelhoCoord() === false); S.dados = { espelhoCoord: true }; t("M9 true liga", p.w.__shTeste.espelhoCoord() === true); p.w.close(); }
 
+// ---- CAMPOS DA EMPRESA EM NEGÓCIO GANHO (sinal acoes.camposEmpresaGanho) ----
+function ganho(sinal, status = "ganho") {
+  const p = pagina(); const posts = [];
+  const f0 = p.w.fetch; p.w.fetch = async (u, init) => { if (init && init.body) posts.push({ u: String(u), b: JSON.parse(init.body) }); return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true, confirmado: true }) }; };
+  const S = p.w.__shTeste.estado(); S.token = "t"; S.tem = true;
+  const lead = { dealId: 77, titulo: "Loja Teste", status, funil: "outbound", acoes: sinal === undefined ? {} : { camposEmpresaGanho: sinal }, empresa: { nome: "Loja Teste", cnpj: "11222333000181", campos: { quantidade_de_lojas: "2", cnpj_loja_02: "" } }, pessoas: [], tarefas: [], dono: { nome: "Felipe" } };
+  const L = { dealId: 77, lead, edits: {}, origemCampo: {}, refs: {}, opcoes: { quantidade_de_lojas: ["1", "2", "3 ou mais"] } }; S.L = L; p.d.getElementById("painelLead").classList.remove("hide");
+  p.w.__shTeste.renderLead(); return { p, L, posts, S };
+}
+const id = (p, i) => p.d.getElementById(i);
+{ const g = ganho(true);
+  t("C1 ganho COM o sinal: os 3 campos aparecem (quantidade de lojas, CNPJ loja 02 e 03)", !!id(g.p, "lf_e_quantidade_de_lojas") && !!id(g.p, "lf_e_cnpj_loja_02") && !!id(g.p, "lf_e_cnpj_loja_03") && !!g.p.d.querySelector("[data-fk=salvar-empresa-ganho]"));
+  t("C2 ... e NENHUM outro campo editável (nada de CNPJ da empresa, endereço, observação)", !id(g.p, "lf_e_cnpj") && !id(g.p, "lf_n_observacao_sdr") && !id(g.p, "lf_e_end_rua") && !id(g.p, "lf_e_nome"));
+  const i2 = id(g.p, "lf_e_cnpj_loja_02"); i2.value = "11222333000181"; i2.dispatchEvent(new g.p.w.Event("input"));
+  t("C3 máscara 00.000.000/0000-00 ao digitar", i2.value === "11.222.333/0001-81", i2.value);
+  i2.value = "11.222.333/0001-82"; i2.dispatchEvent(new g.p.w.Event("input")); i2.dispatchEvent(new g.p.w.Event("blur"));
+  t("C4 CNPJ com dígito errado: erro na tela e Salvar não envia", /não é válido/.test(g.p.d.querySelector("#lf_e_cnpj_loja_02")?.parentNode.textContent || "") , g.p.d.querySelector("#lf_e_cnpj_loja_02")?.parentNode.textContent);
+  g.L.edits["n.observacao_sdr"] = "rascunho velho"; // sobra de rascunho: nunca pode sair no ganho
+  g.p.d.querySelector("[data-fk=salvar-empresa-ganho]").click(); await espera(120);
+  t("C5 clicar Salvar com CNPJ inválido: nada é enviado ao servidor", g.posts.length === 0, g.posts);
+  i2.value = "11.222.333/0001-81"; i2.dispatchEvent(new g.p.w.Event("input"));
+  const q = id(g.p, "lf_e_quantidade_de_lojas"); q.value = "3 ou mais"; q.dispatchEvent(new g.p.w.Event("change"));
+  t("C6 o diff só tem os campos da empresa pedidos (rascunho antigo ignorado)", JSON.stringify(g.p.w.__shTeste.calcDiff(g.L).map((x) => x.k).sort()) === JSON.stringify(["e.cnpj_loja_02", "e.quantidade_de_lojas"]), g.p.w.__shTeste.calcDiff(g.L));
+  g.p.d.querySelector("[data-fk=salvar-empresa-ganho]").click(); await espera(150);
+  const pc = g.posts.filter((x) => /\/lead\/77\/campos$/.test(x.u));
+  t("C7 envio pela rota /campos só com esses campos, CNPJ só dígitos", pc.length === 1 && JSON.stringify(Object.keys(pc[0].b).filter((k) => k !== "base" && k !== "confirmaTelefone")) === '["empresa"]' && pc[0].b.empresa.cnpj_loja_02 === "11222333000181" && pc[0].b.empresa.quantidade_de_lojas === "3 ou mais" && !pc[0].b.negocio && !pc[0].b.pessoa, pc);
+  g.p.w.close(); }
+{ for (const [rot, sinal, status] of [["sem o sinal", undefined, "ganho"], ["sinal false", false, "ganho"], ["sinal true mas negócio perdido", true, "perdido"], ["sinal 'true' texto", "true", "ganho"]]) { const g = ganho(sinal, status);
+    t("C8 ganho " + rot + ": nenhum campo editável (igual a hoje)", !id(g.p, "lf_e_cnpj_loja_02") && !id(g.p, "lf_e_quantidade_de_lojas") && !g.p.d.querySelector("[data-fk=salvar-empresa-ganho]") && /Quantidade de lojas|Empresa e qualificação/.test(g.p.d.body.textContent), rot); g.p.w.close(); } }
+
 console.log(`hoje_estado_unico: ${ok} ok, ${f} falhas`); process.exit(f ? 1 : 0);
