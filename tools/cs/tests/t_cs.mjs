@@ -14,7 +14,8 @@ const DATA = w.CS.DATA;
 // --- estrutura
 for (const id of ['cs-chips', 'cs-aviso', 'cs-kpis', 'cs-matriz', 'cs-ondas', 'cs-funil', 'cs-segmentos', 'cs-fluxo', 'cs-limites'])
   t('existe #' + id, !!d.getElementById(id));
-const vis = (() => { const c = d.body.cloneNode(true); c.querySelectorAll('script').forEach(e => e.remove()); return c.textContent; })();
+// texto visivel: elementos de bloco/linha ganham um espaco no fim, como o navegador separa visualmente (textContent cru cola 'Washington' + 'resultados' de caixas vizinhas e inventa palavra)
+const vis = (() => { const c = d.body.cloneNode(true); c.querySelectorAll('script').forEach(e => e.remove()); c.querySelectorAll('div,p,li,h1,h2,h3,h4,section,tr,td,th,small,b,span,label,button,summary,a').forEach(e => e.append(' ')); return c.textContent; })();
 t('titulo', d.title === 'Sucesso do Cliente · Matriz');
 t('lang pt-BR', d.documentElement.lang === 'pt-BR');
 t('noindex', !!d.querySelector('meta[name=robots][content*=noindex]'));
@@ -99,7 +100,7 @@ if (DATA.status === null) {
   t('com status real: arquivo versionado = status embutido', JSON.stringify(STF) === JSON.stringify(DATA.status));
   t('com status real: sem mensagem de funil vazio', !d.getElementById('cs-funil-vazio'));
   const nLista = Object.fromEntries(DATA.rfm.ondas_segmentos.map(s => [s.seg, s.n]));
-  const somaSeg = e => e.na_fila + e.em_cadencia + e.respondeu + e.perdido + e.reativou.n + e.voltou_sozinho.n;
+  const somaSeg = e => e.na_fila + e.em_cadencia + e.respondeu + e.qualificado + e.perdido + e.reativou.n + e.voltou_sozinho.n;
   t('com status real: cada segmento soma a lista', Object.entries(DATA.status.segmentos).every(([k, e]) => somaSeg(e) === nLista[k]));
   const totalFn = d.getElementById('cs-fn-total');
   const totLista = DATA.rfm.ondas_segmentos.reduce((a, s) => a + s.n, 0);
@@ -109,6 +110,29 @@ if (DATA.status === null) {
   t('com status real: em cadencia do total = soma dos segmentos', !!totalFn && totalFn.querySelector('[data-etapa="em_cadencia"] b').textContent === emCad.toLocaleString('pt-BR'));
   t('com status real: nenhum nome/dealId no status', !/dealId|nome|cnpj|titulo/i.test(JSON.stringify(DATA.status)));
   t('com status real: limites dizem que resultado ainda nao e medido', /ainda não são medidos/.test(d.getElementById('cs-limites').textContent));
+}
+// --- FUNIL DO TRABALHO DO PAULO (07/12/2026, Robert #4972): todos os clientes com negocio dele; numeros iguais ao rotas.json e ao estado_negocios_paulo (igualdade, nao lista escrita a mao)
+if (DATA.status !== null) {
+  const H = process.env.HOME + '/.lifeb/'; const num = x => (typeof x === 'number' ? x : null);
+  const efiles = fs.readdirSync(H + 'paulo/dados').filter(f => /^estado_negocios_paulo_\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  const EST = JSON.parse(fs.readFileSync(H + 'paulo/dados/' + efiles[efiles.length - 1], 'utf8')); const CL = JSON.parse(fs.readFileSync(H + 'cs/dados/clientes_detalhe.json', 'utf8')).clientes;
+  const TR = DATA.trabalho; const fnT = d.getElementById('cs-fn-trabalho');
+  t('funil do trabalho: bloco presente e dados embutidos', !!TR && !!fnT && TR.schema === 'cs-trabalho/1');
+  const cont = st => Object.values(EST.negocios).filter(e => e.status === st).length;
+  const ver = (v, esperado) => typeof v === 'string' ? (esperado >= 1 && esperado <= 2 && v === '<3') : v === esperado;
+  t('funil do trabalho: passou ao representante = Ganho no estado_negocios_paulo (' + cont('qualificado') + ')', ver(TR.passou, cont('qualificado')));
+  t('funil do trabalho: em cadencia = estado_negocios_paulo dos negocios da Hoje (' + cont('em_cadencia') + ')', ver(TR.em_cadencia, cont('em_cadencia') + CL.filter(c => c.dealId && !EST.negocios[c.dealId] && c.status === 'em_cadencia').length));
+  const R = DATA.rotas.resultados;
+  t('funil do trabalho: passou = rotas.json resultados.passou (' + R.passou + ')', TR.passou === R.passou);
+  t('funil do trabalho: soma das rotas (por_status.qualificado) + fora das rotas = passou', (() => { const porRota = DATA.rotas.rotas.map(r => r.por_status.qualificado); if (porRota.some(v => typeof v === 'string')) return true; const dentro = porRota.reduce((a, b) => a + b, 0); return typeof TR.passou === 'number' && dentro <= TR.passou; })());
+  t('funil do trabalho: comprou = rotas.json resultados.comprou', TR.comprou === R.comprou);
+  t('funil do trabalho: total = clientes com negocio do Paulo na camada por loja', TR.total === CL.filter(c => c.dealId).length && TR.total >= Object.keys(EST.negocios).length);
+  t('funil do trabalho: todo negocio do estado vivo esta na camada (nenhum some do funil)', Object.keys(EST.negocios).every(id => CL.some(c => c.dealId === id)));
+  const n = v => typeof v === 'number' ? v : 0;
+  t('funil do trabalho: etapas + fora = total (cada cliente numa etapa so)', ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora'].reduce((a, k) => a + n(TR[k]), 0) === TR.total || ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora'].some(k => typeof TR[k] === 'string'));
+  t('funil do trabalho: 5 etapas desenhadas, sem nome/dealId', !!fnT && fnT.querySelectorAll('[data-et-trab]').length === 5 && !/dealId|cnpj|titulo/i.test(JSON.stringify(TR)));
+  t('funil do trabalho: rodape "fonte: Agendor às hh:mm de dd/mm/aaaa" = horario do estado_negocios_paulo', (() => { const m = d.getElementById('cs-fn-fonte').textContent.match(/^fonte: Agendor às (\d{2}:\d{2}) de (\d{2})\/(\d{2})\/(\d{4})$/); return !!m && EST.gerado_em === m[4] + '-' + m[3] + '-' + m[2] + ' ' + m[1]; })());
+  t('funil do trabalho: numero da etapa na tela = dado', ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido'].every(k => fnT.querySelector('[data-et-trab=' + k + '] b').textContent === (typeof TR[k] === 'string' ? TR[k] : TR[k].toLocaleString('pt-BR'))));
 }
 // status SINTETICO so para testar o desenho/validacao (nunca publicado): cada segmento com a lista toda em UMA etapa conhecida
 const sintetico = () => ({ schema: 'cs-status/1', atualizado_em: '2026-12-15', desde: '2026-12-02', segmentos: Object.fromEntries(DATA.rfm.ondas_segmentos.map((s, i) => { const e = { na_fila: 0, em_cadencia: 0, respondeu: 0, qualificado: 0, perdido: 0, reativou: { n: 0, valor: 0 }, voltou_sozinho: { n: 0, valor: 0 } };
@@ -179,7 +203,7 @@ t('sem fetch/XHR', !/fetch\(|XMLHttpRequest|sendBeacon/.test(HTML));
   const proprios = [...new Set((vis.match(/(?<![\p{L}])\p{Lu}\p{Ll}{3,}(?![\p{L}])/gu) || []))]; const permitidos = new Set(['Washington', 'Anápolis', 'Paulo', 'Bruno', 'Omie', 'Winthor', 'Agendor', 'Dash', 'Geral', 'Life', 'Sucesso', 'Cliente', 'Matriz', 'Esta', 'Página', 'Dados', 'Só', 'Limites', 'Mostrar', 'Clientes', 'Quantos', 'Linhas', 'Colunas', 'Campeões', 'Leais', 'Potenciais', 'Novos', 'Promissores', 'Precisam', 'Quase', 'Em', 'Não', 'Hibernando', 'Perdidos', 'Onda', 'Todas', 'Grupo', 'Grupos', 'Linha', 'Coluna', 'Total', 'Como', 'Pedidos', 'Histórico', 'Recência', 'Frequência', 'Resultado', 'Recuperável', 'Cada', 'Compra', 'Valor', 'Valores', 'Voltaram', 'Taxa', 'Quanto', 'Teste', 'Começar', 'Conversa', 'Por', 'Perdido', 'Reativou', 'Respondeu', 'Voltou', 'Fila', 'Cadência', 'Voltam', 'Compraram', 'Atualizado', 'Fonte', 'Primeiro', 'Movimento', 'Juntando', 'Funil', 'Quando', 'Ainda', 'Cerca', 'Hoje', 'Janela', 'Nos', 'Antes', 'Os', 'Mesmo', 'Dormir', 'Atenção', 'Risco', 'Perder', 'Sem', 'Mudança', 'Lote', 'Quem', 'Clientes', 'Estimativa', 'Frequencia', 'Antes']);
   const estranhos = proprios.filter(p => !permitidos.has(p) && !PERM.has(p.toLowerCase()) && !['Tema', 'Limpar', 'Copiar', 'Filtros', 'Buscar', 'Cidade', 'Estado', 'Onda', 'Grupo', 'Representante', 'Ordem', 'Leituras', 'Comece', 'Comparativo', 'Carteira', 'Matriz', 'Neste', 'Junte', 'Eles', 'Combine', 'Vêm', 'Proteção', 'Conta', 'Cada', 'Sem', 'Juntando', 'Quantos', 'Contagens', 'Vale', 'Amplie', 'Mostrando', 'Parados', 'Recuperável', 'Nenhum', 'Nenhuma', 'Top', 'Cidades', 'Representante', 'Dá',
     // 04/12 (gaveta, rotas, etapa "Passou ao representante"): palavras da interface, nunca nome de cliente
-    'Resultados','Raio','Referência','Piso','Registro','Reativação','Vendas','Arena','Quem','Vendeu','Passaram','Comprou','Compraram','Copiar','Orienta','Registra','Cobra','Promete','Situação','Segurado','Pronto','Compras','Manter','Incentivar','Confirmar','Ligar','Retomar','Prioridade','Primeira','Esforço','Última','Inadimplentes','Inadimplente','Inadimplência','Planilha','Página','Nenhum','Regularizaram','Já','Novos','Outras','Cidades','Onde','Lojas','Rota','Filtro','Quando','Ao','Vale','Loja','Dias','Fonte','Situação','Em','Quem','Quanto','Por','Os','Se','Primeira','Poucas','Mais','Compravam','Compram','Compraram','Os','Último','Última','Esforço','Último','Ligar','Retomar','Incentivar','Confirmar','Manter','Prioridade','Mais','Senha', 'Entrar', 'Esconder', 'Lojas', 'Rota', 'Rotas', 'Clique', 'Ver', 'Passou', 'Ativos', 'Ativo', 'Lista', 'Listas', 'Filtrar', 'Fora', 'Negócios', 'Ganho', 'Hoje', 'Agendor', 'Atualizado', 'Perdidos', 'Outro', 'Washington', 'Paulo', 'Lote', 'Anápolis', 'Goianápolis', 'Terezópolis', 'Goiás', 'Abadiânia', 'Mara', 'Rosa', 'Campinorte', 'Uruaçu', 'Rialma', 'Ceres', 'Jaraguá', 'Nerópolis', 'Nova', 'Veneza', 'São', 'Miguel', 'Araguaia', 'Crixás', 'Faina', 'Mozarlândia', 'Araguapaz', 'KV', 'Só', 'Sem', 'Com', 'Retrato', 'Precisa', 'As', 'O', 'A', 'Os'].includes(p)); t('so palavras capitalizadas esperadas no texto visivel (nenhum nome proprio de cliente): ' + estranhos.slice(0, 15).join(','), estranhos.length === 0); }
+    'Resumo','Fontes','Comprado','Detalhe','Todos','Entram','Ficam','Resultados','Raio','Referência','Piso','Registro','Reativação','Vendas','Arena','Quem','Vendeu','Passaram','Comprou','Compraram','Copiar','Orienta','Registra','Cobra','Promete','Situação','Segurado','Pronto','Compras','Manter','Incentivar','Confirmar','Ligar','Retomar','Prioridade','Primeira','Esforço','Última','Inadimplentes','Inadimplente','Inadimplência','Planilha','Página','Nenhum','Regularizaram','Já','Novos','Outras','Cidades','Onde','Lojas','Rota','Filtro','Quando','Ao','Vale','Loja','Dias','Fonte','Situação','Em','Quem','Quanto','Por','Os','Se','Primeira','Poucas','Mais','Compravam','Compram','Compraram','Os','Último','Última','Esforço','Último','Ligar','Retomar','Incentivar','Confirmar','Manter','Prioridade','Mais','Senha', 'Entrar', 'Esconder', 'Lojas', 'Rota', 'Rotas', 'Clique', 'Ver', 'Passou', 'Ativos', 'Ativo', 'Lista', 'Listas', 'Filtrar', 'Fora', 'Negócios', 'Ganho', 'Hoje', 'Agendor', 'Atualizado', 'Perdidos', 'Outro', 'Washington', 'Paulo', 'Lote', 'Anápolis', 'Goianápolis', 'Terezópolis', 'Goiás', 'Abadiânia', 'Mara', 'Rosa', 'Campinorte', 'Uruaçu', 'Rialma', 'Ceres', 'Jaraguá', 'Nerópolis', 'Nova', 'Veneza', 'São', 'Miguel', 'Araguaia', 'Crixás', 'Faina', 'Mozarlândia', 'Araguapaz', 'KV', 'Só', 'Sem', 'Com', 'Retrato', 'Precisa', 'As', 'O', 'A', 'Os'].includes(p)); t('so palavras capitalizadas esperadas no texto visivel (nenhum nome proprio de cliente): ' + estranhos.slice(0, 15).join(','), estranhos.length === 0); }
 // nomes reais (local): CSV da lista e CNPJs do ERP
 const CSV = '/Users/robertmarques/Dropbox/DOCUMENTOS/Mineração Leads SDR/Listas Prontas/Paulo - Sucesso do Cliente v2 (RFM)/apoio_paulo_v2_rfm.csv';
 if (fs.existsSync(CSV)) {
@@ -219,6 +243,7 @@ x = JSON.parse(JSON.stringify(rfm0)); x.taxas.perdidos.voltaram = x.taxas.perdid
   if (fs.existsSync(ROOT + '/tools/cs/dados/status_agendor.json')) argsRegen.push('--status', ROOT + '/tools/cs/dados/status_agendor.json');  // status real versionado entra na regeneracao
   if (fs.existsSync(ROOT + '/tools/cs/dados/detalhe.enc')) argsRegen.push('--detalhe', ROOT + '/tools/cs/dados/detalhe.enc');   // 04/12: camada por cliente CIFRADA (gaveta)
   if (fs.existsSync(ROOT + '/tools/cs/dados/rotas.json')) argsRegen.push('--rotas', ROOT + '/tools/cs/dados/rotas.json');       // 04/12: rotas do Washington
+  if (fs.existsSync(ROOT + '/tools/cs/dados/trabalho.json')) argsRegen.push('--trabalho', ROOT + '/tools/cs/dados/trabalho.json');   // 07/12: funil do trabalho do Paulo
   const g = spawnSync('python3', argsRegen, { encoding: 'utf8' });
   t('HTML do repositorio = saida do gerador', g.status === 0 && fs.readFileSync(tmp + '/regen.html', 'utf8') === HTML, (g.stderr || '').slice(0, 200)); }
 // --- NAO TOCA /dash/geral/ nem fora de dash/cs e tools/cs

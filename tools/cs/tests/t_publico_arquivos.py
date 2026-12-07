@@ -24,10 +24,14 @@ n += 1
 if a: print("FALHOU: contagem 1 ou 2 em rotas.json:", a); f += 1
 q = r["resultados"]; n += 1
 if q.get("vendeu_n") in (1, 2) or any(v in (1, 2) for v in (q.get("vendeu_por_rota") or {}).values()): print("FALHOU: vendeu_* cru"); f += 1
-for nome in ("rotas.json", "status_agendor.json"):
+for nome in ("rotas.json", "status_agendor.json", "trabalho.json"):
     txt = open(D + nome, encoding="utf-8").read(); n += 1
     if re.search(r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}|\d{11,}|@|https?://", txt): print("FALHOU: padrao proibido em", nome); f += 1
 sa = json.load(open(D + "status_agendor.json", encoding="utf-8")); n += 1
 if set(sa) - {"schema", "atualizado_em", "segmentos", "desde"} or any(not isinstance(v, (int, dict)) for s in sa["segmentos"].values() for v in s.values()): print("FALHOU: status_agendor.json com campo inesperado"); f += 1
+tw = json.load(open(D + "trabalho.json", encoding="utf-8")); n += 1
+if set(tw) != {"schema", "fonte_agendor", "total", "na_fila", "em_cadencia", "passou", "comprou", "perdido", "fora"}: print("FALHOU: trabalho.json com campo inesperado"); f += 1
+b = []; [ruim(tw.get(k), "trabalho." + k, b) for k in ("na_fila", "em_cadencia", "passou", "comprou", "perdido", "fora")]; n += 1
+if b: print("FALHOU: contagem 1 ou 2 crua em trabalho.json:", b); f += 1
 print(f"t_publico_arquivos: {n - f} ok, {f} falhas")
 sys.exit(1 if f else 0)

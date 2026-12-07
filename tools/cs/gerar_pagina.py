@@ -556,6 +556,32 @@ def confere_historico(pasta, rfm):
     return h.get('snapshots_exatos_legado', [])
 
 
+def funil_trabalho(claro):
+    """Funil do trabalho do Paulo (07/12/2026, Robert #4972): TODOS os clientes com negocio do Paulo no Agendor (dealId), nao so os 57 da lista RFM.
+    Fonte: camada por loja em claro (clientes_detalhe.json), onde o estado vivo do Agendor+KV (estado_negocios_paulo) ja manda em cima do status RFM (cs_detalhe.py).
+    Cada cliente numa etapa so, na ordem: comprou (pedido novo no ERP depois da lista) > passou ao representante (Ganho) > perdido > em cadencia > na fila.
+    Segurados e clientes com o SDR ficam em 'fora' (nao sao trabalho do Paulo agora). Saida PUBLICA: so contagens; 1 ou 2 viram "<3" (mesma regra do rotas.json)."""
+    d = json.load(open(claro, encoding='utf-8'))
+    deals = [c for c in d['clientes'] if c.get('dealId')]
+    fila = ('na_fila', 'com_paulo_estado_nao_lido', 'pronto_para_subir')
+    c = {'na_fila': 0, 'em_cadencia': 0, 'passou': 0, 'comprou': 0, 'perdido': 0, 'fora': 0}
+    for x in deals:
+        st = x.get('status')
+        if x.get('comprou'): c['comprou'] += 1
+        elif st == 'qualificado': c['passou'] += 1
+        elif st == 'perdido': c['perdido'] += 1
+        elif st == 'em_cadencia': c['em_cadencia'] += 1
+        elif st in fila: c['na_fila'] += 1
+        else: c['fora'] += 1
+    m = lambda v: '<3' if v in (1, 2) else v
+    fonte = ''
+    for f in d.get('fontes') or []:
+        mm = re.match(r'estado_negocios_paulo_.*\(gerado (\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})\)', f)
+        if mm: fonte = f'{mm.group(1)}-{mm.group(2)}-{mm.group(3)} {mm.group(4)}'
+    if not fonte: raise Erro('funil do trabalho: a camada por loja nao traz o horario da leitura do Agendor (estado_negocios_paulo)')
+    return {'schema': 'cs-trabalho/1', 'fonte_agendor': fonte, 'total': len(deals), **{k: m(v) for k, v in c.items()}}
+
+
 def rede_final(dados, html, claro):
     """Antes de gravar: o DATA publico inteiro (tudo menos o bloco cifrado) nao pode ter padrao de CNPJ/telefone/e-mail/URL, e (se a camada em claro foi dada)
     nenhum nome de loja, dealId ou CNPJ dela pode aparecer no HTML fora do blob cifrado. Se aparecer, sai sem gravar."""
@@ -591,6 +617,7 @@ def main():
     ap.add_argument('--detalhe', help='camada por cliente CIFRADA (cs-detalhe-enc/1, de cifrar_detalhe.py): gaveta clicavel, nomes so com a senha')
     ap.add_argument('--rotas', help='rotas do Washington (cs-rotas/1, de cs_detalhe.py): datas, cidades e contagens')
     ap.add_argument('--claro', help='camada por loja EM CLARO (clientes_detalhe.json): so para a REDE FINAL; recusa gravar se algum nome, dealId ou CNPJ dela aparecer fora do bloco cifrado')
+    ap.add_argument('--trabalho', help='funil do trabalho do Paulo (cs-trabalho/1, PUBLICO, versionado). Com --claro o gerador recalcula e REGRAVA este arquivo; sem --claro so le (regeneracao do HTML a partir do repositorio)')
     ap.add_argument('--saida', default=os.path.join(AQUI, '..', '..', 'dash', 'cs', 'index.html'))
     a = ap.parse_args()
     try:
@@ -614,7 +641,20 @@ def main():
                 confere_retrato(f, s, rfm, legado)
     except Erro as e:
         sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: ' + str(e))
-    dados = {'rfm': rfm, 'status': status, 'snapshots': snaps, 'detalhe_cifrado': detalhe, 'rotas': rotas}
+    try:
+        trabalho = None
+        if a.trabalho and a.claro:
+            trabalho = funil_trabalho(a.claro)
+            json.dump(trabalho, open(a.trabalho, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        elif a.trabalho:
+            trabalho = json.load(open(a.trabalho, encoding='utf-8'))
+        if trabalho is not None:
+            so_chaves(trabalho, ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora'], 'trabalho', ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora'])
+            if trabalho['schema'] != 'cs-trabalho/1' or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', trabalho['fonte_agendor']):
+                raise Erro('trabalho: schema cs-trabalho/1 e fonte_agendor AAAA-MM-DD HH:MM')
+    except Erro as e:
+        sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: ' + str(e))
+    dados = {'rfm': rfm, 'status': status, 'snapshots': snaps, 'detalhe_cifrado': detalhe, 'rotas': rotas, 'trabalho': trabalho}
     blob = json.dumps(dados, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     tpl = open(os.path.join(AQUI, 'template.html'), encoding='utf-8').read()
     if '/*__DADOS__*/' not in tpl:

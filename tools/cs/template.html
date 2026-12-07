@@ -112,6 +112,7 @@ table.mx{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fix
 .et b{font-size:22px;font-weight:800;line-height:1.1}
 .et span{display:block;font-size:14px;color:var(--muted)}
 .fn-r{margin-top:10px;font-size:15px}
+h3.sub-t{margin:20px 0 6px;font-size:16px}
 .vazio-msg{background:var(--soft);border-radius:10px;padding:14px;font-size:15px}
 .delta-up{color:#1d7a4d;font-weight:800}.delta-dn{color:#b3263a;font-weight:800}
 :root[data-theme="dark"] .delta-up{color:#5fd6a0}:root[data-theme="dark"] .delta-dn{color:#ff8f9d}
@@ -612,9 +613,25 @@ function blocoFunil(titulo,e,total,id,segFn){
    '<p class="fn-r"><b>Passou ao representante</b> = o Paulo marcou Ganho no Agendor: qualificou o cliente e o representante assume (não é venda): '+cn(e.qualificado||0)+' cliente(s). <b>Reativou</b> = fez pedido novo depois do contato do Paulo: '+cn(e.reativou.n)+' cliente(s), '+brl(e.reativou.valor)+'. <b>Voltou sozinho</b> = comprou sem ter sido contatado: '+cn(e.voltou_sozinho.n)+' cliente(s), '+brl(e.voltou_sozinho.valor)+'.</p></div>';
   return h;
 }
+// Funil do trabalho do Paulo (07/12/2026): TODOS os clientes com negócio dele no Agendor (estado vivo manda sobre a lista da matriz). Só contagens; 1 ou 2 já vêm como "<3".
+var ETAPAS_TRAB = [{k:'na_fila',n:'Na fila',c:'var(--e1)'},{k:'em_cadencia',n:'Em cadência',c:'var(--e2)'},{k:'passou',n:'Passou ao representante',c:'var(--e7)'},{k:'comprou',n:'Comprou',c:'var(--e4)'},{k:'perdido',n:'Perdido',c:'var(--e5)'}];
+function htmlFunilTrabalho(){
+  var T=DATA.trabalho;if(!T)return '';
+  var total=T.total,vals=ETAPAS_TRAB.map(function(t){return T[t.k];});
+  var h='<div class="fn" id="cs-fn-trabalho" data-total="'+total+'"><div class="fn-h"><b>Todos os clientes que o Paulo trabalha</b><span>'+nf.format(total)+' clientes</span></div>'+
+   '<div class="stk" role="img" aria-label="Clientes que o Paulo trabalha: '+ETAPAS_TRAB.map(function(t,i){return t.n+' '+nfs(vals[i]);}).join(', ')+'">'+ETAPAS_TRAB.map(function(t,i){return '<i style="flex:'+(typeof vals[i]==='number'?vals[i]:1)+' 1 0;background:'+t.c+'"></i>';}).join('')+'</div>'+
+   '<div class="et">'+ETAPAS_TRAB.map(function(t,i){var v=vals[i];
+     return '<div style="--c:'+t.c+'" data-et-trab="'+t.k+'"><small>'+t.n+'</small><b>'+nfs(v)+'</b><span>'+(typeof v==='string'?'menos de 3':pct(total?v/total:0)+' dos clientes')+'</span></div>';}).join('')+'</div>'+
+   '<p class="fn-r">Entram todos os clientes que têm negócio do Paulo no Agendor, de qualquer lista (matriz, Anápolis e rotas do representante). Cada cliente aparece em uma etapa só. <b>Passou ao representante</b> = o Paulo marcou Ganho: qualificou o cliente e o representante assume (não é venda). <b>Comprou</b> = pedido novo no ERP depois de entrar na lista. '+
+   (T.fora?'Ficam de fora das etapas '+nfs(T.fora)+' cliente(s) que o Paulo segurou de propósito ou que estão com o SDR.':'')+'</p>'+
+   '<p class="nota" id="cs-fn-fonte">fonte: Agendor às '+esc(dmyHora(T.fonte_agendor).replace(/^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/,'$2 de $1'))+'</p></div>';
+  return h;
+}
 function htmlFunil(){
-  var st=DATA.status,h='<h2>Funil do trabalho do Paulo</h2><p class="sub">Em que ponto está cada cliente da lista. Cada cliente aparece em uma etapa só.</p>';
+  var st=DATA.status,h='<h2>Funil do trabalho do Paulo</h2><p class="sub">Em que ponto está cada cliente. Cada cliente aparece em uma etapa só.</p>';
   if(!st) return '<section class="card" id="cs-funil">'+h+'<div class="vazio-msg" id="cs-funil-vazio"><b>O funil começa quando o Paulo iniciar o primeiro lote.</b> Ainda não há nenhum negócio dele no Agendor, então não há resultado para mostrar. Quando houver, aparecem aqui: na fila, em cadência, respondeu, reativou, perdido e voltou sozinho.</div></section>';
+  h+=htmlFunilTrabalho();
+  if(DATA.trabalho)h+='<h3 class="sub-t" id="cs-fn-matriz-t">Só a lista da matriz, por onda e grupo</h3>';
   h+='<div class="tabs" role="group" aria-label="Escolher onda">'+[['todas','Todas'],['1','Onda 1'],['2','Onda 2'],['3','Onda 3']].map(function(o){return '<button type="button" class="tab" data-onda="'+o[0]+'" aria-pressed="'+(S.onda===o[0])+'">'+o[1]+'</button>';}).join('')+'</div>';
   var lista=DATA.rfm.ondas_segmentos.filter(function(s){return st.segmentos[s.seg]&&(S.onda==='todas'||String(s.onda)===S.onda);});
   if(!lista.length) return '<section class="card" id="cs-funil">'+h+'<div class="vazio-msg">Sem dados do Agendor para esta onda.</div></section>';
