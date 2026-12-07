@@ -2720,6 +2720,11 @@ function renderRodape(L) {
   if (lead.status === 'ganho' && S.repPend[L.dealId]) { var br = el('button', 'forte', 'Escolher representante'); br.type = 'button'; br.onclick = function () { var pd = S.repPend[L.dealId]; L.rep = { arenaId: pd.arenaId, link: pd.link, responsaveis: pd.responsaveis, mensagem: pd.mensagem, dono: null }; mostrarGanhoModal(L); }; row.appendChild(br); }
   if (!andamento && lead.acoes && lead.acoes.reabrir && S.repPend[L.dealId] == null) { var bre = el('button', 'forte', lead.status === 'ganho' ? 'Tirar o Ganho e reabrir' : 'Reabrir lead'); bre.type = 'button'; bre.disabled = !!L.ocupado; bre.onclick = function () { reabrirLead(L); }; row.appendChild(bre); var dre = el('p', 'sub', lead.status === 'ganho' ? 'Volta para Em andamento. Só dá se ainda não foi para o time de vendas.' : 'Volta para Em andamento, na mesma etapa da cadência.'); rd.appendChild(dre); }
   if (ac.perdido && andamento) { var bp = el('button', 'sec', 'Marcar como Perdido'); bp.type = 'button'; bp.setAttribute('aria-expanded', L.perdidoAberto ? 'true' : 'false'); bp.onclick = function () { L.perdidoAberto = !L.perdidoAberto; if (L.perdidoAberto) L.vendaAberta = false; renderRodape(L); }; row.appendChild(bp); }
+  var ctt = cttEstado(L); var sc = ac.solicitarContato && ac.solicitarContato.podeSolicitar === true ? ac.solicitarContato : null;   // 07/12 (Robert #4806/#4841): pedir ao representante dono da empresa o contato do decisor
+  if (sc && andamento && !ctt) { var bct = el('button', 'sec', 'Solicitar contato ao representante'); bct.type = 'button'; bct.setAttribute('data-fk', 'ctt-abrir'); bct.setAttribute('aria-expanded', L.cttAberto ? 'true' : 'false'); bct.onclick = function () { L.cttAberto = !L.cttAberto; if (L.cttAberto) { L.perdidoAberto = false; L.vendaAberta = false; } renderRodape(L); }; row.appendChild(bct); }
+  if (ctt) { var selo = el('div', 'selo-ctt', ctt.resp ? 'Representante ' + ctt.repNome + ' respondeu o contato em ' + (ctt.respQuando || ctt.quando) : 'Contato pedido ao representante ' + ctt.repNome + ' em ' + ctt.quando); selo.setAttribute('data-fk', 'ctt-selo'); selo.setAttribute('role', 'status'); selo.style.cssText = 'margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--bg2,#f2eefb);font-weight:700;font-size:14px'; rd.appendChild(selo);
+    if (ctt.erro) { var ce = el('p', 'sub', ctt.erro); ce.setAttribute('data-fk', 'ctt-erro'); rd.appendChild(ce); var bcr = el('button', 'sec', 'Tentar de novo'); bcr.type = 'button'; bcr.setAttribute('data-fk', 'ctt-retry'); bcr.onclick = function () { cttEnviar(L, ctt.texto || '', true); }; rd.appendChild(bcr); } }
+  if (L.cttAberto && sc && andamento && !ctt) rd.appendChild(painelContato(L, sc));
   if (L.perdidoAberto && ac.perdido && andamento) {
     var f = el('div', 'secao'); f.style.marginTop = '8px'; f.appendChild(el('h3', null, 'Por que perdeu?'));
     var sm = el('select'); sm.setAttribute('aria-label', 'Motivo da perda'); var o0 = el('option', null, 'Escolha o motivo...'); o0.value = ''; sm.appendChild(o0);
@@ -2734,6 +2739,38 @@ function renderRodape(L) {
   if (L.perdidoAberto && ac.perdido && andamento && lead.funil === 'closer' && !(L.motivos || []).length) carregarMotivosCloser(L);
   if (lead.status === 'perdido' && perdaSemCtx(L.dealId)) formContextoPerda(L, rd);
   rd.appendChild(row);
+}
+// ---- 07/12 (Robert #4806/#4841): SOLICITAR CONTATO AO REPRESENTANTE (só com o sinal acoes.solicitarContato do servidor = empresa cujo dono é representante) ----
+// Selo otimista e NUNCA revertido por leitura atrasada: o estado fica guardado neste aparelho por 7 dias e só cresce (pedido -> respondeu). Erro do servidor: o selo fica e aparece "Tentar de novo".
+function cttLer(id) { try { var v = JSON.parse(lsGet(SH_P + 'ctt_' + id) || 'null'); if (v && v.t && Date.now() - v.t < 7 * 86400000) return v; } catch (e) { logFalha('ctt ler', e); } return null; }
+function cttGravar(id, v) { try { lsSet(SH_P + 'ctt_' + id, JSON.stringify(v)); } catch (e) { logFalha('ctt gravar', e); } }
+function cttHoje() { var q = new Date(); return ('0' + q.getDate()).slice(-2) + '/' + ('0' + (q.getMonth() + 1)).slice(-2) + '/' + q.getFullYear(); }
+function cttEstado(L) {
+  var loc = cttLer(L.dealId); var srv = L.lead && L.lead.contatoRep ? L.lead.contatoRep : null; if (!loc && !srv) return null;
+  var r = { quando: (srv && srv.quando) || (loc && loc.quando) || cttHoje(), repNome: (srv && srv.repNome) || (loc && loc.repNome) || '', resp: !!((srv && srv.respondeu) || (loc && loc.resp)), respQuando: (srv && srv.respondeuQuando) || (loc && loc.respQuando) || '', erro: loc && loc.erro ? loc.erro : '', texto: (loc && loc.texto) || '' };
+  if (srv) r.erro = ''; if (r.resp) r.erro = '';
+  if (srv && srv.respondeu && loc && !loc.resp) { loc.resp = true; loc.respQuando = srv.respondeuQuando || ''; cttGravar(L.dealId, loc); }   // 'respondeu' nunca volta a 'pedido' por leitura atrasada
+  return r;
+}
+function painelContato(L, sc) {
+  var f = el('div', 'secao'); f.style.marginTop = '8px'; f.setAttribute('data-fk', 'ctt-painel'); f.appendChild(el('h3', null, 'Pedir o contato do decisor'));
+  f.appendChild(el('p', 'sub', 'O representante ' + sc.repNome + ' é o dono desta loja no CRM. Ele recebe seu pedido pelo WhatsApp e responde com o nome e o telefone do decisor.'));
+  var ta = el('textarea'); ta.id = 'ctt_texto'; ta.setAttribute('aria-label', 'O que você já tentou (opcional)'); ta.placeholder = 'O que você já tentou? (opcional, até 200 caracteres)'; ta.maxLength = 200; ta.value = L.cttTexto || '';
+  var cont = el('p', 'sub', ta.value.length + '/200'); cont.style.margin = '2px 0 0'; ta.oninput = function () { L.cttTexto = ta.value.slice(0, 200); cont.textContent = L.cttTexto.length + '/200'; };
+  var b = el('button', 'forte', 'Enviar pedido'); b.type = 'button'; b.setAttribute('data-fk', 'ctt-enviar'); b.style.marginTop = '6px'; b.onclick = function () { cttEnviar(L, (ta.value || '').slice(0, 200), false); };
+  var c = el('button', 'link', 'Cancelar'); c.type = 'button'; c.onclick = function () { L.cttAberto = false; renderRodape(L); };
+  f.appendChild(ta); f.appendChild(cont); f.appendChild(b); f.appendChild(c); return f;
+}
+async function cttEnviar(L, texto, retry) {
+  var id = L.dealId; var sc = L.lead && L.lead.acoes && L.lead.acoes.solicitarContato; var rep = (sc && sc.repNome) || (cttLer(id) || {}).repNome || '';
+  var loc = cttLer(id); if (!loc) loc = { t: Date.now(), quando: cttHoje(), repNome: rep, texto: texto };   // o selo aparece AGORA, antes de o servidor responder
+  if (retry && loc.enviando) return; loc.enviando = true; loc.erro = ''; loc.texto = texto; cttGravar(id, loc); L.cttAberto = false; L.cttTexto = ''; if (S.L === L) renderRodape(L);
+  var j = null; try { j = await chamarLead(L, '/solicitar-contato', { texto: texto }); } catch (e) { logFalha('ctt enviar', e); j = null; }
+  loc = cttLer(id) || loc; loc.enviando = false;
+  if (j && (j.ok || (j._status === 409 && j.erro === 'ja_pedido'))) { loc.erro = ''; if (j.contatoRep) { loc.quando = j.contatoRep.quando || loc.quando; loc.repNome = j.contatoRep.repNome || loc.repNome; if (j.contatoRep.respondeu) { loc.resp = true; loc.respQuando = j.contatoRep.respondeuQuando || ''; } } }
+  else if (j && j._status === 409 && (j.erro === 'sem_representante' || j.erro === 'contato_desligado' || j.erro === 'nao_aberto')) { try { localStorage.removeItem(SH_P + 'ctt_' + id); } catch (e) { logFalha('ctt limpar', e); } if (S.L === L) renderRodape(L); avisar(j.mensagem || 'Não foi possível pedir o contato agora.', 'aviso'); return; }
+  else { loc.erro = 'Não consegui confirmar o envio ao representante agora. O pedido fica marcado aqui; toque em Tentar de novo para reenviar.'; }
+  cttGravar(id, loc); if (S.L === L) renderRodape(L);
 }
 // ---- 17.8 (Robert #3640): VENDA FECHADA no negócio do Arena (raia Closer) ----
 function parseValorBR(v) { var x = String(v == null ? '' : v).replace(/R\$/g, '').trim(); if (!x || /\s/.test(x)) return null; if (x.indexOf(',') >= 0) x = x.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, ''); if (!/^\d{1,9}(\.\d{1,2})?$/.test(x)) return null; var n = Number(x); return (isFinite(n) && n > 0 && n <= 5000000) ? Math.round(n * 100) / 100 : null; }
