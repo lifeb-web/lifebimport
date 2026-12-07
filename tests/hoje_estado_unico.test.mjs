@@ -52,4 +52,29 @@ const reset = (p) => { p.ev("S.est={rede:'',agendor:false,fila:false,offline:fal
   t("E15 cartão do lead: linha curta, sem repetir o estado global", /Dados deste lead de alguns instantes atrás\./.test(html) && !/Não consegui atualizar agora\. Estou mostrando o que já tinha\./.test(html));
   p.w.close(); }
 
+// ---- ESPELHO (sinal espelhoCoord) ----
+const espera = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+async function cenario(espelho) {
+  const p = pagina(); const S = p.w.__shTeste.estado(); S.token = "t"; S.tem = true; S.dados = espelho ? { espelhoCoord: true } : {};
+  const doDados = () => p.urls.filter((u) => /\/dados/.test(u));
+  p.w.__shTeste.agendar(); const relogio = p.timers.filter((x) => x.ms === 60000).pop();
+  p.urls.length = 0; relogio.fn(); await espera(); const urlRelogio = doDados().slice();
+  S.dados = espelho ? { espelhoCoord: true } : {}; p.w.__shTeste.iniciarPoll(); const poll = p.timers.filter((x) => x.ms === 10000 || x.ms === 30000).pop();
+  const vol = async (seg) => { p.urls.length = 0; S.carregando = false; S.dados = espelho ? { espelhoCoord: true } : {}; S.ocultoDesde = Date.now() - seg * 1000; Object.defineProperty(p.d, "hidden", { value: false, configurable: true }); p.d.dispatchEvent(new p.w.Event("visibilitychange")); await espera(); return doDados().slice(); };
+  const v10 = await vol(10), v60 = await vol(60), v180 = await vol(180);
+  p.p = p; return { p, urlRelogio, poll, v10, v60, v180 };
+}
+{ const c = await cenario(true);
+  t("M1 com espelhoCoord: o relógio de 60 s NÃO manda frescoTarefas", c.urlRelogio.length === 1 && !/fresco/.test(c.urlRelogio[0]), c.urlRelogio);
+  t("M2 com espelhoCoord: o poll com lead aberto passa a 30 s", !!c.poll && c.poll.ms === 30000, c.poll && c.poll.ms);
+  t("M3 com espelhoCoord: volta à aba após 10 s ou 1 min lê o espelho (sem frescoTarefas)", c.v10.length === 1 && !/fresco/.test(c.v10[0]) && c.v60.length === 1 && !/fresco/.test(c.v60[0]), { a: c.v10, b: c.v60 });
+  t("M4 com espelhoCoord: volta à aba após mais de 2 min manda frescoTarefas=1", c.v180.length === 1 && /frescoTarefas=1/.test(c.v180[0]), c.v180);
+  c.p.w.close(); }
+{ const c = await cenario(false);
+  t("M5 sem o sinal: poll continua 10 s", !!c.poll && c.poll.ms === 10000, c.poll && c.poll.ms);
+  t("M6 sem o sinal: volta à aba após 10 s e após 1 min continua pedindo frescoTarefas=1 (comportamento de hoje)", /frescoTarefas=1/.test(c.v10[0] || "") && /frescoTarefas=1/.test(c.v60[0] || ""), { a: c.v10, b: c.v60 });
+  t("M7 sem o sinal: o relógio de 60 s também não manda frescoTarefas (já era assim)", c.urlRelogio.length === 1 && !/fresco/.test(c.urlRelogio[0]), c.urlRelogio);
+  c.p.w.close(); }
+{ const p = pagina(); const S = p.w.__shTeste.estado(); S.dados = { espelhoCoord: "true" }; t("M8 só o booleano true liga o sinal (string 'true' não)", p.w.__shTeste.espelhoCoord() === false); S.dados = { espelhoCoord: true }; t("M9 true liga", p.w.__shTeste.espelhoCoord() === true); p.w.close(); }
+
 console.log(`hoje_estado_unico: ${ok} ok, ${f} falhas`); process.exit(f ? 1 : 0);
