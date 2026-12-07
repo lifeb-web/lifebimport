@@ -38,6 +38,7 @@ async function mundo(opts = {}) {
     return { status: 404, j: {} }; };
   vm.createContext(sb);
   vm.runInContext(["el", "fmtData", "abasDoEu", "erroTxt", "erroEscrita", "ptRep", "agTxt", "cartoesMovel", "vazioErro"].map(fn).join("\n") + "\n" + bloco("/*HUB-INI*/", "/*HUB-FIM*/") + "\n" + bloco("/*IG-INI*/", "/*IG-FIM*/"), sb);
+  vm.runInContext("function mesaModo(){return '';}", sb);   // 07/12: este teste é só do mural de atalhos; a mesa de trabalho tem o seu (inicio_2sdrs_jsdom.cjs)
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
   const clica = async (s) => { const e = typeof s === "string" ? $(s) : s; e.click(); await tick(); };
   const abrir = async (tela) => { const c = document.getElementById("c"); c.textContent = ""; sb[tela](c); await tick(25); };

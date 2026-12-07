@@ -17,11 +17,11 @@ const hash = (p) => p.evaluate(() => location.hash);
   }
   // 2) navegar pelo menu grava hash e o voltar/avançar percorre as abas
   { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const mock = B.criarMock(); const p = await B.novaPagina(ctx, mock); await B.entrar(p, "");
-    T.ok((await titulo(p)) === "Visão geral", "sem hash deveria abrir a Visão geral");
+    T.ok((await titulo(p)) === "Início e atalhos", "sem hash abre o Início (07/12: a primeira tela é o Início de trabalho)");
     const seq = ["estado", "filas", "agentes", "hist", "conta"]; const nomes = { estado: "Bia e automações", filas: "Filas de mensagens", agentes: "Ana", hist: "Histórico", conta: "Minha conta" };
     for (const k of seq) { await p.click(`#nav a:has-text("${nomes[k]}")`); await p.waitForTimeout(150); T.ok((await hash(p)) === "#" + ABAS[k][0], `clique em ${k}: hash ${await hash(p)}`); T.ok((await titulo(p)) === nomes[k], `clique em ${k}: título ${await titulo(p)}`); }
     for (let i = seq.length - 2; i >= 0; i--) { await p.goBack(); await p.waitForTimeout(200); T.ok((await titulo(p)) === nomes[seq[i]], `voltar -> esperava ${nomes[seq[i]]}, veio ${await titulo(p)}`); T.ok((await hash(p)) === "#" + ABAS[seq[i]][0], `voltar: hash ${await hash(p)}`); }
-    await p.goBack(); await p.waitForTimeout(200); T.ok((await titulo(p)) === "Visão geral", "voltar até a primeira entrada = Visão geral (veio " + (await titulo(p)) + ")");
+    await p.goBack(); await p.waitForTimeout(200); T.ok((await titulo(p)) === "Início e atalhos", "voltar até a primeira entrada = Início (veio " + (await titulo(p)) + ")");
     await p.goForward(); await p.waitForTimeout(200); T.ok((await titulo(p)) === "Bia e automações", "avançar -> Bia e automações (veio " + (await titulo(p)) + ")");
     // o item do menu fica marcado
     T.ok(await p.evaluate(() => document.querySelector("#nav a.on span").textContent) === "Bia e automações", "menu não marcou a aba atual após avançar");

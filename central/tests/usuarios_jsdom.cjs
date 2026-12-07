@@ -28,7 +28,7 @@ async function mundo(opts = {}) {
   vm.runInContext(["el", "fmtData", "erroTxt", "erroEscrita", "cartoesMovel", "vazioErro"].map(fn).join("\n") + "\n" + bloco, sb);
   await sb.carregarUsuarios(); sb.render();
   const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-  const set = (s, v) => { const e = $(s); e.value = v; };
+  const set = (s, v) => { const e = $(s); e.value = v; if (s === "#uUsuario" && $("#uSlug") && $("#uPapel").value === "sdr" && !$("#uSlug").value) $("#uSlug").value = "felipe"; };   // 07/12: papel SDR exige escolher o SDR; os testes antigos escolhem Felipe por padrão
   const clica = async (s) => { const e = typeof s === "string" ? $(s) : s; e.click(); await tick(); };
   return { sb, m, document, $, $$, set, clica, copias, win };
 }
