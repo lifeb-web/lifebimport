@@ -810,7 +810,7 @@ function htmlComparar(){
 function resCelula(f,r){return DET?DET.clientes.filter(function(x){var fr=faixa(x);return (x.passou||x.comprou||x.vendeu)&&fr.F===f&&fr.R===r&&casaDet(x);}).length:0;}
 function inadCelula(f,r){
   if(DET)return DET.clientes.filter(function(x){var fr=faixa(x);return isInad(x)&&fr.F===f&&fr.R===r&&casaDet(x);}).length;
-  if(INAD&&!filtroAtivo()){var v=INAD.por_celula[f+'|'+r];return v===undefined?0:v;}
+  if(INAD&&INAD.por_celula&&!filtroAtivo()){var v=INAD.por_celula[f+'|'+r];return v===undefined?0:v;}   // por_celula null = quebra suprimida (tudo ou nada): sem selo publico
   return 0;
 }
 function htmlMatriz(){
@@ -933,9 +933,9 @@ function htmlInad(){
    '<p class="nota" id="cs-inad-nota">Só vale a planilha do financeiro de '+dPl+': avisos de fontes mais antigas (boletos, bloqueios, registros) não contam como inadimplência e não seguram a loja. '+
    'Na planilha de '+dPl+' há '+nf.format(INAD.clientes_na_planilha)+' clientes com título em atraso; <b id="cs-inad-fora">'+nf.format(INAD.fora_lista_paulo)+'</b> deles não estão entre as lojas acompanhadas pelo Paulo (carteira dos representantes e outras).</p>';
   if(!DET){
-    h+='<h3 class="sec">Onde estão</h3><p class="sub">Sem a senha aparecem só números: por rota, por cidade e por célula da matriz, e quando há menos de 3 lojas o número vira “&lt;3”. Os totais gerais desta seção (inadimplentes, novos, regularizaram, a conferir) são exatos. Os nomes das lojas ficam depois de Entrar.</p><ul class="lim" id="cs-inad-pub">'+
-      ROTAS.map(function(r){var v=INAD.por_rota[r.k]||0;return '<li data-rota="'+esc(r.k)+'"><b>'+esc(r.nome)+'</b> ('+esc(r.periodo)+'): '+(v==='<3'?'&lt;3':nf.format(v))+'</li>';}).join('')+'</ul>'+
-      '<p class="nota" id="cs-inad-cidades">Cidades: '+(INAD.por_cidade.length?INAD.por_cidade.map(function(c){return esc(c.nome)+' ('+(c.n==='<3'?'&lt;3':nf.format(c.n))+')';}).join(', '):'nenhuma')+'.</p>';
+    h+='<h3 class="sec">Onde estão</h3>'+((INAD.por_rota||INAD.por_cidade)?'<p class="sub">Sem a senha aparecem só números: quebras publicadas só quando nenhuma parte tem menos de 3 lojas (senão fica só o total). Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>':'<p class="sub" id="cs-inad-pub-nulo">Detalhe por rota, cidade e célula da matriz: com a senha (com poucas lojas, mostrar a quebra identificaria alguém). Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>')+
+      (INAD.por_rota?'<ul class="lim" id="cs-inad-pub">'+ROTAS.map(function(r){var v=INAD.por_rota[r.k]||0;return '<li data-rota="'+esc(r.k)+'"><b>'+esc(r.nome)+'</b> ('+esc(r.periodo)+'): '+nf.format(v)+'</li>';}).join('')+'</ul>':'')+
+      (INAD.por_cidade?'<p class="nota" id="cs-inad-cidades">Cidades: '+(INAD.por_cidade.length?INAD.por_cidade.map(function(c){return esc(c.nome)+' ('+nf.format(c.n)+')';}).join(', '):'nenhuma')+'.</p>':'');
   } else {
     var ativos=DET.clientes.filter(function(x){return isInad(x)&&casaDet(x);}),ord=ROTAS.slice().sort(function(a,b){return (a.inicio||'9999')<(b.inicio||'9999')?-1:1;});
     h+='<div class="bar-top"><h3 class="sec" style="margin:0">Lojas inadimplentes, por rota</h3><button type="button" class="btn cp" data-copiar-inad="1">Copiar lista para o representante</button></div>'+(filtroAtivo()?'<p class="sub" id="cs-inad-filtrado">Mostrando '+nf.format(ativos.length)+' de '+nf.format(tot)+' pelos filtros ativos.</p>':'');
@@ -1040,17 +1040,17 @@ function copiarTexto(txt,n){
 // ---------- ROTAS DE VISITA (datas, cidades, contagens; público) ----------
 function vendasDaRota(k){
   if(DET){var L=DET.clientes.filter(function(x){return rotaDaLoja(x)===k;});return {passou:L.filter(function(x){return x.passou;}).length,comprou:L.filter(function(x){return x.comprou;}).length,vendeu:L.filter(function(x){return x.vendeu;}).length};}
-  var q=RES&&RES.por_rota&&RES.por_rota[k];return q?{passou:q.passou,comprou:q.comprou,vendeu:(RES.vendeu_por_rota?(RES.vendeu_por_rota[k]||0):null)}:{passou:0,comprou:0,vendeu:null};
+  var q=RES&&RES.por_rota&&RES.por_rota[k];return q?{passou:q.passou,comprou:q.comprou,vendeu:(RES.vendeu_por_rota?(RES.vendeu_por_rota[k]||0):null)}:{passou:null,comprou:null,vendeu:(RES&&RES.vendeu_por_rota&&RES.vendeu_por_rota[k]!=null)?RES.vendeu_por_rota[k]:null};
 }
-function inadDaRota(k){if(DET)return DET.clientes.filter(function(x){return isInad(x)&&rotaDaLoja(x)===k;}).length;return (INAD&&INAD.por_rota&&INAD.por_rota[k])||0;}
+function inadDaRota(k){if(DET)return DET.clientes.filter(function(x){return isInad(x)&&rotaDaLoja(x)===k;}).length;return INAD&&INAD.por_rota?(INAD.por_rota[k]||0):null;}   // null = quebra suprimida: so com a senha
 function htmlRotas(){
   if(!ROTAS.length)return '';
   var h='<h2>Rotas de visita em dezembro</h2><p class="sub">Rota = conjunto de cidades com data de visita; entram todas as lojas das cidades, de qualquer representante. As listas do Paulo seguem a agenda: ele liga antes e combina o pedido e o horário com quem visita. Clique numa cidade para filtrar a página inteira; “Ver as lojas” abre a gaveta (precisa da senha).</p><div class="rotas" id="cs-rotas-grid">';
   ROTAS.forEach(function(r){
     var ps=r.por_status||{},on=FILT.rota.indexOf(r.k)>=0;
     h+='<div class="rota" data-rota="'+esc(r.k)+'" data-n="'+dn(r.n_negocios_paulo)+'"><h3>'+esc(r.nome)+'</h3><div class="per">'+esc(r.periodo)+(r.quem?' · visita de '+esc(r.quem):'')+'</div>'+
-      (function(){var v=vendasDaRota(r.k),tx=nfs(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nfs(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(v.passou||v.comprou||v.vendeu?'':' zero')+'" data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"'+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
-      (function(){var ni=inadDaRota(r.k),lbl=ni==='<3'?'menos de 3':nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
+      (function(){var v=vendasDaRota(r.k),sem=(v.passou===null||v.comprou===null),tx=sem?'resultados por rota: com a senha':nfs(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nfs(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(sem||v.passou||v.comprou||v.vendeu?'':' zero')+'"'+(sem?'':' data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"')+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
+      (function(){var ni=inadDaRota(r.k);if(ni===null)return '<div class="inadr zero" id="cs-inadr-nulo-'+esc(r.k)+'">Inadimplentes no caminho: com a senha</div>';var lbl=ni==='<3'?'menos de 3':nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
       '<div class="cids" role="group" aria-label="Cidades da '+esc(r.nome)+'">'+r.cidades.map(function(c,i){var k=r.cidades_k[i];var tem=CIDK.indexOf(k)>=0;return tem?chipBtn('cidade',k,c):'<span class="fc" aria-disabled="true" title="Sem cliente na carteira">'+esc(c)+'</span>';}).join('')+'</div>'+
       '<div class="nums"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
       (ps.perdido?'<div><small>Perdidos</small><b>'+cn(ps.perdido)+'</b></div>':'')+(ps.outro?'<div><small>Outro estado</small><b>'+cn(ps.outro)+'</b></div>':'')+

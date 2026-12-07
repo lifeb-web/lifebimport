@@ -273,11 +273,24 @@ def valida_detalhe_enc(d):
         raise Erro('detalhe.atualizado_em: AAAA-MM-DD [HH:MM]')
 
 
+def ok0(v):
+    return isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3)
+
+
+def tudo_ou_nada(partes, total):
+    """Supressao complementar das quebras PUBLICAS (por rota, cidade, celula): so se publica a quebra se TODA parte for 0 ou 3+ (inteiros; "<3" ja e falha) e o resto
+    (total - soma das partes) tambem for 0 ou 3+. Senao a quebra vira null: uma parte pequena ou o resto se deduziriam pelos totais (total 5 e uma rota 3 => outra 2).
+    por_status da rota (fila/em cadencia/...) NAO entra nesta regra: e estado da fila, nao identifica loja; o valor cru 2 de status_agendor.json segue aceito pelo mesmo motivo."""
+    if not isinstance(total, int) or isinstance(total, bool) or not all(ok0(v) for v in partes):
+        return False
+    return ok0(total - sum(partes))
+
+
 def valida_inad(d, rotas):
     """Agregado PUBLICO de inadimplentes (cs-rotas/2): so contagens, datas e cidades; grupos com menos de 3 viram "<3" (celula e cidade). Nenhum nome, CNPJ ou valor."""
     so_chaves(d, ['planilha_data', 'planilha_hora', 'tabela_anterior_data', 'clientes_na_planilha', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir',
                   'fora_lista_paulo', 'fora_sem_cnpj_no_cadastro', 'sem_celula', 'por_celula', 'por_rota', 'por_cidade', 'fontes'], 'inadimplencia',
-              ['planilha_data', 'tabela_anterior_data', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir', 'fora_lista_paulo', 'por_celula', 'por_rota', 'por_cidade'])
+              ['planilha_data', 'tabela_anterior_data', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir', 'fora_lista_paulo'])
     for k in ('planilha_data', 'tabela_anterior_data'):
         if not DATA_RE.match(d[k]):
             raise Erro(f'inadimplencia.{k}: data AAAA-MM-DD')
@@ -287,30 +300,36 @@ def valida_inad(d, rotas):
     if d['total'] != d['inadimplentes'] + d['novos']:
         raise Erro('inadimplencia: total precisa ser inadimplentes + novos')
     ks = {r['k'] for r in rotas}
-    mascarado = lambda v: v == '<3' or (isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3))
-    for k, v in d['por_rota'].items():
-        if k not in ks:
-            raise Erro('inadimplencia.por_rota: rota desconhecida ' + k)
-        if not mascarado(v):
-            raise Erro(f'inadimplencia.por_rota.{k}: 0, 3 ou mais, ou "<3" (1 e 2 nunca saem crus)')
-    if 'sem_celula' in d and not mascarado(d['sem_celula']):
-        raise Erro('inadimplencia.sem_celula: 0, 3 ou mais, ou "<3"')
+    # quebras por rota, cidade e celula: TUDO OU NADA (null = so o total e "com a senha"); publicada, nenhuma parte nem o resto pode ser 1 ou 2
+    por_rota = d.get('por_rota'); por_cel = d.get('por_celula'); por_cid = d.get('por_cidade'); sem = d.get('sem_celula')
+    if por_rota is not None:
+        for k, v in por_rota.items():
+            if k not in ks:
+                raise Erro('inadimplencia.por_rota: rota desconhecida ' + k)
+        if not tudo_ou_nada(list(por_rota.values()), d['total']):
+            raise Erro('inadimplencia.por_rota: tudo ou nada (partes 0 ou 3+ e resto fora das rotas 0 ou 3+); senao null')
+    if por_cel is not None:
+        for k in por_cel:
+            if not re.match(r'^[1-5]\|[1-5]$', k):
+                raise Erro('inadimplencia.por_celula: chave F|R')
+        if sem is None or not tudo_ou_nada(list(por_cel.values()) + [sem], d['total']):
+            raise Erro('inadimplencia.por_celula: tudo ou nada (celulas e sem_celula 0 ou 3+, resto 0 ou 3+); senao null')
+    elif sem is not None:
+        raise Erro('inadimplencia.sem_celula: sem por_celula nao se publica')
+    if por_cid is not None:
+        for i, c in enumerate(por_cid):
+            so_chaves(c, ['k', 'nome', 'uf', 'n'], f'inadimplencia.por_cidade[{i}]', ['k', 'nome', 'uf', 'n'])
+            texto(c['nome'], 'inadimplencia.por_cidade.nome')
+            if not re.match(r'^[a-z0-9-]+$', str(c['k'])) or not re.match(r'^[A-Z]{2}$', str(c['uf'])):
+                raise Erro(f'inadimplencia.por_cidade[{i}]: k em minusculas/hifen e UF com 2 letras')
+        if not tudo_ou_nada([c['n'] for c in por_cid], d['total']):
+            raise Erro('inadimplencia.por_cidade: tudo ou nada (cidades 0 ou 3+ e resto 0 ou 3+); senao null')
     if 'planilha_hora' in d and not re.match(r'^(\d{2}:\d{2})?$', str(d['planilha_hora'])):
         raise Erro('inadimplencia.planilha_hora: HH:MM ou vazio')
     if 'fontes' in d:
         so_chaves(d['fontes'], ['atual', 'cadastro_codigos', 'anterior'], 'inadimplencia.fontes', [])
         for k, v in d['fontes'].items():
             texto(v, 'inadimplencia.fontes.' + k)
-    for k, v in d['por_celula'].items():
-        if not re.match(r'^[1-5]\|[1-5]$', k) or not (v == '<3' or (isinstance(v, int) and v >= 3)):
-            raise Erro('inadimplencia.por_celula: chave F|R e valor >=3 ou "<3"')
-    for i, c in enumerate(d['por_cidade']):
-        so_chaves(c, ['k', 'nome', 'uf', 'n'], f'inadimplencia.por_cidade[{i}]', ['k', 'nome', 'uf', 'n'])
-        texto(c['nome'], 'inadimplencia.por_cidade.nome')
-        if not re.match(r'^[a-z0-9-]+$', str(c['k'])) or not re.match(r'^[A-Z]{2}$', str(c['uf'])):
-            raise Erro(f'inadimplencia.por_cidade[{i}]: k em minusculas/hifen e UF com 2 letras')
-        if not (c['n'] == '<3' or (isinstance(c['n'], int) and c['n'] >= 3)):
-            raise Erro('inadimplencia.por_cidade: n >=3 ou "<3"')
 
 
 def cont(v, onde):
@@ -321,7 +340,7 @@ def cont(v, onde):
 
 def valida_resultados(d, rotas):
     """Resultados PUBLICOS (so contagens): passaram ao representante (Ganho no Agendor, NAO e venda) e compraram depois de subir a lista. R$ so com 3+ lojas e arredondado a R$ 100."""
-    so_chaves(d, ['desde', 'pedidos_ate', 'passou', 'comprou', 'valor_comprou', 'por_rota', 'vendeu_n', 'vendeu_valor', 'vendeu_por_rota'], 'resultados', ['desde', 'passou', 'comprou', 'por_rota'])
+    so_chaves(d, ['desde', 'pedidos_ate', 'passou', 'comprou', 'valor_comprou', 'por_rota', 'vendeu_n', 'vendeu_valor', 'vendeu_por_rota'], 'resultados', ['desde', 'passou', 'comprou'])
     for k in ('desde', 'pedidos_ate'):
         if k in d and d[k] and not DATA_RE.match(d[k]):
             raise Erro(f'resultados.{k}: data AAAA-MM-DD')
@@ -363,15 +382,20 @@ def valida_resultados(d, rotas):
                 raise Erro('resultados.vendeu_por_rota: o que sobra do total fora das rotas seria 1 ou 2 (vazaria por diferenca)')
         elif n is not None:
             raise Erro('resultados.vendeu_por_rota: com vendeu_n "<3" nao se publica numero por rota')
-    for k, q in d['por_rota'].items():
-        if k not in ks:
-            raise Erro('resultados.por_rota: rota desconhecida ' + k)
-        so_chaves(q, ['passou', 'comprou'], 'resultados.por_rota.' + k, ['passou', 'comprou'])
-        cont(q['passou'], 'resultados.por_rota.passou'); cont(q['comprou'], 'resultados.por_rota.comprou')
+    pr = d.get('por_rota')
+    if pr is not None:   # passou/comprou por rota: tudo ou nada tambem
+        for k, q in pr.items():
+            if k not in ks:
+                raise Erro('resultados.por_rota: rota desconhecida ' + k)
+            so_chaves(q, ['passou', 'comprou'], 'resultados.por_rota.' + k, ['passou', 'comprou'])
+        for campo in ('passou', 'comprou'):
+            if not tudo_ou_nada([q[campo] for q in pr.values()], d[campo]):
+                raise Erro(f'resultados.por_rota.{campo}: tudo ou nada (partes 0 ou 3+ e resto 0 ou 3+); senao null')
 
 
 def mascara_contagens(d):
-    """O arquivo tools/cs/dados/rotas.json e PUBLICO (gh-pages): nenhuma contagem 1 ou 2 pode existir nele (vira "<3"), nem por rota, nem em resultados.
+    """O arquivo tools/cs/dados/rotas.json e PUBLICO (gh-pages): nenhuma contagem 1 ou 2 pode existir nele. Contagens soltas viram "<3"; QUEBRAS (inadimplentes por rota/cidade/celula,
+    passou/comprou por rota) sao tudo-ou-nada: qualquer parte ou resto 1/2 => a quebra inteira vira null. por_status da rota e estado da fila (nao identifica loja): fica so com "<3".
     Roda ANTES de validar e o gerador REGRAVA o arquivo mascarado. Totais gerais exatos da inadimplencia seguem como a pagina ja documenta."""
     m = lambda v: '<3' if isinstance(v, int) and not isinstance(v, bool) and v in (1, 2) else v
     for r in d.get('rotas') or []:
@@ -383,15 +407,16 @@ def mascara_contagens(d):
         if isinstance(q.get('comprou'), int) and q['comprou'] < 3: q['valor_comprou'] = None
         for k in ('passou', 'comprou'):
             if k in q: q[k] = m(q[k])
-        for rk, v in (q.get('por_rota') or {}).items():
-            for k in ('passou', 'comprou'):
-                if k in v: v[k] = m(v[k])
+        pr = q.get('por_rota')
+        if pr is not None and not all(tudo_ou_nada([v[c] for v in pr.values()], q[c]) for c in ('passou', 'comprou')): q['por_rota'] = None   # tudo ou nada (como as vendas)
     i = d.get('inadimplencia')
     if i:
-        i['por_rota'] = {k: m(v) for k, v in (i.get('por_rota') or {}).items()}
-        i['por_celula'] = {k: m(v) for k, v in (i.get('por_celula') or {}).items()}
-        for c in i.get('por_cidade') or []: c['n'] = m(c['n'])
-        if 'sem_celula' in i: i['sem_celula'] = m(i['sem_celula'])
+        tot = i.get('total')
+        if i.get('por_rota') is not None and not tudo_ou_nada(list(i['por_rota'].values()), tot): i['por_rota'] = None
+        if i.get('por_cidade') is not None and not tudo_ou_nada([c['n'] for c in i['por_cidade']], tot): i['por_cidade'] = None
+        if i.get('por_celula') is not None and not tudo_ou_nada(list(i['por_celula'].values()) + [i.get('sem_celula')], tot):
+            i['por_celula'] = None; i['sem_celula'] = None
+        elif i.get('por_celula') is None: i['sem_celula'] = None
     mascara_vendas(d)
 
 

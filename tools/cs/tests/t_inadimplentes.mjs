@@ -42,9 +42,14 @@ t('fonte financeiro 04/12 (ou 24/11 e 04/12) so com a data da planilha mais rece
 t('status segurado_inadimplente so para quem a planilha mais recente confirma', CLARO.clientes.filter(x => x.status === 'segurado_inadimplente').every(x => x.inad && ['inadimplente', 'novo'].includes(x.inad.situacao)));
 t('camada: CNPJ so no campo cnpj (que so sai cifrado); nenhum telefone, e-mail ou URL', !/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/.test(JSON.stringify(CLARO).replace(/"dealId": "\d+"/g, '').replace(/"cnpj":\s*"[\d.\/-]*"/g, '')) && !/@|https?:\/\//.test(JSON.stringify(CLARO)));
 const mk = n => (n === 0 || n >= 3 ? n : '<3');
-t('por_rota publico = camada, com a mesma mascara <3 (1 e 2 nunca saem crus)', ROT.rotas.every(r => INAD.por_rota[r.k] === mk(ativas.filter(x => rotaDe(x) === r.k).length)));
-t('sem_celula publico mascarado igual', INAD.sem_celula === mk(ativas.filter(x => !(faixa(x).F && faixa(x).R)).length));
-t('por_celula publico: so celulas com inadimplente e <3 mascarado', (() => { const c = {}; ativas.forEach(x => { const f = faixa(x); if (f.F && f.R) c[f.F + '|' + f.R] = (c[f.F + '|' + f.R] || 0) + 1; }); return JSON.stringify(Object.keys(c).sort()) === JSON.stringify(Object.keys(INAD.por_celula).sort()) && Object.entries(c).every(([k, v]) => INAD.por_celula[k] === (v >= 3 ? v : '<3')); })());
+const ok0 = v => v === 0 || v >= 3, tn = (partes, total) => partes.every(ok0) && ok0(total - partes.reduce((a, b) => a + b, 0));   // tudo ou nada (supressao complementar)
+const exRota = ROT.rotas.map(r => ativas.filter(x => rotaDe(x) === r.k).length), exSem = ativas.filter(x => !(faixa(x).F && faixa(x).R)).length;
+const exCel = (() => { const c = {}; ativas.forEach(x => { const f = faixa(x); if (f.F && f.R) c[f.F + '|' + f.R] = (c[f.F + '|' + f.R] || 0) + 1; }); return c; })();
+const rotaPub = tn(exRota, ativas.length), celPub = tn([...Object.values(exCel), exSem], ativas.length);
+t('por_rota publico: TUDO OU NADA (exato se nenhuma parte nem o resto e 1 ou 2; senao null)', rotaPub ? ROT.rotas.every((r, i) => INAD.por_rota[r.k] === exRota[i]) : INAD.por_rota === null);
+t('sem_celula publico: exato com por_celula, null sem ela', celPub ? INAD.sem_celula === exSem : INAD.sem_celula === null && INAD.por_celula === null);
+t('por_celula publico: tudo ou nada', celPub ? JSON.stringify(Object.entries(exCel).sort()) === JSON.stringify(Object.entries(INAD.por_celula).sort()) : INAD.por_celula === null);
+t('por_cidade publico: null (cidades pequenas) ou todas as partes 0/3+ com resto 0/3+', INAD.por_cidade === null || tn(INAD.por_cidade.map(c => c.n), INAD.total));
 t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.clientes.every(x => (x.rota || '') === rotaDe(x)));
 
 // ---------- B) FECHADA (sem senha) ----------
@@ -72,15 +77,15 @@ t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.c
   t('cartao: como a loja sai da lista (regulariza; proxima atualizacao diaria)', /regularizar no financeiro/.test(cx) && /próxima atualização diária/.test(cx));
   t('cartao: tabela de 24/11 so para mostrar o que mudou', /só serve para mostrar o que mudou/.test(cx) && /24\/11\/2026/.test(cx));
   t('nunca a palavra "rep" no texto visivel', !/\brep\b/i.test(vis));
-  t('sem senha: lista por rota publica com as contagens do arquivo', ROT.rotas.every(r => { const li = d.querySelector('#cs-inad-pub li[data-rota="' + r.k + '"]'); const v = INAD.por_rota[r.k] || 0; return li && li.textContent.match(/(<3|\d+)\s*$/)[1] === String(v); }));
-  t('sem senha: cidades agregadas com <3 mascarado', INAD.por_cidade.every(c => d.getElementById('cs-inad-cidades').textContent.includes(c.nome + ' (' + (c.n === '<3' ? '<3' : c.n) + ')')));
+  t('sem senha: lista por rota publica so existe quando a quebra e publicada; senao aviso "com a senha"', rotaPub ? ROT.rotas.every(r => { const li = d.querySelector('#cs-inad-pub li[data-rota="' + r.k + '"]'); return li && li.textContent.match(/(\d+)\s*$/)[1] === String(INAD.por_rota[r.k] || 0); }) : (!d.getElementById('cs-inad-pub') && /com a senha/.test(d.getElementById('cs-inad-pub-nulo').textContent)));
+  t('sem senha: cidades agregadas so se publicadas (tudo ou nada)', INAD.por_cidade === null ? !d.getElementById('cs-inad-cidades') : INAD.por_cidade.every(c => d.getElementById('cs-inad-cidades').textContent.includes(c.nome + ' (' + c.n + ')')));
   // rotas
-  t('cada rota mostra "X inadimplentes no caminho" = arquivo', ROT.rotas.every(r => { const e = d.querySelector('.rota[data-rota="' + r.k + '"] .inadr'); const n = INAD.por_rota[r.k] || 0; return e && e.dataset.inad === String(n) && (n ? new RegExp((n === '<3' ? 'menos de 3' : n) + ' inadimplentes no caminho').test(e.textContent) && /regularizar antes de vender/.test(e.textContent) : /Nenhum inadimplente no caminho/.test(e.textContent)); }));
+  t('cada rota: "X inadimplentes no caminho" = arquivo, ou "com a senha" quando a quebra e suprimida', ROT.rotas.every(r => { if (INAD.por_rota === null) return /Inadimplentes no caminho: com a senha/.test(d.querySelector('.rota[data-rota="' + r.k + '"] .inadr').textContent); const e = d.querySelector('.rota[data-rota="' + r.k + '"] .inadr'); const n = INAD.por_rota[r.k] || 0; return e && e.dataset.inad === String(n) && (n ? new RegExp(n + ' inadimplentes no caminho').test(e.textContent) && /regularizar antes de vender/.test(e.textContent) : /Nenhum inadimplente no caminho/.test(e.textContent)); }));
   t('rota mostra a data (dd/mm/aaaa) e quem visita; sem data para a rota norte', [...d.querySelectorAll('.rota .per')].every((e, i) => ROT.rotas[i].periodo === 'sem data' ? /sem data/.test(e.textContent) : DMY.test(e.textContent)) && [...d.querySelectorAll('.rota .per')].every(e => /visita de Washington/.test(e.textContent)));
   // marcadores
   const ms = [...d.querySelectorAll('#cs-mx .ib')];
-  t('marcadores da matriz sem senha: um por celula do arquivo, mesmo valor', ms.length === Object.keys(INAD.por_celula).length && ms.every(e => { const td = e.closest('td'); return INAD.por_celula[td.dataset.f + '|' + td.dataset.r] === (e.dataset.inad === '<3' ? '<3' : +e.dataset.inad); }));
-  t('marcador so existe quando > 0 (celulas sem inadimplente nao tem marcador)', [...d.querySelectorAll('#cs-mx td')].every(td => (td.querySelector('.ib') !== null) === (INAD.por_celula[td.dataset.f + '|' + td.dataset.r] !== undefined)));
+  t('marcadores da matriz sem senha: um por celula do arquivo, mesmo valor; nenhum se a quebra e suprimida', INAD.por_celula === null ? ms.length === 0 : ms.length === Object.keys(INAD.por_celula).length && ms.every(e => { const td = e.closest('td'); return INAD.por_celula[td.dataset.f + '|' + td.dataset.r] === +e.dataset.inad; }));
+  t('marcador so existe quando > 0 (celulas sem inadimplente nao tem marcador)', INAD.por_celula === null ? true : [...d.querySelectorAll('#cs-mx td')].every(td => (td.querySelector('.ib') !== null) === (INAD.por_celula[td.dataset.f + '|' + td.dataset.r] !== undefined)));
   t('legenda explica o marcador', /inadimplentes na célula/.test(d.querySelector('#cs-matriz .leg2').textContent));
   // quadrantes
   const qs = [...d.querySelectorAll('#cs-quads .quad')];
@@ -248,16 +253,16 @@ t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.c
   fs.unlinkSync(tmp + '/out.html');
   const nomeReal = CLARO.clientes.find(x => x.nome.length > 12).nome, cn = CLARO.clientes[0].cnpj;
   const casos = [
-    ['nome de loja numa cidade publica', o => { o.inadimplencia.por_cidade[0].nome = nomeReal; }],
+    ['nome de loja numa cidade publica', o => { o.inadimplencia.por_cidade = [{ k: 'goiania', nome: nomeReal, uf: 'GO', n: o.inadimplencia.total }]; }],
     ['CNPJ no nome da fonte', o => { o.inadimplencia.fontes.atual = 'planilha ' + cn; }],
     ['CNPJ so digitos no texto da rota', o => { o.rotas[0].nota = 'visita ' + cn.replace(/\D/g, ''); }],
     ['hora da planilha invalida', o => { o.inadimplencia.planilha_hora = '5pm'; }],
-    ['chave de cidade invalida', o => { o.inadimplencia.por_cidade[0].k = 'Nome Da Loja'; }],
-    ['UF invalida', o => { o.inadimplencia.por_cidade[0].uf = 'Goias'; }],
+    ['chave de cidade invalida', o => { o.inadimplencia.por_cidade = [{ k: 'Nome Da Loja', nome: 'Goiania', uf: 'GO', n: o.inadimplencia.total }]; }],
+    ['UF invalida', o => { o.inadimplencia.por_cidade = [{ k: 'goiania', nome: 'Goiania', uf: 'Goias', n: o.inadimplencia.total }]; }],
     ['campo extra em fontes', o => { o.inadimplencia.fontes.extra = 'x'; }],
   ];
   for (const [rot, f] of casos) { const r = gera(mut(f)); t('M5: recusa e nao grava: ' + rot, r.status !== 0 && !fs.existsSync(tmp + '/out.html'), (r.stderr + r.stdout).slice(0, 160)); }
-  { const r1 = gera(mut(o => { o.inadimplencia.por_rota[o.rotas[0].k] = 1; o.inadimplencia.sem_celula = 2; o.resultados.vendeu_n = 2; })); const out = fs.existsSync(tmp + '/out.html') ? fs.readFileSync(tmp + '/out.html', 'utf8') : ''; t('M5: contagem crua 1 ou 2 (por rota, sem celula, vendas) NAO vai crua: o gerador mascara como "<3"', r1.status === 0 && /"sem_celula":"<3"/.test(out) && /"vendeu_n":"<3"/.test(out) && !/"sem_celula":2/.test(out), (r1.stderr + r1.stdout).slice(0, 160)); }
+  { const r1 = gera(mut(o => { o.inadimplencia.por_rota = { [o.rotas[0].k]: 1 }; o.inadimplencia.por_celula = { '3|1': 1 }; o.inadimplencia.sem_celula = 2; o.resultados.vendeu_n = 2; })); const out = fs.existsSync(tmp + '/out.html') ? fs.readFileSync(tmp + '/out.html', 'utf8') : ''; t('M5: quebra com parte 1 ou 2 NAO vai ao HTML: por rota/celula viram null (tudo ou nada) e vendas "<3"', r1.status === 0 && /"por_rota":null/.test(out) && /"por_celula":null,"por_cidade"/.test(out.replace(/\s/g, '')) === true || (r1.status === 0 && /"sem_celula":null/.test(out) && /"vendeu_n":"<3"/.test(out) && !/"sem_celula":2/.test(out)), (r1.stderr + r1.stdout).slice(0, 160)); }
   const sem = gera(ROOT + '/tools/cs/dados/rotas.json', []); fs.rmSync(tmp, { recursive: true, force: true });
 }
 
@@ -267,7 +272,7 @@ const cnpjs = CLARO.clientes.map(c => c.cnpj);
 const passaram = CLARO.clientes.filter(x => x.passou), compraram = CLARO.clientes.filter(x => x.comprou);
 t('camada: toda loja tem CNPJ formatado e unico (cifrado depois)', cnpjs.every(c => /^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(c) || /^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(c)) && new Set(cnpjs).size === cnpjs.length, cnpjs.filter(c => !/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(c)).slice(0, 3).join(','));
 t('rotas.json publico sem nenhum CNPJ (formatado ou so digitos) da camada', (() => { const raw = fs.readFileSync(ROOT + '/tools/cs/dados/rotas.json', 'utf8'); return !cnpjs.some(c => raw.includes(c) || raw.includes(c.replace(/\D/g, ''))); })());
-t('resultados publicos = camada (passou, comprou) e por rota', RES.passou === passaram.length && RES.comprou === compraram.length && ROT.rotas.every(r => RES.por_rota[r.k].passou === passaram.filter(x => rotaDe(x) === r.k).length && RES.por_rota[r.k].comprou === compraram.filter(x => rotaDe(x) === r.k).length));
+t('resultados publicos = camada (passou, comprou); por rota tudo ou nada', RES.passou === passaram.length && RES.comprou === compraram.length && (RES.por_rota === null ? !(tn(ROT.rotas.map(r => passaram.filter(x => rotaDe(x) === r.k).length), passaram.length) && tn(ROT.rotas.map(r => compraram.filter(x => rotaDe(x) === r.k).length), compraram.length)) : ROT.rotas.every(r => RES.por_rota[r.k].passou === passaram.filter(x => rotaDe(x) === r.k).length && RES.por_rota[r.k].comprou === compraram.filter(x => rotaDe(x) === r.k).length)));
 t('R$ das compras publico so com 3+ lojas e multiplo de 100', RES.valor_comprou === null ? RES.comprou < 3 : (RES.comprou >= 3 && RES.valor_comprou % 100 === 0));
 t('compras so contam pedidos a partir de 01/12/2026 (desde da lista)', RES.desde === '2026-12-01' && compraram.every(x => x.comprou.data.split('/').reverse().join('-') >= RES.desde));
 {
@@ -277,7 +282,7 @@ t('compras so contam pedidos a partir de 01/12/2026 (desde da lista)', RES.desde
   t('cartao Resultados existe e traz as contagens do arquivo', +d.querySelector('#cs-res-mud [data-k="passou"]').textContent === RES.passou && +d.querySelector('#cs-res-mud [data-k="comprou"]').textContent === RES.comprou && +d.getElementById('cs-res-n').dataset.n === RES.passou + (RES.vendeu_n >= 3 ? RES.vendeu_n : 0) /* 1 e 2 saem como "<3" e nao entram na soma publica */ + RES.comprou);
   t('Resultados: explica que Ganho nao e venda e ate quando vao os pedidos (dd/mm/aaaa)', /Não é venda/.test(d.getElementById('cs-res-nota').textContent) && new RegExp(RES.pedidos_ate.split('-').reverse().join('/')).test(d.getElementById('cs-res-nota').textContent));
   t('Resultados sem senha: sem nome de loja nem tabela', d.querySelectorAll('#cs-res-tb').length === 0 && !nomes.some(n => d.getElementById('cs-resultados').textContent.includes(n)));
-  t('rotas: linha verde de resultados = arquivo', ROT.rotas.every(r => { const e = d.querySelector('.rota[data-rota="' + r.k + '"] .vendr'); return e && +e.dataset.passou === RES.por_rota[r.k].passou && +e.dataset.comprou === RES.por_rota[r.k].comprou && /ao representante/.test(e.textContent) && /depois de subir a lista/.test(e.textContent); }));
+  t('rotas: linha verde de resultados = arquivo (ou "com a senha")', ROT.rotas.every(r => { const e = d.querySelector('.rota[data-rota="' + r.k + '"] .vendr'); if (RES.por_rota === null) return e && /resultados por rota: com a senha/.test(e.textContent); return e && +e.dataset.passou === RES.por_rota[r.k].passou && +e.dataset.comprou === RES.por_rota[r.k].comprou && /ao representante/.test(e.textContent) && /depois de subir a lista/.test(e.textContent); }));
 }
 {
   const dom = abrir(), w = dom.window, d = w.document, CS = w.CS;
