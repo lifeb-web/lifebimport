@@ -313,17 +313,23 @@ def valida_inad(d, rotas):
             raise Erro('inadimplencia.por_cidade: n >=3 ou "<3"')
 
 
+def cont(v, onde):
+    """Contagem publica de rota/resultado: inteiro >= 0 ou o texto "<3" (a mascara roda ANTES, em mascara_contagens)."""
+    if v == '<3': return
+    num(v, onde, True)
+
+
 def valida_resultados(d, rotas):
     """Resultados PUBLICOS (so contagens): passaram ao representante (Ganho no Agendor, NAO e venda) e compraram depois de subir a lista. R$ so com 3+ lojas e arredondado a R$ 100."""
     so_chaves(d, ['desde', 'pedidos_ate', 'passou', 'comprou', 'valor_comprou', 'por_rota', 'vendeu_n', 'vendeu_valor', 'vendeu_por_rota'], 'resultados', ['desde', 'passou', 'comprou', 'por_rota'])
     for k in ('desde', 'pedidos_ate'):
         if k in d and d[k] and not DATA_RE.match(d[k]):
             raise Erro(f'resultados.{k}: data AAAA-MM-DD')
-    num(d['passou'], 'resultados.passou', True); num(d['comprou'], 'resultados.comprou', True)
+    cont(d['passou'], 'resultados.passou'); cont(d['comprou'], 'resultados.comprou')
     v = d.get('valor_comprou')
     if v is not None:
         num(v, 'resultados.valor_comprou')
-        if d['comprou'] < 3 or abs(v / 100 - round(v / 100)) > 1e-6:
+        if not isinstance(d['comprou'], int) or d['comprou'] < 3 or abs(v / 100 - round(v / 100)) > 1e-6:
             raise Erro('resultados.valor_comprou: so com 3+ lojas e multiplo de R$ 100')
     ks = {r['k'] for r in rotas}
     # vendas fechadas (negocio Ganho com valor no Agendor): contagem PUBLICA com a mesma mascara de valida_inad (0, 3 ou mais, ou "<3"); 1 e 2 nunca saem crus.
@@ -361,7 +367,32 @@ def valida_resultados(d, rotas):
         if k not in ks:
             raise Erro('resultados.por_rota: rota desconhecida ' + k)
         so_chaves(q, ['passou', 'comprou'], 'resultados.por_rota.' + k, ['passou', 'comprou'])
-        num(q['passou'], 'resultados.por_rota.passou', True); num(q['comprou'], 'resultados.por_rota.comprou', True)
+        cont(q['passou'], 'resultados.por_rota.passou'); cont(q['comprou'], 'resultados.por_rota.comprou')
+
+
+def mascara_contagens(d):
+    """O arquivo tools/cs/dados/rotas.json e PUBLICO (gh-pages): nenhuma contagem 1 ou 2 pode existir nele (vira "<3"), nem por rota, nem em resultados.
+    Roda ANTES de validar e o gerador REGRAVA o arquivo mascarado. Totais gerais exatos da inadimplencia seguem como a pagina ja documenta."""
+    m = lambda v: '<3' if isinstance(v, int) and not isinstance(v, bool) and v in (1, 2) else v
+    for r in d.get('rotas') or []:
+        for k in ('n_negocios_paulo', 'n_ativos_representante', 'n_conhecidos'):
+            if k in r: r[k] = m(r[k])
+        r['por_status'] = {k: m(v) for k, v in (r.get('por_status') or {}).items()}
+    q = d.get('resultados')
+    if q:
+        if isinstance(q.get('comprou'), int) and q['comprou'] < 3: q['valor_comprou'] = None
+        for k in ('passou', 'comprou'):
+            if k in q: q[k] = m(q[k])
+        for rk, v in (q.get('por_rota') or {}).items():
+            for k in ('passou', 'comprou'):
+                if k in v: v[k] = m(v[k])
+    i = d.get('inadimplencia')
+    if i:
+        i['por_rota'] = {k: m(v) for k, v in (i.get('por_rota') or {}).items()}
+        i['por_celula'] = {k: m(v) for k, v in (i.get('por_celula') or {}).items()}
+        for c in i.get('por_cidade') or []: c['n'] = m(c['n'])
+        if 'sem_celula' in i: i['sem_celula'] = m(i['sem_celula'])
+    mascara_vendas(d)
 
 
 def mascara_vendas(d):
@@ -414,11 +445,11 @@ def valida_rotas(d):
                 texto(x, f'{o}.{k}[]')
         for k in ('n_negocios_paulo', 'n_ativos_representante', 'n_conhecidos'):
             if k in r:
-                num(r[k], f'{o}.{k}', True)
+                cont(r[k], f'{o}.{k}')
         so_chaves(r['por_status'], ['na_fila', 'em_cadencia', 'qualificado', 'perdido', 'outro'], f'{o}.por_status')
         for k, v in r['por_status'].items():
-            num(v, f'{o}.por_status.{k}', True)
-        if sum(r['por_status'].values()) != r['n_negocios_paulo']:
+            cont(v, f'{o}.por_status.{k}')
+        if all(isinstance(x, int) for x in [*r['por_status'].values(), r['n_negocios_paulo']]) and sum(r['por_status'].values()) != r['n_negocios_paulo']:
             raise Erro(f'{o}: por_status nao soma n_negocios_paulo')
 
 
@@ -547,7 +578,8 @@ def main():
             detalhe = json.load(open(a.detalhe, encoding='utf-8')); valida_detalhe_enc(detalhe)
         rotas = None
         if a.rotas:
-            rotas = json.load(open(a.rotas, encoding='utf-8')); mascara_vendas(rotas); valida_rotas(rotas)
+            rotas = json.load(open(a.rotas, encoding='utf-8')); mascara_contagens(rotas); valida_rotas(rotas)
+            json.dump(rotas, open(a.rotas, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)   # regrava o arquivo PUBLICO ja mascarado (gh-pages serve tools/cs/dados/rotas.json)
         snaps = []
         if a.snapshots:
             confere_registro(a.snapshots)

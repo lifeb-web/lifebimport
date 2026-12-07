@@ -21,9 +21,11 @@ for (const w of larguras) for (const tema of ['light', 'dark']) for (const com o
     for (let i = 0; i < sec.length; i++) for (let j = i + 1; j < sec.length; j++) { const a = r(sec[i]), c = r(sec[j]); const ix = Math.min(a.right, c.right) - Math.max(a.left, c.left), iy = Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top); if (ix > 2 && iy > 2) rel.sobrepoe.push((sec[i].id || sec[i].className) + ' x ' + (sec[j].id || sec[j].className)); }
     document.querySelectorAll('.card *').forEach(e => { if (e.children.length === 0 && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflow !== 'visible' && !e.closest('.scroll,.lista-cid')) rel.cortado.push((e.id || e.className || e.tagName) + ':' + e.textContent.trim().slice(0, 20)); });
     document.querySelectorAll('.rotas,.ondas,.duas,.duas-col,.kpis,.fl-grid,.quads,.lado').forEach(g => { const k = [...g.children].map(x => Math.round(r(x).height)); const tops = [...g.children].map(x => Math.round(r(x).top)); const linha = {}; [...g.children].forEach((x, i) => { (linha[tops[i]] = linha[tops[i]] || []).push(k[i]); }); for (const t in linha) if (linha[t].length > 1 && Math.max(...linha[t]) - Math.min(...linha[t]) > 4) rel.desigual.push((g.id || g.className) + ' ' + linha[t].join('/')); });
-    return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, h: document.documentElement.scrollHeight, ...rel };
+    const rolagem = []; document.querySelectorAll('body *').forEach(e => { const cs = getComputedStyle(e); if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && e.scrollWidth > e.clientWidth + 1 && e.id !== 'cs-tipbox') rolagem.push((e.id || e.className || e.tagName) + ' ' + e.scrollWidth + '>' + e.clientWidth); });
+    return { rolagem, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, h: document.documentElement.scrollHeight, ...rel };
   });
   const nome = `${out}/cs_${w}_${tema}_${com ? 'senha' : 'semsenha'}.png`; await p.screenshot({ path: nome, fullPage: true });
-  console.log(path.basename(nome), JSON.stringify({ scroll: `${m.sw}/${m.cw}`, altura: m.h, sobrepoe: m.sobrepoe.slice(0, 4), cortado: m.cortado.slice(0, 4), desigual: m.desigual.slice(0, 5) }));
+  if (m.sw > m.cw || m.rolagem.length || m.sobrepoe.length) process.exitCode = 1;
+  console.log(path.basename(nome), JSON.stringify({ scroll: `${m.sw}/${m.cw}`, rolagemInterna: m.rolagem.slice(0, 5), altura: m.h, sobrepoe: m.sobrepoe.slice(0, 4), cortado: m.cortado.slice(0, 4), desigual: m.desigual.slice(0, 5) }));
   await b.close();
 }

@@ -398,8 +398,7 @@ html{scroll-padding-top:120px}
 .rota .acoes>:last-child:nth-child(odd){grid-column:1/-1}
 @media (max-width:420px){.rota .acoes{grid-template-columns:minmax(0,1fr)}}
 /* cartoes dos grupos: alturas iguais, grade 4/3/2/1 colunas, sem buraco na ultima linha */
-.quads{grid-auto-rows:1fr}
-@media (min-width:560px){.quads{grid-template-columns:repeat(2,minmax(0,1fr))}.quad:last-child{grid-column:span 2}}
+@media (min-width:560px){.quads{grid-auto-rows:1fr;grid-template-columns:repeat(2,minmax(0,1fr))}.quad:last-child{grid-column:span 2}}
 @media (min-width:1024px){.quads{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:1440px){.quads{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .card,#cs-kpis,#cs-filtros{scroll-margin-top:120px}
@@ -407,6 +406,43 @@ html{scroll-padding-top:120px}
 .mx-b .leg span{align-items:center}
 .mx-b .leg .ob,.mx-b .leg .vb,.mx-b .leg .ib{position:static;display:inline-block}
 .quad{height:100%}
+
+/* ================= v3 (06/12 noite): ZERO rolagem lateral, largura cheia, selos com cor unica ================= */
+.wrap{max-width:1840px;width:100%;padding:var(--s5) clamp(16px,1.6vw,24px) var(--s6)}
+#cs-barra{margin-left:calc(-1 * clamp(16px,1.6vw,24px));margin-right:calc(-1 * clamp(16px,1.6vw,24px));padding-left:clamp(16px,1.6vw,24px);padding-right:clamp(16px,1.6vw,24px)}
+.scroll{overflow:visible;max-height:none;border:0;max-width:100%}
+.scroll:has(.inad-tb){max-height:none}
+.scroll th{position:static}
+.tb,.gd{table-layout:auto;width:100%}
+.tb th,.tb td,.gd th,.gd td{padding-left:var(--s2);padding-right:var(--s2);overflow-wrap:anywhere}
+@media (max-width:560px){.tb th,.tb td,.gd th,.gd td{font-size:14px;padding-left:4px;padding-right:4px}}
+.inad-tb{min-width:0;table-layout:fixed;width:100%}
+.inad-tb th:nth-child(1){width:17%}.inad-tb th:nth-child(2){width:11%}.inad-tb th:nth-child(3){width:6%}.inad-tb th:nth-child(4){width:9%}.inad-tb th:nth-child(5){width:8%}
+.inad-tb th:nth-child(6){width:10%}.inad-tb th:nth-child(7){width:12%}.inad-tb th:nth-child(8){width:14%}.inad-tb th:nth-child(9){width:13%}
+.inad-tb th,.inad-tb td{padding-left:var(--s2);padding-right:var(--s2);overflow-wrap:anywhere}
+.inad-tb td.nw,.inad-tb td:nth-child(3){white-space:normal}
+.inad-tb .sit{white-space:normal;display:inline-block;line-height:1.25}
+.res-tb{table-layout:auto}
+.res-tb th{width:auto!important}
+@media (max-width:1099px){
+  .inad-tb,.inad-tb tbody,.inad-tb tr,.inad-tb td{display:block;width:auto!important;min-width:0}
+  .inad-tb thead{display:none}
+  .inad-tb tr{border:1px solid var(--border);border-radius:var(--r);padding:var(--s3) var(--s4);margin:0 0 var(--s3);background:var(--card)}
+  .inad-tb td{display:flex;justify-content:space-between;gap:var(--s3);border:0;padding:var(--s1) 0;text-align:right}
+  .inad-tb td::before{content:attr(data-l);font-weight:800;color:var(--muted);text-align:left;flex:none}
+  .inad-tb td.nm{font-size:16px;text-align:left;padding-bottom:var(--s2)}
+  .inad-tb td.nm::before{display:none}
+}
+.lista-cid,#cs-gv-lista{overflow-x:hidden}
+@media (min-width:1400px){.fl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1680px){.quads{grid-template-columns:repeat(6,minmax(0,1fr))}}
+abbr[title]{text-decoration:none;cursor:help}
+/* selos: vermelho = so inadimplente/perda; verde = venda e passou ao representante; azul = em andamento; ambar = a conferir/segurado; cinza = neutro */
+.gv-st[data-st="qualificado"]{background:var(--ok-bg);color:var(--ok-tx);border-color:var(--ok-tx)}
+.gv-st[data-st="segurado"]{background:var(--conf-bg);color:var(--conf-tx)}
+.gv-st[data-st="segurado_inadimplente"]{background:var(--bad-bg);color:var(--bad-tx);border-color:var(--bad)}
+.gv-st{white-space:normal}
+.gv-faixa.mot{background:var(--conf-bg);color:var(--conf-tx)}
 </style>
 </head>
 <body>
@@ -562,7 +598,7 @@ function htmlLimites(){
    '<li><b>Recência</b> por faixas fixas: até 60 dias, 61 a 90, 91 a 120, 121 a 150, 151 ou mais. <b>Frequência</b>: 1, 2, 3, 4 ou 5+ compras.</li>'+
    '<li><b>Resultado</b> (reativou) só conta pedido novo depois do contato. “Voltou sozinho” é quem comprou sem contato, para não creditar ao trabalho o que ia acontecer de qualquer jeito. '+(DATA.status?'“Respondeu”, “Reativou” e “Voltou sozinho” ainda não são medidos: dependem de cruzar as respostas e os pedidos novos do ERP depois de '+dmy(DATA.status.desde||DATA.status.atualizado_em)+'; até lá aparecem como zero.':'Hoje não há resultado: o Paulo ainda não iniciou o primeiro lote.')+'</li>'+
    '<li>Recuperável em 90 dias vem de testes passados com os mesmos clientes repetidos entre datas: use a faixa, não o valor central, como promessa.</li>'+
-   (DATA.detalhe_cifrado?'<li><b>Lojas (gaveta).</b> Com a senha, cada número vira uma lista de lojas com estado do atendimento, lista da Hoje, rota e links para a Hoje do Paulo e para o negócio no Agendor (os dois pedem login). É um retrato de '+esc(dmyHora(DATA.detalhe_cifrado.atualizado_em||''))+' (Agendor + KV), não leitura ao vivo: ao vivo mesmo é a Hoje. As células da carteira mostram só as lojas já conhecidas (listas do Paulo, Anápolis e rotas); CNPJ e telefone nunca aparecem.</li>':'')+
+   (DATA.detalhe_cifrado?'<li><b>Lojas (gaveta).</b> Com a senha, cada número vira uma lista de lojas com estado do atendimento, lista da Hoje, rota e links para a Hoje do Paulo e para o negócio no Agendor (os dois pedem login). É um retrato de '+esc(dmyHora(DATA.detalhe_cifrado.atualizado_em||''))+' (Agendor e dados do sistema), não leitura ao vivo: ao vivo mesmo é a Hoje. As células da carteira mostram só as lojas já conhecidas (listas do Paulo, Anápolis e rotas); CNPJ e telefone nunca aparecem.</li>':'')+
    '</ul></section>';
 }
 
@@ -638,8 +674,9 @@ function ehLote(id,l){
   var rep=l[0]>=0?REPK[l[0]]:'',cid=l[1]>=0?CIDK[l[1]]:'';
   return id==='washington_f5f4'?(rep==='washington'&&l[3]>=4):(cid==='anapolis');
 }
-function cn(n){return (!LM&&n>0&&n<3)?'<3':nf.format(n);}
-function dn(n){return (!LM&&n>0&&n<3)?'<3':String(n);}
+function nfs(x){return typeof x==='string'?x:nf.format(x);}   // contagem publica ja mascarada pelo gerador ("<3") passa direto
+function cn(n){if(typeof n==='string')return n;return (!LM&&n>0&&n<3)?'<3':nf.format(n);}
+function dn(n){if(typeof n==='string')return n;return (!LM&&n>0&&n<3)?'<3':String(n);}
 function nomeRep(k){var i=REPK.indexOf(k);return i<0?k:CUBO.reps[i].nome;}
 function nomeCid(k){var i=CIDK.indexOf(k);return i<0?k:CUBO.cidades[i].nome;}
 function lerQuery(q){
@@ -878,11 +915,11 @@ function nInad(chave){   // contagem pública OU da camada cifrada: têm de ser 
 }
 function linhaInad(x){
   var fr=faixa(x),i=x.inad;
-  return '<tr data-id="'+esc(x.id)+'" data-sit="'+esc(i.situacao)+'" '+gvAttr({id:x.id,t:esc(x.nome),s:'Inadimplência: '+esc(sitRot(x))})+'><td class="nm">'+esc(x.nome)+'</td><td>'+esc(x.cidade||'')+'</td><td>'+(fr.F&&fr.R?'F'+fr.F+' · R'+fr.R:'-')+'</td><td class="hide-m">'+esc(x.ultima||'-')+'</td><td class="hide-m">'+(x.dias!=null?nf.format(x.dias):'-')+'</td>'+
-   '<td class="nw">'+(i.valor!=null?brl2(i.valor):'-')+'</td><td>'+(i.dias_atraso!=null?esc(diasTxt(i)):'-')+'</td><td class="hide-m">'+esc(i.fonte)+' <small class="sub">('+esc(i.data_fonte)+')</small></td><td><span class="sit '+esc(i.situacao)+'">'+esc(sitRot(x))+'</span></td></tr>';
+  return '<tr data-id="'+esc(x.id)+'" data-sit="'+esc(i.situacao)+'" '+gvAttr({id:x.id,t:esc(x.nome),s:'Inadimplência: '+esc(sitRot(x))})+'><td class="nm" data-l="Loja">'+esc(x.nome)+'</td><td data-l="Cidade">'+esc(x.cidade||'')+'</td><td data-l="Compras · dias (F · R)">'+(fr.F&&fr.R?'F'+fr.F+' · R'+fr.R:'-')+'</td><td data-l="Última compra">'+esc(x.ultima||'-')+'</td><td data-l="Dias sem comprar">'+(x.dias!=null?nf.format(x.dias):'-')+'</td>'+
+   '<td class="nw" data-l="Em aberto">'+(i.valor!=null?brl2(i.valor):'-')+'</td><td data-l="Atraso">'+(i.dias_atraso!=null?esc(diasTxt(i)):'-')+'</td><td data-l="Fonte">'+esc(i.fonte)+'</td><td data-l="Situação"><span class="sit '+esc(i.situacao)+'">'+esc(sitRot(x))+'</span></td></tr>';
 }
 function tabelaInad(L){
-  return '<div class="scroll"><table class="inad-tb"><thead><tr><th>Loja</th><th>Cidade</th><th>F · R</th><th class="hide-m">Última compra</th><th class="hide-m">Dias sem comprar</th><th>Em aberto</th><th>Atraso</th><th class="hide-m">Fonte</th><th>Situação</th></tr></thead><tbody>'+L.map(linhaInad).join('')+'</tbody></table></div>';
+  return '<div class="scroll"><table class="inad-tb"><thead><tr><th>Loja</th><th>Cidade</th><th><abbr title="Compras (F) e dias sem comprar (R)">F · R</abbr></th><th>Últ. compra</th><th>Dias s/ comprar</th><th>Em aberto</th><th>Atraso</th><th>Fonte</th><th>Situação</th></tr></thead><tbody>'+L.map(linhaInad).join('')+'</tbody></table></div>';
 }
 function htmlInad(){
   if(!INAD)return '';
@@ -893,7 +930,7 @@ function htmlInad(){
    '<div class="expl"><div class="faz"><h3>O que o Paulo faz</h3><ul><li>Não oferece pedido novo.</li><li>Orienta a loja a regularizar com o financeiro.</li><li>Registra o contato no Agendor.</li></ul></div><div class="nfaz" style="margin-top:10px"><h3>O que o Paulo não faz</h3><ul><li>Não cobra valores nem negocia a dívida.</li><li>Não promete liberação de pedido ou de crédito.</li></ul></div></div></div>'+
    '<h3 class="sec">O que mudou entre '+d24+' e '+dPl+'</h3><div class="mud" id="cs-inad-mud">'+
    '<div class="bd"><small>Inadimplentes em '+dPl+'</small><b data-k="total">'+nf.format(tot)+'</b></div><div><small>Já estavam em '+d24+'</small><b data-k="inadimplente">'+nf.format(nInad('inadimplente'))+'</b></div><div><small>Novos em '+dPl+'</small><b data-k="novo">'+nf.format(nInad('novo'))+'</b></div><div><small>Regularizaram desde '+d24+'</small><b data-k="regularizou">'+nf.format(nInad('regularizou'))+'</b></div></div>'+
-   '<p class="nota" id="cs-inad-nota">Outras '+nf.format(nInad('a_conferir'))+' loja(s) aparecem em fontes mais antigas (boletos do Omie de 26/11, bloqueio do Winthor, registro de Anápolis) e não constam na planilha de '+dPl+': ficam “a conferir” e não contam como inadimplentes. '+
+   '<p class="nota" id="cs-inad-nota">Só vale a planilha do financeiro de '+dPl+': avisos de fontes mais antigas (boletos, bloqueios, registros) não contam como inadimplência e não seguram a loja. '+
    'Na planilha de '+dPl+' há '+nf.format(INAD.clientes_na_planilha)+' clientes com título em atraso; <b id="cs-inad-fora">'+nf.format(INAD.fora_lista_paulo)+'</b> deles não estão entre as lojas acompanhadas pelo Paulo (carteira dos representantes e outras).</p>';
   if(!DET){
     h+='<h3 class="sec">Onde estão</h3><p class="sub">Sem a senha aparecem só números: por rota, por cidade e por célula da matriz, e quando há menos de 3 lojas o número vira “&lt;3”. Os totais gerais desta seção (inadimplentes, novos, regularizaram, a conferir) são exatos. Os nomes das lojas ficam depois de Entrar.</p><ul class="lim" id="cs-inad-pub">'+
@@ -909,9 +946,8 @@ function htmlInad(){
       h+='<div class="grp" data-rota="'+esc(g.k)+'" data-n="'+L.length+'"><div class="grp-h"><h3>'+esc(g.t)+'</h3><span>'+(g.p&&g.p!=='sem data'?esc(g.p)+' · ':'')+nf.format(L.length)+(L.length===1?' loja':' lojas')+'</span></div>'+tabelaInad(L)+'</div>';
     });
     if(!ativos.length)h+='<div class="vazio-msg" id="cs-inad-vazio">Nenhuma loja inadimplente neste filtro.</div>';
-    var rg=DET.clientes.filter(function(x){return x.inad&&x.inad.situacao==='regularizou'&&casaDet(x);}),ac=DET.clientes.filter(function(x){return x.inad&&x.inad.situacao==='a_conferir'&&casaDet(x);});
+    var rg=DET.clientes.filter(function(x){return x.inad&&x.inad.situacao==='regularizou'&&casaDet(x);});
     if(rg.length)h+='<div class="grp" data-grupo="regularizou" data-n="'+rg.length+'"><div class="grp-h"><h3>Regularizaram desde '+d24+'</h3><span>'+nf.format(rg.length)+' loja(s); já podem voltar a ser atendidas</span></div>'+tabelaInad(rg)+'</div>';
-    if(ac.length)h+='<div class="grp" data-grupo="a_conferir" data-n="'+ac.length+'"><div class="grp-h"><h3>A conferir com o financeiro ('+nf.format(ac.length)+')</h3><span>valor e dias por loja; fontes mais antigas que a planilha de '+dPl+'</span></div>'+tabelaInad(ac)+'</div>';
   }
   return '<section class="card inad-card" id="cs-inad">'+h+'</section>';
 }
@@ -933,7 +969,7 @@ function valorCompras(){
   if(DET){var v=0,n=0;DET.clientes.forEach(function(x){if(x.comprou){v+=x.comprou.valor;n++;}});return n>=3?Math.round(v/100)*100:(n?null:0);}
   return RES&&RES.valor_comprou!=null?RES.valor_comprou:(RES&&RES.comprou===0?0:null);
 }
-// vendas fechadas = negocio GANHO COM VALOR no Agendor (funil do closer 909368 ou Arena 890331). Com senha o valor e exato; sem senha so com 3+ lojas, arredondado a R$ 100.
+// vendas fechadas = negocio GANHO COM VALOR no Agendor (funil de Reativação ou funil de leads novos). Com senha o valor e exato; sem senha so com 3+ lojas, arredondado a R$ 100.
 function valorVendas(){
   if(DET){var v=0,n=0;DET.clientes.forEach(function(x){if(x.vendeu){v+=x.vendeu.valor;n++;}});return n?v:0;}
   return RES&&RES.vendeu_valor!=null?RES.vendeu_valor:((RES&&(RES.vendeu_n||0)===0)?0:null);
@@ -942,17 +978,17 @@ function fechouTxt(x){return x.vendeu?'fechou: '+x.vendeu.fechou:'';}
 function htmlResultados(){
   if(!RES)return '';
   var p=nResult('passou'),c=nResult('comprou'),nv=nResult('vendeu'),v=valorCompras(),vv=valorVendas(),ate=dmyIso(RES.pedidos_ate),desde=dmyIso(RES.desde);
-  var nvn=(typeof nv==='number')?nv:0;   // publico: vendeu_n pode ser "<3" (o gerador ja mascara); nao entra na soma
+  var nvn=(typeof nv==='number')?nv:0,pn=(typeof p==='number')?p:0,cnn=(typeof c==='number')?c:0;   // publico: vendeu_n pode ser "<3" (o gerador ja mascara); nao entra na soma
   var txV=nv===0?'R$ 0':(vv==null?'R$ oculto (menos de 3 lojas)':(DET?brl2(vv):'R$ '+nf.format(vv)));
-  var h='<h2>Resultados <span class="n" id="cs-res-n" data-n="'+(p+nvn+c)+'">'+nf.format(p+nvn+c)+'</span></h2><p class="sub">O que o trabalho do Paulo já rendeu desde que a lista subiu, em '+desde+'.</p>'+
-   '<div class="mud tres" id="cs-res-mud"><div class="ok"><small>Passaram ao representante (Ganho no Agendor)</small><b data-k="passou">'+nf.format(p)+'</b><span class="mini">qualificou e o representante assume; não é venda</span></div>'+
+  var h='<h2>Resultados <span class="n" id="cs-res-n" data-n="'+(pn+nvn+cnn)+'">'+nf.format(pn+nvn+cnn)+'</span></h2><p class="sub">O que o trabalho do Paulo já rendeu desde que a lista subiu, em '+desde+'.</p>'+
+   '<div class="mud tres" id="cs-res-mud"><div class="ok"><small>Passaram ao representante (Ganho no Agendor)</small><b data-k="passou">'+nfs(p)+'</b><span class="mini">qualificou e o representante assume; não é venda</span></div>'+
    '<div class="ok" id="cs-res-vendas"><small>Vendas fechadas ('+(typeof nv==='string'?nv:(DET?nf.format(nv):cn(nv)))+')</small><b data-k="vendeu">'+txV+'</b><span class="mini">negócio ganho com valor no Agendor</span></div>'+
-   '<div class="ok"><small>Compraram nos ERPs depois de subir a lista</small><b data-k="comprou">'+nf.format(c)+'</b><span class="mini">valor: <span data-k="valor">'+(c===0?'R$ 0':(v==null?'menos de 3 lojas':compacto(v)))+'</span></span></div></div>'+
-   '<p class="nota" id="cs-res-nota"><b>Vendas fechadas</b> = negócio com status Ganho e valor no Agendor (funil do Paulo como closer ou Arena), na loja da lista; a página mostra quem fechou: o Paulo ou o representante dono do negócio. <b>Passou ao representante</b> = o Paulo marcou Ganho no funil SDR: qualificou a loja e o representante assume. Não é venda. <b>Compraram nos ERPs</b> = pedido novo depois de '+desde+'; os pedidos que a página enxerga vão até '+(ate||'a última atualização')+'.'+(DET?'':' Os nomes e os valores de cada loja ficam depois de Entrar.')+'</p>';
+   '<div class="ok"><small>Compraram nos ERPs depois de subir a lista</small><b data-k="comprou">'+nfs(c)+'</b><span class="mini">valor: <span data-k="valor">'+(c===0?'R$ 0':(v==null?'menos de 3 lojas':compacto(v)))+'</span></span></div></div>'+
+   '<p class="nota" id="cs-res-nota"><b>Vendas fechadas</b> = negócio com status Ganho e valor no Agendor (funil de Reativação ou funil de leads novos), na loja da lista; a página mostra quem fechou: o Paulo ou o representante dono do negócio. <b>Passou ao representante</b> = o Paulo marcou Ganho no funil SDR: qualificou a loja e o representante assume. Não é venda. <b>Compraram nos ERPs</b> = pedido novo depois de '+desde+'; os pedidos que a página enxerga vão até '+(ate||'a última atualização')+'.'+(DET?'':' Os nomes e os valores de cada loja ficam depois de Entrar.')+'</p>';
   if(DET){
     var L=DET.clientes.filter(function(x){return (x.passou||x.comprou||x.vendeu)&&casaDet(x);});
     if(L.length)h+='<div class="res-lista-h"><h3>Lojas com resultado</h3></div><div class="scroll"><table class="inad-tb res-tb" id="cs-res-tb"><thead><tr><th>Loja</th><th>Cidade</th><th>Rota</th><th>Resultado</th><th>Quando</th><th>Valor</th><th>Quem fechou</th></tr></thead><tbody>'+L.map(function(x){var rk=rotaDaLoja(x),rr=rotaDe(rk),q=x.vendeu||x.comprou;
-      return '<tr data-id="'+esc(x.id)+'" '+gvAttr({id:x.id,t:esc(x.nome),s:'Resultado'})+'><td class="nm">'+esc(x.nome)+'</td><td>'+esc(x.cidade||'')+'</td><td>'+esc(rr?rr.nome:'Fora das rotas')+'</td><td>'+(x.vendeu?'<span class="sit vendeu">Vendeu</span> ':'')+(x.comprou?'<span class="sit comprou">Comprou no ERP</span> ':'')+(x.passou?'<span class="sit passou">Passou ao representante</span>':'')+'</td><td>'+esc(q?q.data:x.passou)+'</td><td>'+(q?brl2(q.valor):'-')+'</td><td>'+(x.vendeu?esc(x.vendeu.fechou):'-')+'</td></tr>';}).join('')+'</tbody></table></div>';
+      return '<tr data-id="'+esc(x.id)+'" '+gvAttr({id:x.id,t:esc(x.nome),s:'Resultado'})+'><td class="nm" data-l="Loja">'+esc(x.nome)+'</td><td data-l="Cidade">'+esc(x.cidade||'')+'</td><td data-l="Rota">'+esc(rr?rr.nome:'Fora das rotas')+'</td><td data-l="Resultado">'+(x.vendeu?'<span class="sit vendeu">Vendeu</span> ':'')+(x.comprou?'<span class="sit comprou">Comprou no ERP</span> ':'')+(x.passou?'<span class="sit passou">Passou ao representante</span>':'')+'</td><td data-l="Quando">'+esc(q?q.data:x.passou)+'</td><td data-l="Valor">'+(q?brl2(q.valor):'-')+'</td><td data-l="Quem fechou">'+(x.vendeu?esc(x.vendeu.fechou):'-')+'</td></tr>';}).join('')+'</tbody></table></div>';
     else h+='<div class="vazio-msg" id="cs-res-vazio">Nenhuma loja com resultado neste filtro.</div>';
   } else h+='<p class="nota">Os nomes das lojas ficam depois de Entrar.</p>';
   return '<section class="card res-card" id="cs-resultados">'+h+'</section>';
@@ -1013,7 +1049,7 @@ function htmlRotas(){
   ROTAS.forEach(function(r){
     var ps=r.por_status||{},on=FILT.rota.indexOf(r.k)>=0;
     h+='<div class="rota" data-rota="'+esc(r.k)+'" data-n="'+dn(r.n_negocios_paulo)+'"><h3>'+esc(r.nome)+'</h3><div class="per">'+esc(r.periodo)+(r.quem?' · visita de '+esc(r.quem):'')+'</div>'+
-      (function(){var v=vendasDaRota(r.k),tx=nf.format(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nf.format(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(v.passou||v.comprou||v.vendeu?'':' zero')+'" data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"'+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
+      (function(){var v=vendasDaRota(r.k),tx=nfs(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nfs(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(v.passou||v.comprou||v.vendeu?'':' zero')+'" data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"'+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
       (function(){var ni=inadDaRota(r.k),lbl=ni==='<3'?'menos de 3':nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
       '<div class="cids" role="group" aria-label="Cidades da '+esc(r.nome)+'">'+r.cidades.map(function(c,i){var k=r.cidades_k[i];var tem=CIDK.indexOf(k)>=0;return tem?chipBtn('cidade',k,c):'<span class="fc" aria-disabled="true" title="Sem cliente na carteira">'+esc(c)+'</span>';}).join('')+'</div>'+
       '<div class="nums"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
@@ -1024,7 +1060,7 @@ function htmlRotas(){
       '<a class="pri" href="https://projetojlbv.com.br/hoje/paulo/" target="_blank" rel="noopener">Hoje do Paulo</a><a href="https://beta.agendor.com.br/funnels/916712" target="_blank" rel="noopener">Agendor (funil)</a>'+
       (DET?'<button type="button" class="cp" data-copiar-rota="'+esc(r.k)+'">Copiar lista para o representante</button>':'')+(DET?'<button type="button" class="pri" '+gvAttr({rota:r.k,t:esc(r.nome)+' · '+esc(r.periodo),s:cn(r.n_conhecidos||0)+' lojas conhecidas nestas cidades'})+'>Ver as lojas</button>':'')+'</div></div>';
   });
-  h+='</div><p class="nota">Atualizado em '+esc(dmyHora(DATA.rotas.atualizado_em))+' (Agendor + KV, retrato). “Negócios do Paulo” = clientes dessas listas que estão com o Paulo na Hoje. “Passou ao representante” = Ganho no Agendor: qualificou, o representante assume (não é venda).</p>';
+  h+='</div><p class="nota">Atualizado em '+esc(dmyHora(DATA.rotas.atualizado_em))+' (Agendor e dados do sistema, retrato). “Negócios do Paulo” = clientes dessas listas que estão com o Paulo na Hoje. “Passou ao representante” = Ganho no Agendor: qualificou, o representante assume (não é venda).</p>';
   return '<section class="card" id="cs-rotas">'+h+'</section>';
 }
 function htmlCobertura(){
@@ -1042,11 +1078,11 @@ var CIDBUSCA='';
 var CIDN={};CUBO.carteira.forEach(function(l){if(l[1]>=0)CIDN[CIDK[l[1]]]=(CIDN[CIDK[l[1]]]||0)+l[5];});
 function chipBtn(dim,val,txt,cls){return '<button type="button" class="fc'+(cls?' '+cls:'')+'" data-dim="'+dim+'" data-val="'+esc(val)+'" aria-pressed="'+(FILT[dim].indexOf(val)>=0)+'">'+esc(txt)+' <span class="ct" aria-hidden="true"></span></button>';}
 var ST_FILTRO=['na_fila','em_cadencia','qualificado','perdido','ativo_representante','segurado','segurado_inadimplente','com_felipe','com_paulo_estado_nao_lido','pronto_para_subir'];
-var ST_CURTO={na_fila:'Na fila',em_cadencia:'Em cadência',qualificado:'Passou ao representante',perdido:'Perdido',ativo_representante:'Ativo no representante',segurado:'Segurado',segurado_inadimplente:'Segurado por inadimplência',com_felipe:'Com o SDR',com_paulo_estado_nao_lido:'Com o Paulo',pronto_para_subir:'Pronto para subir'};
+var ST_CURTO={na_fila:'Na fila',em_cadencia:'Em cadência',qualificado:'Passou ao representante',perdido:'Perdido',ativo_representante:'Ativo no representante',segurado:'Segurado: não trabalhar agora',segurado_inadimplente:'Segurado por inadimplência',com_felipe:'Com o SDR',com_paulo_estado_nao_lido:'Com o Paulo',pronto_para_subir:'Pronto para subir'};
 function htmlFiltros(){
-  var h='<div class="fl-head"><h2>Filtros</h2><p class="sub">Combine quantos quiser: a página inteira muda. O número em cada opção é quanto sobra se você marcá-la.</p></div><div class="fl-grid">';
+  var h='<div class="fl-head"><h2>Filtros</h2><p class="sub">Combine quantos quiser: a página inteira muda. O número em cada opção é quanto sobra se você marcar essa opção.</p></div><div class="fl-grid">';
   h+='<div class="fg" id="cs-f-lojas"><span class="fl">Por loja <small class="sub">(precisa da senha)</small></span><div class="fcs" role="group" aria-label="Filtros por loja">'+chipBtn('inad','1','Só inadimplentes','bad')+chipBtn('lista','1','Só a lista do Paulo')+'</div>'+
-     '<span class="fl n2">Situação da loja</span><div class="fcs" role="group" aria-label="Situação da loja">'+ST_FILTRO.map(function(k){return chipBtn('status',k,ST_CURTO[k]||k);}).join('')+'</div><p class="dica-filtro" id="cs-dica-filtro" role="status"></p></div>';
+     '<span class="fl n2">Situação da loja</span><div class="fcs" role="group" aria-label="Situação da loja">'+ST_FILTRO.map(function(k){return chipBtn('status',k,ST_CURTO[k]||k);}).join('')+'</div><p class="dica-filtro" id="cs-dica-filtro" role="status"></p><p class="dica-filtro" id="cs-expl-segurado"><b>Segurado</b> = loja que o plano das rotas e o Registro de Anápolis separaram para NÃO entrar na fila do Paulo agora, em geral por sinal de atraso a conferir com o financeiro. O motivo aparece em cada loja.</p></div>';
   h+='<div class="fg"><span class="fl">Representante</span><div class="fcs" role="group" aria-label="Representante">'+CUBO.reps.map(function(r){return chipBtn('rep',r.k,r.nome);}).join('')+'</div></div>';
   h+='<div class="fg"><span class="fl">Compras (F) e dias sem comprar (R) '+tip('F')+'</span><div class="fcs" role="group" aria-label="Compras (F)">'+[1,2,3,4,5].map(function(f){return chipBtn('f',String(f),'F'+f+(f===5?'+':''));}).join('')+'</div>'+
      '<div class="fcs" style="margin-top:8px" role="group" aria-label="Dias sem comprar (R)">'+[1,2,3,4,5].map(function(r){return chipBtn('r',String(r),RLAB[r][1]);}).join('')+'</div>'+
@@ -1200,7 +1236,7 @@ function iniciar(){
 // ---------- GAVETA: lojas de uma célula/linha/etapa/rota (nomes só depois de "Entrar") ----------
 var DET=null, GAV={aberta:false,crit:null,origemSel:'',busca:''};
 var ST_NOME={na_fila:'Na fila (com o Paulo, cadência não iniciada)',em_cadencia:'Em cadência',qualificado:'Passou ao representante (Ganho)',perdido:'Perdido',respondeu:'Respondeu',reativou:'Reativou (pedido novo)',voltou_sozinho:'Voltou sozinho',
-  com_paulo_estado_nao_lido:'Com o Paulo (estado não lido)',pronto_para_subir:'Pronto para subir para o Paulo',ativo_representante:'Ativo: o representante atende',segurado:'Segurado (fora da lista por ora)',
+  com_paulo_estado_nao_lido:'Com o Paulo (estado não lido)',pronto_para_subir:'Pronto para subir para o Paulo',ativo_representante:'Ativo: o representante atende',segurado:'Segurado: não trabalhar agora (motivo em cada loja)',
   segurado_inadimplente:'Segurado: inadimplente (financeiro)',com_felipe:'Com o Felipe (SDR)',fora:'Fora do perfil',dono_outro:'Negócio com outro dono',erro:'Agendor não lido'};
 function gvAttr(c){return 'data-gv="'+esc(JSON.stringify(c))+'"';}
 function dmyHora(s){s=String(s||'');var m=s.match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/);return m?m[3]+'/'+m[2]+'/'+m[1]+(m[4]?' '+m[4]:''):s;}
@@ -1221,7 +1257,7 @@ function decifrar(enc,x){   // x = senha (texto) OU uma CryptoKey ja derivada. M
 var ENTRAR_ERRO='';   // por que a ultima tentativa falhou: 'senha' | 'webcrypto' | 'formato' (06/12: Robert ficou na tela de senha sem saber o motivo)
 // LOGIN DURAVEL (Robert 06/12; revisao de seguranca): a SENHA nunca e gravada (nem localStorage, nem sessionStorage, nem IndexedDB).
 // Guarda-se so a CryptoKey NAO extraivel derivada dela, no IndexedDB desta pagina ('cs-login', store 'chave'), com validade de 30 dias.
-var VALE_DIAS=30, LOGIN_ATE=0, IDB_NOME='cs-login', IDB_STORE='chave';
+var VALE_DIAS=30, LOGIN_ATE=0, LOGIN_SO_ABA=false, IDB_NOME='cs-login', IDB_STORE='chave';
 function idbAbrir(){return new Promise(function(res,rej){try{var q=window.indexedDB.open(IDB_NOME,1);q.onupgradeneeded=function(){q.result.createObjectStore(IDB_STORE);};q.onsuccess=function(){res(q.result);};q.onerror=function(){rej(q.error);};}catch(e){rej(e);}});}
 function idbOp(modo,fn){return idbAbrir().then(function(db){return new Promise(function(res,rej){var tx=db.transaction(IDB_STORE,modo),r=fn(tx.objectStore(IDB_STORE));tx.oncomplete=function(){try{db.close();}catch(e){}res(r?r.result:null);};tx.onerror=tx.onabort=function(){rej(tx.error);};});});}
 function idbLer(){return idbOp('readonly',function(st){return st.get('k');}).then(function(v){return v||null;},function(){return null;});}
@@ -1230,7 +1266,8 @@ function idbApagar(){return idbOp('readwrite',function(st){st.delete('k');return
 function dmyData(ms){var d=new Date(ms);function z(n){return (n<10?'0':'')+n;}return z(d.getDate())+'/'+z(d.getMonth()+1)+'/'+d.getFullYear();}
 function faixaLogin(){
   var el=document.getElementById('cs-faixa');if(!el)return;
-  if(DET){el.className='on';el.innerHTML='<span id="cs-faixa-txt">Entrou: nomes das lojas visíveis neste computador até '+dmyData(LOGIN_ATE)+'.</span><button type="button" class="btn" id="cs-sair">Sair</button>';}
+  if(DET&&LOGIN_SO_ABA){el.className='on so-aba';el.innerHTML='<span id="cs-faixa-txt">Entrou só nesta aba (o navegador não deixou guardar o login).</span><button type="button" class="btn" id="cs-sair">Sair</button>';}
+  else if(DET){el.className='on';el.innerHTML='<span id="cs-faixa-txt">Entrou: nomes das lojas visíveis neste computador até '+dmyData(LOGIN_ATE)+'.</span><button type="button" class="btn" id="cs-sair">Sair</button>';}
   else{el.className='';el.innerHTML='<span id="cs-faixa-txt">'+(DATA&&DATA.detalhe_cifrado?'Só números: entre com a senha para ver as lojas.':'Só números agregados.')+'</span>';}
 }
 function destravar(x,ate){   // x = senha (texto) ou CryptoKey ja derivada (login guardado)
@@ -1243,9 +1280,8 @@ function destravar(x,ate){   // x = senha (texto) ou CryptoKey ja derivada (logi
     if(!d||!d.clientes||!d.clientes.length)throw new Error('formato');
     DET=d;LOGIN_ATE=(ate&&ate>Date.now())?ate:Date.now()+VALE_DIAS*864e5;
     var f=document.getElementById('cs-entrar');if(f)f.hidden=true;
-    render();
-    if(porSenha)return idbGravar({key:chave,ate:LOGIN_ATE}).then(function(){return true;});
-    return true;
+    if(porSenha)return idbGravar({key:chave,ate:LOGIN_ATE}).then(function(gravou){LOGIN_SO_ABA=!gravou;render();return true;});   // so desenha a faixa depois de saber se o login foi guardado
+    LOGIN_SO_ABA=false;render();return true;
   }).catch(function(e){var m=String(e&&e.message||'');ENTRAR_ERRO=/WebCrypto/.test(m)?'webcrypto':(m==='formato'?'formato':'senha');return false;});
 }
 var ENTRAR_MSG={senha:'Senha não confere. Confira maiúsculas e minúsculas; espaços no início ou no fim são ignorados.',
@@ -1260,7 +1296,7 @@ function entrar(){
     if(ok)inp.value='';else inp.focus();
   });
 }
-function sair(){DET=null;LOGIN_ATE=0;idbApagar();fecharGaveta();var f=document.getElementById('cs-entrar');if(f)f.hidden=false;render();}
+function sair(){DET=null;LOGIN_ATE=0;LOGIN_SO_ABA=false;idbApagar();fecharGaveta();var f=document.getElementById('cs-entrar');if(f)f.hidden=false;render();}
 function cidK(c){var s=semAc(String(c||'')).trim();return s?s.replace(/\s+/g,'-'):'sem-cidade';}
 function faixa(x){return {F:+String(x.F||'').replace(/\D/g,'')||0,R:+String(x.R||'').replace(/\D/g,'')||0};}
 function isInad(x){return !!(x.inad&&(x.inad.situacao==='inadimplente'||x.inad.situacao==='novo'));}   // vale a planilha mais recente; "a conferir" e "regularizou" não contam
@@ -1314,7 +1350,11 @@ function faixaInad(x){
   if(isInad(x))return '<div class="gv-faixa inad" data-inad="1">Inadimplente · '+esc(i.fonte)+' · '+esc(i.data_fonte)+esc(v)+(i.por_nome?' · casada pelo nome da loja: confirme':'')+'<br><span style="font-weight:600">Não ofereça pedido; oriente a regularizar com o financeiro.</span></div>';
   var pl=INAD?dmyIso(INAD.planilha_data):'';
   if(i.situacao==='regularizou')return '<div class="gv-faixa reg">Regularizou · constava em '+esc(i.fonte)+' ('+esc(i.data_fonte)+') e não consta na planilha de '+pl+'</div>';
-  return '<div class="gv-faixa conf" data-conf="1">Atraso registrado em '+esc(i.fonte)+' ('+esc(i.data_fonte)+')'+esc(v)+': confirme com o financeiro antes de oferecer pedido. Fonte mais antiga que a planilha de '+pl+'.</div>';
+  return '';   // fontes mais antigas que a planilha de 04/12 nao geram aviso (regra #4826)
+}
+function faixaMotivo(x){
+  if(x.status!=='segurado'&&x.status!=='segurado_inadimplente')return '';
+  return '<div class="gv-faixa mot" data-motivo="1"><b>Segurado: não trabalhar agora.</b> '+esc(x.motivo||'motivo não registrado')+'</div>';
 }
 function faixaResultado(x){
   var h='';
@@ -1340,7 +1380,7 @@ function itemLoja(x){
   if(rotaDaLoja(x))meta.push(esc(nomeRota(rotaDaLoja(x))));
   if(x.lote&&!x.lista)meta.push(esc(x.lote));
   var acoes=x.dealId?'<a class="pri" href="https://projetojlbv.com.br/hoje/paulo/#lead='+esc(x.dealId)+'" target="_blank" rel="noopener">Abrir na Hoje</a><a href="https://beta.agendor.com.br/funnels/916712?dealId='+esc(x.dealId)+'" target="_blank" rel="noopener">Agendor</a>':'<span class="sem">Sem negócio no Agendor</span>';
-  return '<li data-id="'+esc(x.id)+'" data-deal="'+esc(x.dealId||'')+'" data-st="'+esc(x.status)+'"><div class="gv-nome">'+esc(x.nome)+' <span class="gv-st" data-st="'+esc(x.status)+'">'+esc(st)+'</span>'+(x.vendeu?' <span class="sit vendeu">Vendeu</span>':'')+'</div><div class="gv-meta">'+meta.map(function(m){return '<span>'+m+'</span>';}).join('')+'</div>'+faixaInad(x)+faixaResultado(x)+'<div class="gv-acoes">'+acoes+'</div></li>';
+  return '<li data-id="'+esc(x.id)+'" data-deal="'+esc(x.dealId||'')+'" data-st="'+esc(x.status)+'"><div class="gv-nome">'+esc(x.nome)+' <span class="gv-st" data-st="'+esc(x.status)+'">'+esc(st)+'</span>'+(x.vendeu?' <span class="sit vendeu">Vendeu</span>':'')+'</div><div class="gv-meta">'+meta.map(function(m){return '<span>'+m+'</span>';}).join('')+'</div>'+faixaInad(x)+faixaMotivo(x)+faixaResultado(x)+'<div class="gv-acoes">'+acoes+'</div></li>';
 }
 function renderGaveta(soLista){
   var g=document.getElementById('cs-gaveta'),v=document.getElementById('cs-veu');if(!g||!v)return;
@@ -1351,7 +1391,7 @@ function renderGaveta(soLista){
   L.sort(function(a,b){var oa=ORD[a.status]!=null?ORD[a.status]:9,ob=ORD[b.status]!=null?ORD[b.status]:9;return oa-ob||(a.cidade<b.cidade?-1:a.cidade>b.cidade?1:0)||(a.nome<b.nome?-1:a.nome>b.nome?1:0);});
   var lista='<ul id="cs-gv-lista">'+(L.length?L.map(itemLoja).join(''):'<li class="sub">Nenhuma loja conhecida com esses critérios'+(filtroAtivo()?' no filtro atual':'')+'. As células da carteira só mostram as lojas que já estão nas listas do Paulo, em Anápolis ou nas rotas.</li>')+'</ul>';
   if(soLista){var ul=document.getElementById('cs-gv-lista');if(ul){ul.outerHTML=lista;}var n=document.getElementById('cs-gv-n');if(n)n.textContent=nf.format(L.length);return;}
-  g.innerHTML='<header><div><h2 id="cs-gv-titulo">'+(GAV.crit.t||'Lojas')+'</h2><p class="gv-sub" id="cs-gv-sub">'+(GAV.crit.s?esc(GAV.crit.s)+'. ':'')+'<b id="cs-gv-n">'+nf.format(L.length)+'</b> loja(s) conhecida(s)'+(filtroAtivo()?' no filtro atual':'')+'. Retrato de '+esc(dmyHora(DET.atualizado_em))+' (Agendor + KV); ao vivo mesmo é a Hoje.</p></div><button type="button" class="btn" id="cs-gv-fechar" aria-label="Fechar a gaveta">Fechar ✕</button></header>'+
+  g.innerHTML='<header><div><h2 id="cs-gv-titulo">'+(GAV.crit.t||'Lojas')+'</h2><p class="gv-sub" id="cs-gv-sub">'+(GAV.crit.s?esc(GAV.crit.s)+'. ':'')+'<b id="cs-gv-n">'+nf.format(L.length)+'</b> loja(s) conhecida(s)'+(filtroAtivo()?' no filtro atual':'')+'. Retrato de '+esc(dmyHora(DET.atualizado_em))+' (Agendor e dados do sistema); ao vivo mesmo é a Hoje.</p></div><button type="button" class="btn" id="cs-gv-fechar" aria-label="Fechar a gaveta">Fechar ✕</button></header>'+
     quadCard(GAV.crit)+'<div class="gv-busca"><input type="search" id="cs-gv-q" class="busca" placeholder="Buscar loja ou cidade" aria-label="Buscar loja ou cidade" value="'+esc(GAV.busca)+'" autocomplete="off"></div>'+lista+
     '<footer><span>“Abrir na Hoje” leva à tela do Paulo no lead; “Agendor” abre o negócio (pede login).</span><button type="button" class="btn" id="cs-gv-copiar">Copiar lista</button></footer>';
   g.hidden=false;g.setAttribute('open','');v.hidden=false;v.setAttribute('open','');try{document.body.style.overflow='hidden';}catch(e){}

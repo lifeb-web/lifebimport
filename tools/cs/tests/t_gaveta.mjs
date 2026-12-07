@@ -193,6 +193,16 @@ if (d.getElementById('cs-fn-total')) {
   CS.sair();
   t('Sair: apaga a senha da sessao e do localStorage; camada apagada, formulario volta, nada clicavel, sem nome no DOM', CS.DET() === null && d.getElementById('cs-entrar').hidden === false && d.querySelectorAll('.clk').length === 0 && !nomes.some(n => d.body.textContent.includes(n)) && (await new Promise(r => setTimeout(r, 100)), !(w.__perfil.get('cs-login') || new Map()).has('k')));
 }
+// ---------- segurado: nome claro e motivo em cada loja (Robert 06/12) ----------
+{
+  const dom6 = abrir(); const w6 = dom6.window; const d6 = w6.document; await w6.CS.destravar(senha);
+  t('filtro/legenda explicam "Segurado" em palavras simples', /Segurado: não trabalhar agora/.test(d6.getElementById('cs-filtros').textContent) && /separaram para NÃO entrar na fila do Paulo agora/.test(d6.getElementById('cs-expl-segurado').textContent));
+  w6.CS.abrirGaveta({ t: 'Todas' }); await new Promise(r => setTimeout(r, 50));
+  const seg = CLARO.clientes.filter(c => c.status === 'segurado' || c.status === 'segurado_inadimplente');
+  t('toda loja segurada mostra o motivo na gaveta (ou "motivo não registrado")', seg.length > 0 && seg.every(c => { const li = d6.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-faixa.mot'); return li && li.textContent.includes(c.motivo) && c.motivo.length > 0; }));
+  t('loja que nao esta segurada nao tem faixa de motivo', CLARO.clientes.filter(c => !c.status.startsWith('segurado')).every(c => !d6.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-faixa.mot')));
+  w6.CS.fecharGaveta();
+}
 // ---------- login duravel (revisao de seguranca 06/12): CryptoKey nao extraivel no IndexedDB, 30 dias; a senha nunca e gravada ----------
 {
   const enc = CS.DATA.detalhe_cifrado;
@@ -220,6 +230,9 @@ if (d.getElementById('cs-fn-total')) {
   t('registro = {key nao extraivel, ate}; a senha nao aparece em nenhum storage nem no registro', rec.key.extractable === false && Object.keys(rec).sort().join() === 'ate,key' && ![b.window.localStorage, b.window.sessionStorage].some(st => [...Array(st.length).keys()].some(i => st.getItem(st.key(i)).includes(senha))));
   const r2 = com(p5); await espera(1500);
   t('recarregar a pagina (mesmo perfil): destrava sem pedir senha', r2.window.CS.DET() !== null && !!r2.window.document.getElementById('cs-sair'));
+  // (2) IndexedDB que falha ao gravar: faixa honesta
+  const p6 = novoPerfil(); const f6 = com(p6); f6.window.indexedDB = { open() { const q = {}; setTimeout(() => q.onerror && q.onerror(), 0); return q; } };
+  t('IndexedDB falha ao gravar: entra, mas a faixa diz "Entrou só nesta aba (o navegador não deixou guardar o login)" e NAO promete data', (await f6.window.CS.destravar(senha)) === true && f6.window.CS.DET() !== null && /Entrou só nesta aba \(o navegador não deixou guardar o login\)/.test(f6.window.document.getElementById('cs-faixa').textContent) && !/até \d{2}\/\d{2}\/\d{4}/.test(f6.window.document.getElementById('cs-faixa').textContent) && !!f6.window.document.getElementById('cs-sair'));
   // Sair
   r2.window.document.getElementById('cs-sair').click(); await espera(200);
   t('Sair apaga o registro do IndexedDB, volta a faixa cinza e o formulario', r2.window.CS.DET() === null && !p5.get('cs-login').has('k') && !r2.window.document.getElementById('cs-sair') && r2.window.document.getElementById('cs-entrar').hidden === false && /Só números: entre com a senha/.test(r2.window.document.getElementById('cs-faixa').textContent));

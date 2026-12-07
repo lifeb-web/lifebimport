@@ -44,5 +44,15 @@ for n, c in tests:
 for n, por in [(5, {"r1": 3, "r2": 2}), (3, {"r1": 3, "r2": 0}), (1, {"r1": 1}), (0, {"r1": 0, "r2": 0}), (6, {"r1": 3, "r2": 3}), (2, {"r1": 0})]:
     dd = base(vendeu_n=n, vendeu_por_rota=por); g.mascara_vendas({"resultados": dd})
     if not vale(dd): print("FALHOU: saida mascarada rejeitada", n, por); f += 1
-tot = len(casos) + len(casos2) + len(tests) + 6
+dd = {"schema": "cs-rotas/2", "rotas": [{"k": "r1", "n_negocios_paulo": 2, "n_ativos_representante": 1, "n_conhecidos": 9, "por_status": {"na_fila": 1, "em_cadencia": 1, "qualificado": 0}}],
+      "resultados": {"desde": "2026-12-01", "passou": 2, "comprou": 1, "valor_comprou": 900.0, "por_rota": {"r1": {"passou": 1, "comprou": 0}}, "vendeu_n": 2, "vendeu_por_rota": {"r1": 2}},
+      "inadimplencia": {"por_rota": {"r1": 2}, "por_celula": {"3|1": 1}, "por_cidade": [{"k": "x", "n": 2}], "sem_celula": 1}}
+g.mascara_contagens(dd); r1 = dd["rotas"][0]; q = dd["resultados"]; i = dd["inadimplencia"]
+extra = [("rota: n_negocios/ativos/por_status 1 e 2 viram <3 (0 e 9 ficam)", r1["n_negocios_paulo"] == "<3" and r1["n_ativos_representante"] == "<3" and r1["n_conhecidos"] == 9 and r1["por_status"] == {"na_fila": "<3", "em_cadencia": "<3", "qualificado": 0}),
+         ("resultados: passou/comprou/por_rota 1 e 2 viram <3, valor some", q["passou"] == "<3" and q["comprou"] == "<3" and q["valor_comprou"] is None and q["por_rota"]["r1"] == {"passou": "<3", "comprou": 0}),
+         ("inadimplencia por rota/celula/cidade/sem_celula 1 e 2 viram <3", i["por_rota"] == {"r1": "<3"} and i["por_celula"] == {"3|1": "<3"} and i["por_cidade"][0]["n"] == "<3" and i["sem_celula"] == "<3"),
+         ("resultado mascarado valida (cont aceita <3)", (lambda: (g.valida_resultados(q, [{"k": "r1"}]), True)[1])()), ("vendeu_por_rota null depois da mascara", q["vendeu_por_rota"] is None and q["vendeu_n"] == "<3")]
+for n, c in extra:
+    if not c: print("FALHOU:", n); f += 1
+tot = len(extra) + len(casos) + len(casos2) + len(tests) + 6
 print(f"t_vendas_mock: {tot - f} ok, {f} falhas")
