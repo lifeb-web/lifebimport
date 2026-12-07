@@ -560,7 +560,7 @@ def funil_trabalho(claro):
     """Funil do trabalho do Paulo (07/12/2026, Robert #4972): TODOS os clientes com negocio do Paulo no Agendor (dealId), nao so os 57 da lista RFM.
     Fonte: camada por loja em claro (clientes_detalhe.json), onde o estado vivo do Agendor+KV (estado_negocios_paulo) ja manda em cima do status RFM (cs_detalhe.py).
     Cada cliente numa etapa so, na ordem: comprou (pedido novo no ERP depois da lista) > passou ao representante (Ganho) > perdido > em cadencia > na fila.
-    Segurados e clientes com o SDR ficam em 'fora' (nao sao trabalho do Paulo agora). Saida PUBLICA: so contagens; 1 ou 2 viram "<3" (mesma regra do rotas.json)."""
+    Segurados e clientes com o SDR ficam em 'fora' (nao sao trabalho do Paulo agora). Saida PUBLICA: so contagens; com 1 ou 2 em qualquer etapa, todas as etapas saem null (tudo ou nada)."""
     d = json.load(open(claro, encoding='utf-8'))
     deals = [c for c in d['clientes'] if c.get('dealId')]
     fila = ('na_fila', 'com_paulo_estado_nao_lido', 'pronto_para_subir')
@@ -573,7 +573,9 @@ def funil_trabalho(claro):
         elif st == 'em_cadencia': c['em_cadencia'] += 1
         elif st in fila: c['na_fila'] += 1
         else: c['fora'] += 1
-    m = lambda v: '<3' if v in (1, 2) else v
+    # tudo ou nada (como por_rota em mascara_contagens): se QUALQUER etapa tem 1 ou 2, uma celula so mascarada se deduziria pelo total e pelas outras; entao TODAS as etapas viram null (so o total fica)
+    if any(v in (1, 2) for v in c.values()): c = {k: None for k in c}
+    m = lambda v: v
     fonte = ''
     for f in d.get('fontes') or []:
         mm = re.match(r'estado_negocios_paulo_.*\(gerado (\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})\)', f)

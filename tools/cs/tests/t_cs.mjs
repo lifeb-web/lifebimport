@@ -134,6 +134,19 @@ if (DATA.status !== null) {
   t('funil do trabalho: rodape "fonte: Agendor às hh:mm de dd/mm/aaaa" = horario do estado_negocios_paulo', (() => { const m = d.getElementById('cs-fn-fonte').textContent.match(/^fonte: Agendor às (\d{2}:\d{2}) de (\d{2})\/(\d{2})\/(\d{4})$/); return !!m && EST.gerado_em === m[4] + '-' + m[3] + '-' + m[2] + ' ' + m[1]; })());
   t('funil do trabalho: numero da etapa na tela = dado', ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido'].every(k => fnT.querySelector('[data-et-trab=' + k + '] b').textContent === (typeof TR[k] === 'string' ? TR[k] : TR[k].toLocaleString('pt-BR'))));
 }
+// tudo ou nada no funil do trabalho: nunca exatamente UMA celula mascarada (se deduziria pelo total); com 1 ou 2 em alguma etapa, TODAS saem null
+{ const cel = ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora']; const mascaradas = o => cel.filter(k => o[k] === null || typeof o[k] === 'string').length;
+  t('funil do trabalho: publicado nao tem exatamente uma celula mascarada', !DATA.trabalho || mascaradas(DATA.trabalho) !== 1);
+  const tmpT = fs.mkdtempSync('/tmp/cs_trab_'); const sd = JSON.parse(fs.readFileSync(process.env.HOME + '/.lifeb/cs/dados/clientes_detalhe.json', 'utf8'));
+  const geraT = cl => { fs.writeFileSync(tmpT + '/c.json', JSON.stringify({ ...sd, clientes: cl })); const r = spawnSync('python3', ['-I', ROOT + '/tools/cs/gerar_pagina.py', '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--status', ROOT + '/tools/cs/dados/status_agendor.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--detalhe', ROOT + '/tools/cs/dados/detalhe.enc', '--rotas', ROOT + '/tools/cs/dados/rotas.json', '--trabalho', tmpT + '/t.json', '--claro', tmpT + '/c.json', '--saida', tmpT + '/o.html'], { encoding: 'utf8' }); return r.status === 0 ? JSON.parse(fs.readFileSync(tmpT + '/t.json', 'utf8')) : null; };
+  const comDeal = sd.clientes.filter(c => c.dealId);
+  const mut = (qtd, st) => { let n = 0; return sd.clientes.map(c => { if (c.dealId && c.status === st && n < qtd) { n++; return c; } if (c.dealId && c.status === st) return { ...c, status: 'em_cadencia' }; return c; }); };
+  const T2 = geraT(mut(2, 'qualificado'));   // 5 qualificados: 2 ficam, 3 viram cadencia => passou = 2 (1 ou 2)
+  t('funil do trabalho: com uma etapa em 2, TODAS as etapas saem null (so o total fica)', !!T2 && cel.every(k => T2[k] === null) && T2.total === comDeal.length);
+  const T1 = geraT(mut(1, 'qualificado'));
+  t('funil do trabalho: com uma etapa em 1, TODAS as etapas saem null', !!T1 && cel.every(k => T1[k] === null));
+  t('funil do trabalho: nunca sai exatamente uma celula mascarada (casos 1 e 2)', !!T1 && !!T2 && mascaradas(T1) !== 1 && mascaradas(T2) !== 1);
+}
 // status SINTETICO so para testar o desenho/validacao (nunca publicado): cada segmento com a lista toda em UMA etapa conhecida
 const sintetico = () => ({ schema: 'cs-status/1', atualizado_em: '2026-12-15', desde: '2026-12-02', segmentos: Object.fromEntries(DATA.rfm.ondas_segmentos.map((s, i) => { const e = { na_fila: 0, em_cadencia: 0, respondeu: 0, qualificado: 0, perdido: 0, reativou: { n: 0, valor: 0 }, voltou_sozinho: { n: 0, valor: 0 } };
   e.na_fila = s.n - 4 - (i % 2); e.em_cadencia = 1; e.respondeu = 1; e.qualificado = 1; e.perdido = 1 + (i % 2); if (s.n < 5) { e.na_fila = s.n; e.em_cadencia = e.respondeu = e.qualificado = e.perdido = 0; } return [s.seg, e]; })) });
