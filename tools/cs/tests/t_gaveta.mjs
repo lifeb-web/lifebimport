@@ -203,6 +203,30 @@ if (d.getElementById('cs-fn-total')) {
   t('loja que nao esta segurada nao tem faixa de motivo', CLARO.clientes.filter(c => !c.status.startsWith('segurado')).every(c => !d6.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-faixa.mot')));
   w6.CS.fecharGaveta();
 }
+// ---------- rodada 4: responsavel da rota, piso historico, secoes recolhiveis, cabecalho ao vivo, ficha com notas ----------
+{
+  const dom7 = abrir(); const w7 = dom7.window; const d7 = w7.document;
+  t('cada cartao de rota diz "representante: <nome>" (nunca vazio) e o filtro de rota tambem', [...d7.querySelectorAll('.rota')].every(c => /representante: \S+/.test(c.querySelector('.per').textContent)) && [...d7.querySelectorAll('#cs-f-rota .fc')].every(b => /\(representante\)/.test(b.textContent)));
+  t('cabecalho ao vivo: "Atualizado em dd/mm/aaaa às hh:mm (Agendor e planilha do financeiro de dd/mm/aaaa)"', /Atualizado em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2} \(Agendor e planilha do financeiro de \d{2}\/\d{2}\/\d{4}\)/.test(d7.getElementById('cs-atualizado').textContent));
+  t('taxas: bloco "piso historico" recolhido por padrao, com texto "SEM ninguem ligar" e "nao e um teto"', (() => { const e = d7.getElementById('cs-taxas-det'); return e && e.tagName === 'DETAILS' && !e.open && /SEM ninguém ligar \(piso histórico\)/.test(e.textContent) && /Não é um teto/.test(e.textContent) && !/Quanto voltou a comprar nos testes passados/.test(d7.body.textContent); })());
+  t('comparacao piso x Paulo ao vivo existe nas ondas', /Piso histórico: cerca de \d+%/.test(d7.getElementById('cs-piso-vs').textContent) && /O trabalho do Paulo existe para ficar acima/.test(d7.getElementById('cs-piso-vs').textContent));
+  t('"recuperavel" virou "referencia conservadora" nos rotulos visiveis', !/Recuperável em 90 dias|recuperável em 90 dias/.test(d7.body.textContent) && /Referência conservadora/.test(d7.getElementById('cs-kpis').textContent));
+  t('detalhes viram secoes recolhiveis (details.rec), fechadas por padrao, com resumo de uma linha', ['cs-lotes', 'cs-ondas', 'cs-linhas-col', 'cs-comparar', 'cs-cobertura', 'cs-limites'].every(id => { const e = d7.getElementById(id); return e && e.tagName === 'DETAILS' && !e.open && e.querySelector('summary .rec-r').textContent.length > 10; }));
+  d7.querySelector('#cs-indice a[href="#cs-lotes"]').click();
+  t('link do indice abre a secao recolhida', d7.getElementById('cs-lotes').open === true);
+  w7.CS.render();
+  t('secao aberta continua aberta depois de um filtro/re-render', d7.getElementById('cs-lotes').open === true);
+  d7.querySelector('#cs-kpis .kpi[data-ir]').click();
+  t('numeros dos cartoes de resumo sao clicaveis sem senha (data-ir leva ao bloco)', [...d7.querySelectorAll('#cs-kpis .kpi')].every(k => k.hasAttribute('data-ir') || k.hasAttribute('data-gv')) && d7.querySelectorAll('[data-etapa][data-ir]').length > 0);
+  // ficha com notas (camada cifrada)
+  await w7.CS.destravar(senha); w7.CS.abrirGaveta({ t: 'Todas' }); await new Promise(r => setTimeout(r, 80));
+  const comN = CLARO.clientes.filter(c => c.notas && c.notas.length), semN = CLARO.clientes.filter(c => (c.dealId || (c.vendeu && c.vendeu.dealId)) && c.notas === null);
+  t('ficha: lojas com notas mostram "Notas do negocio (N)" em ordem cronologica com data dd/mm/aaaa hh:mm', comN.length > 0 && comN.every(c => { const li = d7.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] details.gv-notas'); if (!li) return false; const ds = [...li.querySelectorAll('li b')].map(b => b.textContent); const ord = ds.map(q => q.slice(6, 10) + q.slice(3, 5) + q.slice(0, 2) + q.slice(11)); return ds.length === c.notas.length && ds.every(q => /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(q)) && ord.every((v, i) => i === 0 || ord[i - 1] <= v); }));
+  t('ficha: negocio sem leitura de notas diz "Notas: nao lidas nesta atualizacao"', semN.every(c => /não lidas nesta atualização/.test(d7.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-notas').textContent)));
+  t('notas na camada: nenhum CNPJ/telefone/e-mail/URL nelas', !CLARO.clientes.some(c => (c.notas || []).some(n => /\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\(?\d{2}\)?\s?9?\d{4}-?\d{4}|@|https?:\/\//.test(n.t))));
+  t('notas NAO estao no HTML publico (so no blob cifrado)', !comN.some(c => c.notas.some(n => n.t.length > 30 && HTML.includes(n.t.slice(0, 30)))));
+  w7.CS.fecharGaveta();
+}
 // ---------- login duravel (revisao de seguranca 06/12): CryptoKey nao extraivel no IndexedDB, 30 dias; a senha nunca e gravada ----------
 {
   const enc = CS.DATA.detalhe_cifrado;

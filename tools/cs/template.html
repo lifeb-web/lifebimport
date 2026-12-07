@@ -443,6 +443,26 @@ abbr[title]{text-decoration:none;cursor:help}
 .gv-st[data-st="segurado_inadimplente"]{background:var(--bad-bg);color:var(--bad-tx);border-color:var(--bad)}
 .gv-st{white-space:normal}
 .gv-faixa.mot{background:var(--conf-bg);color:var(--conf-tx)}
+
+/* v4: secoes recolhiveis, ficha, cabecalho ao vivo */
+details.rec{padding:0}
+details.rec>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s4);padding:var(--s4) var(--s5);min-height:44px}
+details.rec>summary::-webkit-details-marker{display:none}
+details.rec>summary h2{display:inline;margin:0}
+details.rec>summary::before{content:"+";font-weight:800;font-size:22px;color:var(--purple);width:20px;flex:none}
+details.rec[open]>summary::before{content:"\2212"}
+.rec-r{color:var(--muted);font-size:15px;font-weight:600}
+.rec-c{padding:0 var(--s5) var(--s5)}
+@media (max-width:560px){details.rec>summary{padding:var(--s3) var(--s4)}.rec-c{padding:0 var(--s4) var(--s4)}}
+details.rec-int{margin-top:var(--s4);border:1px solid var(--border);border-radius:var(--r);padding:var(--s3) var(--s4);background:var(--soft)}
+details.rec-int>summary{cursor:pointer;font-size:16px}
+.atualizado{margin:var(--s2) 0 0;font-size:17px;color:var(--text);background:var(--ok-bg);border:1.5px solid var(--ok-tx);border-radius:var(--r);padding:var(--s2) var(--s4);display:inline-block;max-width:100%}
+.atualizado b{color:var(--ok-tx)}
+[data-ir]{cursor:pointer}
+.gv-notas{margin-top:var(--s2);font-size:14px;border:1px solid var(--border);border-radius:10px;padding:var(--s2) var(--s3);background:var(--soft)}
+.gv-notas summary{cursor:pointer;font-weight:800;min-height:32px}
+.gv-notas ol{margin:var(--s2) 0 0;padding-left:20px}.gv-notas li{margin:var(--s2) 0;overflow-wrap:anywhere}
+.gv-notas.sem{color:var(--muted)}.mut{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -452,6 +472,7 @@ abbr[title]{text-decoration:none;cursor:help}
   <div class="top"><div><h1>Sucesso do Cliente · Matriz</h1>
   <p class="sub">O que o Sucesso do Cliente está fazendo com quem já comprou, e onde isso dá resultado.</p></div>
   <div class="topo-acoes"><form id="cs-entrar" hidden autocomplete="off"><label class="sr" for="cs-chave">Senha para ver os nomes das lojas</label><input type="text" id="cs-chave" name="cs-chave-x" placeholder="Senha das lojas" style="-webkit-text-security:disc;text-security:disc" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" data-lpignore="true" data-1p-ignore="true"><button type="submit" class="btn pri" id="cs-entrar-bt">Entrar</button><span id="cs-entrar-msg" role="status" aria-live="polite"></span></form><button type="button" class="btn" id="cs-tema" aria-pressed="false">Tema escuro</button></div></div>
+  <p id="cs-atualizado" class="atualizado"></p>
   <div class="chips" id="cs-chips"></div>
 </header>
 <noscript><div class="aviso">Esta página precisa de JavaScript para desenhar os números.</div></noscript>
@@ -536,13 +557,26 @@ function htmlAviso(){
   return '<div class="aviso" id="cs-aviso"><b>Limites honestos.</b> Só temos pedidos dos ERPs desde '+dmy(r.erp_desde||r.dados_ate)+'. Antes disso (a partir de '+dmy(r.historico_desde||r.dados_ate)+') vem só o histórico mensal do Bruno: cada mês com compra vale uma compra, o que conta cerca de '+(r.f_mensal_menor_pct||6)+'% menos compras do que a contagem por dia. '+
    'Os números são da carteira GO/DF, não da matriz do Dash Geral (essa é só Agendor). Cada ponto aqui é um grupo de clientes, nunca um cliente.</div>';
 }
+function pisoHistorico(){   // taxa de volta espontanea (SEM ninguem ligar), ponderada pela lista do Paulo
+  var T=DATA.rfm.taxas;if(!T)return null;var n=0,v=0;
+  DATA.rfm.ondas_segmentos.forEach(function(g){var t=T[g.seg];if(t){n+=g.n;v+=g.n*t.taxa_usada;}});
+  return n?v/n:null;
+}
+function htmlPiso(){
+  var piso=pisoHistorico(),st=DATA.status,h='';
+  if(piso==null)return '';
+  var contatados=0;if(st&&st.segmentos){Object.keys(st.segmentos).forEach(function(k){var e=st.segmentos[k];contatados+=(e.em_cadencia||0)+(e.respondeu||0)+(e.qualificado||0)+(e.perdido||0);});}
+  var pn=nResult('passou'),vn=nResult('vendeu'),num=(typeof pn==='number'?pn:0)+(typeof vn==='number'?vn:0),mask=(typeof pn==='string'||typeof vn==='string');
+  h+='<p class="destaque" id="cs-piso-vs">Piso histórico: cerca de <b>'+pct(piso)+'</b> da lista voltava a comprar em 93 dias <b>sem ninguém ligar</b>. O trabalho do Paulo existe para ficar acima disso.'+
+    (contatados>0?' Até agora (ao vivo): <b>'+(mask?'menos de 3':nf.format(num))+'</b> de <b>'+nf.format(contatados)+'</b> clientes já contatados passaram ao representante ou venderam'+(!mask&&contatados?' ('+pct(num/contatados)+')':'')+'. Ainda é cedo: o piso é uma referência, não um teto nem uma meta de parar.':' Ainda não há cliente contatado para comparar.')+'</p>';
+  return h;
+}
 function htmlTaxas(){
   var T=DATA.rfm.taxas;if(!T)return '';
-  var l={};DATA.rfm.ondas_segmentos.forEach(function(s){l[s.seg]=s;});
-  var h='<h3 class="sec">Quanto voltou a comprar nos testes passados</h3><div class="scroll"><table class="gd" id="cs-taxas"><thead><tr><th>Grupo</th><th>Voltaram</th><th>Taxa bruta</th><th>Taxa usada</th></tr></thead><tbody>';
+  var h='<details class="rec-int" id="cs-taxas-det"><summary><b>Quanto voltava a comprar SEM ninguém ligar (piso histórico)</b> <span class="rec-r">tabela por grupo, recolhida</span></summary><p class="sub">É o retorno espontâneo medido no passado, quando não havia nenhum trabalho de reativação. Não é um teto: o objetivo do Paulo é passar desse piso.</p><div class="scroll"><table class="gd" id="cs-taxas"><thead><tr><th>Grupo</th><th>Voltaram sozinhos</th><th>Taxa bruta</th><th>Taxa usada</th></tr></thead><tbody>';
   SEGS.forEach(function(s){var t=T[s.k];if(!t)return;
     h+='<tr data-seg="'+s.k+'" data-v="'+t.voltaram+'" data-n="'+t.n+'"><td><i class="dot" style="background:'+s.c+'"></i> '+esc(s.n)+'</td><td>'+nf.format(t.voltaram)+' de '+nf.format(t.n)+'</td><td>'+pct(t.taxa_bruta)+'</td><td>'+pct(t.taxa_usada)+'</td></tr>';});
-  return h+'</tbody></table></div><p class="nota">Teste com dados reais: em 7 datas (janeiro de 2025 a agosto de 2026), olhamos quem estava há mais de 90 dias sem comprar e quantos compraram nos 93 dias seguintes. Os mesmos clientes se repetem entre datas, então a amostra vale menos do que parece. “Taxa usada” puxa um pouco para a média geral nos grupos pequenos. A taxa varia muito de uma data para outra.</p>';
+  return h+'</tbody></table></div><p class="nota">Teste com dados reais: em 7 datas (janeiro de 2025 a agosto de 2026), olhamos quem estava há mais de 90 dias sem comprar e quantos compraram nos 93 dias seguintes, sem reativação. Os mesmos clientes se repetem entre datas, então a amostra vale menos do que parece. “Taxa usada” puxa um pouco para a média geral nos grupos pequenos. A taxa varia muito de uma data para outra.</p></details>';
 }
 function somaEt(es){
   var t={na_fila:0,em_cadencia:0,respondeu:0,qualificado:0,perdido:0,reativou:{n:0,valor:0},voltou_sozinho:{n:0,valor:0}};
@@ -558,7 +592,7 @@ function blocoFunil(titulo,e,total,id,segFn){
    '<div class="et">'+ETAPAS.map(function(t,i){
      var masc=vals[i]>0&&vals[i]<3;
      var sub=t.v?brl(e[t.k].valor):(masc?'menos de 3':(total?pct(vals[i]/total)+' da lista':'0% da lista'));
-     return '<div style="--c:'+t.c+'" data-etapa="'+t.k+'" '+gvAttr({status:ETAPA_ST[t.k]||[t.k],lista:1,seg:segFn||'',t:t.n+(segFn?' · '+esc(SEG[segFn].n):''),s:'Funil do Paulo: '+cn(vals[i])})+'><small>'+t.n+'</small><b>'+cn(vals[i])+'</b><span>'+sub+'</span></div>';}).join('')+'</div>'+
+     return '<div style="--c:'+t.c+'" data-etapa="'+t.k+'" data-ir="#cs-funil" '+gvAttr({status:ETAPA_ST[t.k]||[t.k],lista:1,seg:segFn||'',t:t.n+(segFn?' · '+esc(SEG[segFn].n):''),s:'Funil do Paulo: '+cn(vals[i])})+'><small>'+t.n+'</small><b>'+cn(vals[i])+'</b><span>'+sub+'</span></div>';}).join('')+'</div>'+
    '<p class="fn-r"><b>Passou ao representante</b> = o Paulo marcou Ganho no Agendor: qualificou o cliente e o representante assume (não é venda): '+cn(e.qualificado||0)+' cliente(s). <b>Reativou</b> = fez pedido novo depois do contato do Paulo: '+cn(e.reativou.n)+' cliente(s), '+brl(e.reativou.valor)+'. <b>Voltou sozinho</b> = comprou sem ter sido contatado: '+cn(e.voltou_sozinho.n)+' cliente(s), '+brl(e.voltou_sozinho.valor)+'.</p></div>';
   return h;
 }
@@ -597,7 +631,7 @@ function htmlLimites(){
    (fc?'<li><b>De onde vem cada cliente da carteira:</b> '+nf.format(fc.so_erp)+' só dos ERPs, '+nf.format(fc.erp_bruno)+' dos ERPs com o histórico do Bruno e '+nf.format(fc.so_bruno)+' só do histórico do Bruno. Cerca de 300 lojas do Bruno não casaram com nenhum cliente dos ERPs e ficam de fora: a carteira ainda subestima compras e valor de parte dos clientes.</li>':'')+
    '<li><b>Recência</b> por faixas fixas: até 60 dias, 61 a 90, 91 a 120, 121 a 150, 151 ou mais. <b>Frequência</b>: 1, 2, 3, 4 ou 5+ compras.</li>'+
    '<li><b>Resultado</b> (reativou) só conta pedido novo depois do contato. “Voltou sozinho” é quem comprou sem contato, para não creditar ao trabalho o que ia acontecer de qualquer jeito. '+(DATA.status?'“Respondeu”, “Reativou” e “Voltou sozinho” ainda não são medidos: dependem de cruzar as respostas e os pedidos novos do ERP depois de '+dmy(DATA.status.desde||DATA.status.atualizado_em)+'; até lá aparecem como zero.':'Hoje não há resultado: o Paulo ainda não iniciou o primeiro lote.')+'</li>'+
-   '<li>Recuperável em 90 dias vem de testes passados com os mesmos clientes repetidos entre datas: use a faixa, não o valor central, como promessa.</li>'+
+   '<li>A referência conservadora em 90 dias vem de testes passados SEM reativação (retorno espontâneo), com os mesmos clientes repetidos entre datas: é um piso para o trabalho do Paulo superar, não um teto nem uma promessa; use a faixa, não o valor central.</li>'+
    (DATA.detalhe_cifrado?'<li><b>Lojas (gaveta).</b> Com a senha, cada número vira uma lista de lojas com estado do atendimento, lista da Hoje, rota e links para a Hoje do Paulo e para o negócio no Agendor (os dois pedem login). É um retrato de '+esc(dmyHora(DATA.detalhe_cifrado.atualizado_em||''))+' (Agendor e dados do sistema), não leitura ao vivo: ao vivo mesmo é a Hoje. As células da carteira mostram só as lojas já conhecidas (listas do Paulo, Anápolis e rotas); CNPJ e telefone nunca aparecem.</li>':'')+
    '</ul></section>';
 }
@@ -612,6 +646,7 @@ var FILT = filtroVazio();
 var CUR = {carteira:(DATA&&DATA.rfm&&DATA.rfm.cubo?DATA.rfm.cubo.carteira:[]),lista:(DATA&&DATA.rfm&&DATA.rfm.cubo?DATA.rfm.cubo.lista:[])}, LM=false;   // CUR = cubo em uso (o público; ou, no modo lojas, um cubo montado das lojas da camada cifrada)   // rota (04/12): rota do Washington = conjunto de cidades (mesmos números que marcar as cidades uma a uma)
 var ROTAS = (DATA&&DATA.rotas&&DATA.rotas.rotas)||[];
 var INAD=(DATA&&DATA.rotas&&DATA.rotas.inadimplencia)||null, RES=(DATA&&DATA.rotas&&DATA.rotas.resultados)||null;
+function quemRota(r){return (r&&r.quem&&String(r.quem).trim())||'a definir';}
 function rotaDe(k){var r=null;ROTAS.forEach(function(x){if(x.k===k)r=x;});return r;}
 function rotaCidadesK(k){var r=rotaDe(k);return r?r.cidades_k:[];}
 function nomeRota(k){var r=rotaDe(k);return r?r.nome+' ('+r.periodo+')':k;}
@@ -704,13 +739,13 @@ function alternar(dim,val){var i=FILT[dim].indexOf(val);if(i<0)FILT[dim].push(va
 function limpar(){aplicarFiltro(null);}
 
 var TIPS={
- recuperavel:'Quanto deve voltar em compras nos próximos 90 dias: clientes do grupo × taxa real de volta × valor esperado de compra. É uma estimativa, não uma promessa.',
- taxa:'De cada 100 clientes do grupo que estavam parados, quantos voltaram a comprar em até 93 dias, medido em 7 datas reais do passado.',
+ recuperavel:'Referência conservadora do que pode voltar em 90 dias: clientes do grupo × taxa de volta espontânea (sem ninguém ligar) × valor esperado de compra. É um piso para o trabalho do Paulo superar, não um teto nem uma promessa.',
+ taxa:'De cada 100 clientes do grupo que estavam parados, quantos voltaram a comprar SOZINHOS em até 93 dias, medido em 7 datas reais do passado, sem reativação.',
  onda:'A ordem de ataque do Paulo: a Onda 1 volta mais e rende mais por ligação; a Onda 3 é o esforço mais barato e o retorno menor.',
  F:'F = frequência: quantas compras o cliente fez na janela de 24 meses (F5 = 5 ou mais).',
  R:'R = recência: há quantos dias foi a última compra (R5 = até 60 dias, R1 = 151 dias ou mais).',
  parado:'Parado = sem comprar há mais de 90 dias (colunas R1 a R3 da matriz).',
- esforco:'Esforço = quantidade de clientes que o Paulo precisa contatar. Rendimento = R$ recuperável por cliente contatado.',
+ esforco:'Esforço = quantidade de clientes que o Paulo precisa contatar. Rendimento = R$ de referência conservadora por cliente contatado.',
  estimado:'O til (~) indica estimativa: grupos pequenos usam a média da carteira inteira para o mesmo grupo da matriz.',
  lote:'Lote 1 = primeiro lote de trabalho do Paulo: clientes da lista do Washington com 4 ou mais compras, mais os clientes da lista em Anápolis.'
 };
@@ -725,10 +760,10 @@ function matrizFiltrada(){
 function htmlKpis(){
   var t=total(),T=totais(),af=filtroAtivo();
   return '<section class="kpis" id="cs-kpis" aria-label="Resumo">'+
-   '<div class="kpi"><small>Clientes '+(af?'no filtro':'na carteira')+'</small><b>'+cn(t.n)+'</b><span>'+(af?'de '+nf.format(T.n)+' na carteira GO/DF':'GO/DF, com compra em 24 meses')+'</span></div>'+
-   '<div class="kpi"><small>Comprado em 12 meses</small><b>'+(t.n?rsC(t.n,t.v,t.est):'-')+'</b><span>até '+dmy(DATA.rfm.dados_ate)+'</span></div>'+
-   '<div class="kpi" '+gvAttr({lista:1,t:'Lista do Sucesso do Cliente',s:cn(t.l)+' clientes parados há mais de 90 dias'})+'><small>Na lista do Sucesso do Cliente</small><b>'+cn(t.l)+'</b><span>parados há mais de 90 dias '+tip('parado')+'</span></div>'+
-   '<div class="kpi"><small>Recuperável em 90 dias '+tip('recuperavel')+'</small><b>'+(t.l?rsG(t.l,t.rc):'-')+'</b><span>'+(t.l>=3?'faixa '+compacto(t.rb)+' a '+compacto(t.ra):'sem lista suficiente neste filtro')+'</span></div>'+
+   '<div class="kpi" data-ir="#cs-matriz"><small>Clientes '+(af?'no filtro':'na carteira')+'</small><b>'+cn(t.n)+'</b><span>'+(af?'de '+nf.format(T.n)+' na carteira GO/DF':'GO/DF, com compra em 24 meses')+'</span></div>'+
+   '<div class="kpi" data-ir="#cs-matriz"><small>Comprado em 12 meses</small><b>'+(t.n?rsC(t.n,t.v,t.est):'-')+'</b><span>até '+dmy(DATA.rfm.dados_ate)+'</span></div>'+
+   '<div class="kpi" data-ir="#cs-funil" '+gvAttr({lista:1,t:'Lista do Sucesso do Cliente',s:cn(t.l)+' clientes parados há mais de 90 dias'})+'><small>Na lista do Sucesso do Cliente</small><b>'+cn(t.l)+'</b><span>parados há mais de 90 dias '+tip('parado')+'</span></div>'+
+   '<div class="kpi" data-ir="#cs-ondas"><small>Referência conservadora (90 dias) '+tip('recuperavel')+'</small><b>'+(t.l?rsG(t.l,t.rc):'-')+'</b><span>'+(t.l>=3?'faixa '+compacto(t.rb)+' a '+compacto(t.ra):'sem lista suficiente neste filtro')+'</span></div>'+
    '</section>';
 }
 function htmlComecar(){
@@ -748,10 +783,10 @@ function htmlComecar(){
   } else {
     var a=itens[0];
     var onde=a.cid?(' em '+esc(nomeCid(a.cid.k))+' ('+a.cid.q+' deles)'):'';
-    h+='<p class="destaque" id="cs-comecar-frase"><b>Comece por '+esc(SEG[a.seg].n)+onde+':</b> '+nf.format(a.n)+' clientes, '+(af?'~':'')+compacto(a.total)+' recuperáveis em 90 dias, cerca de '+brl(a.rend)+' por cliente contatado.</p>';
-    h+='<div class="scroll"><table class="tb" id="cs-rank"><thead><tr><th>Ordem</th><th>Grupo</th><th class="hide-m">Onda</th><th>Clientes</th><th>R$ por cliente</th><th>Recuperável</th><th class="hide-m">Taxa de volta '+tip('taxa')+'</th></tr></thead><tbody>';
+    h+='<p class="destaque" id="cs-comecar-frase"><b>Comece por '+esc(SEG[a.seg].n)+onde+':</b> '+nf.format(a.n)+' clientes, '+(af?'~':'')+compacto(a.total)+' de referência conservadora em 90 dias, cerca de '+brl(a.rend)+' por cliente contatado.</p>';
+    h+='<div class="scroll"><table class="tb" id="cs-rank"><thead><tr><th>Ordem</th><th>Grupo</th><th class="hide-m">Onda</th><th>Clientes</th><th>R$ por cliente</th><th>Referência 90 dias</th><th class="hide-m">Taxa de volta '+tip('taxa')+'</th></tr></thead><tbody>';
     itens.forEach(function(x,i){h+='<tr data-seg="'+x.seg+'" data-n="'+x.n+'" data-rend="'+Math.round(x.rend)+'"><td>'+(i+1)+'º</td><td><i class="dot" style="background:'+SEG[x.seg].c+'"></i> '+esc(SEG[x.seg].n)+'</td><td class="hide-m on">'+x.onda+'</td><td>'+nf.format(x.n)+'</td><td>'+brl(x.rend)+'</td><td>'+(af?'~':'')+compacto(x.total)+'</td><td class="hide-m">'+(x.taxa==null?'-':pct(x.taxa))+'</td></tr>';});
-    h+='</tbody></table></div><p class="nota">Conta: R$ por cliente = taxa real de volta do grupo × valor esperado de compra (média do grupo na lista). Recuperável = clientes do grupo no filtro × R$ por cliente. Grupos com menos de 3 clientes no filtro ficam fora.</p>';
+    h+='</tbody></table></div><p class="nota">Conta: R$ por cliente = taxa real de volta do grupo × valor esperado de compra (média do grupo na lista). Referência = clientes do grupo no filtro × R$ por cliente. Grupos com menos de 3 clientes no filtro ficam fora.</p>';
   }
   h+=htmlInsights(t);
   return '<section class="card" id="cs-comecar">'+h+'</section>';
@@ -772,7 +807,7 @@ function htmlInsights(t){
   Object.keys(gr).forEach(function(k){var f=fechar(gr[k]);if(f.l>=3)arr.push({k:k,f:f});});
   arr.sort(function(a,b){return b.f.rc-a.f.rc;});
   if(arr.length>=2&&t.rc>0){var top=arr[0],sh=top.f.rc/t.rc;
-    L.push(['<b>'+esc(nomeRep(top.k))+' concentra '+pct(sh)+' do que dá para recuperar.</b>','Conta: '+compacto(top.f.rc)+' ('+nf.format(top.f.l)+' clientes na lista) ÷ '+compacto(t.rc)+' no filtro = '+pct(sh)+'.']);}
+    L.push(['<b>'+esc(nomeRep(top.k))+' concentra '+pct(sh)+' da referência conservadora de recuperação.</b>','Conta: '+compacto(top.f.rc)+' ('+nf.format(top.f.l)+' clientes na lista) ÷ '+compacto(t.rc)+' no filtro = '+pct(sh)+'.']);}
   var gc=agrupar(function(l){return l[1]>=0&&CIDK[l[1]]!=='sem-cidade'?CIDK[l[1]]:null;}),ac=[];
   Object.keys(gc).forEach(function(k){var f=fechar(gc[k]);if(f.l>=3)ac.push({k:k,f:f});});
   ac.sort(function(a,b){return b.f.l-a.f.l;});
@@ -787,21 +822,21 @@ function htmlComparar(){
   var gr=agrupar(function(l){return l[0]>=0?REPK[l[0]]:'__sem';}),rows=[];
   Object.keys(gr).forEach(function(k){var f=fechar(gr[k]);if(f.n>0)rows.push({k:k,f:f});});
   rows.sort(function(a,b){return b.f.rc-a.f.rc||b.f.n-a.f.n;});
-  var h='<h2>Comparativo por representante</h2><p class="sub">Carteira, parados e recuperável de cada representante, dentro do filtro atual.</p>';
+  var h='<h2>Comparativo por representante</h2><p class="sub">Carteira, parados e referência conservadora de cada representante, dentro do filtro atual.</p>';
   if(!rows.length)h+='<div class="vazio-msg">Nenhum cliente neste filtro.</div>';
   else{
-    h+='<div class="scroll"><table class="tb" id="cs-rep"><thead><tr><th>Representante</th><th>Carteira</th><th>Parados</th><th>% parada</th><th class="hide-m">Na lista</th><th>Recuperável '+tip('recuperavel')+'</th></tr></thead><tbody>';
+    h+='<div class="scroll"><table class="tb" id="cs-rep"><thead><tr><th>Representante</th><th>Carteira</th><th>Parados</th><th>% parada</th><th class="hide-m">Na lista</th><th>Referência 90 dias '+tip('recuperavel')+'</th></tr></thead><tbody>';
     rows.forEach(function(x){var f=x.f,p=f.n?f.par/f.n:0;
       h+='<tr data-rep="'+x.k+'" data-n="'+dn(f.n)+'" data-par="'+dn(f.par)+'" data-l="'+dn(f.l)+'" '+(x.k==='__sem'?'':gvAttr({rep:x.k,t:'Representante '+esc(nomeRep(x.k)),s:cn(f.l)+' na lista do Paulo; '+cn(f.n)+' na carteira'}))+'><td>'+esc(x.k==='__sem'?'Sem representante':nomeRep(x.k))+'</td><td>'+cn(f.n)+'</td><td>'+cn(f.par)+'</td><td><span class="pb"><i style="width:'+Math.round(p*100)+'%"></i></span> '+(f.n>=3?pct(p):'<3')+'</td><td class="hide-m">'+cn(f.l)+'</td><td>'+(f.l?rsG(f.l,f.rc):'-')+'</td></tr>';});
-    h+='</tbody></table></div><p class="nota">Parados = sem comprar há mais de 90 dias. % parada = parados ÷ carteira. Recuperável = clientes da lista × R$ por cliente do grupo. “&lt;3” = grupo com menos de 3 clientes, sem valor em R$.</p>';
+    h+='</tbody></table></div><p class="nota">Parados = sem comprar há mais de 90 dias. % parada = parados ÷ carteira. Referência = clientes da lista × R$ por cliente do grupo. “&lt;3” = grupo com menos de 3 clientes, sem valor em R$.</p>';
   }
   var gc=agrupar(function(l){return l[1]>=0&&CIDK[l[1]]!=='sem-cidade'?CIDK[l[1]]:null;}),cs=[];
   Object.keys(gc).forEach(function(k){var f=fechar(gc[k]);if(f.l>=3)cs.push({k:k,f:f});});
   cs.sort(function(a,b){return b.f.rc-a.f.rc;});cs=cs.slice(0,10);
-  h+='<h3 class="sec">Top 10 cidades por recuperável</h3>';
+  h+='<h3 class="sec">Top 10 cidades pela referência conservadora</h3>';
   if(!cs.length)h+='<div class="vazio-msg" id="cs-cid-vazio">Nenhuma cidade com 3 ou mais clientes na lista neste filtro.</div>';
   else{
-    h+='<div class="scroll"><table class="tb" id="cs-cid"><thead><tr><th>Cidade</th><th>UF</th><th>Carteira</th><th>Na lista</th><th>Recuperável</th></tr></thead><tbody>';
+    h+='<div class="scroll"><table class="tb" id="cs-cid"><thead><tr><th>Cidade</th><th>UF</th><th>Carteira</th><th>Na lista</th><th>Referência 90 dias</th></tr></thead><tbody>';
     cs.forEach(function(x){h+='<tr data-cid="'+x.k+'" data-n="'+dn(x.f.n)+'" data-l="'+dn(x.f.l)+'" '+gvAttr({cidade:x.k,t:esc(nomeCid(x.k)),s:cn(x.f.l)+' na lista do Paulo; '+cn(x.f.n)+' na carteira'})+'><td>'+esc(nomeCid(x.k))+'</td><td>'+esc(CUBO.cidades[CIDK.indexOf(x.k)].uf)+'</td><td>'+cn(x.f.n)+'</td><td>'+cn(x.f.l)+'</td><td>'+rsG(x.f.l,x.f.rc)+'</td></tr>';});
     h+='</tbody></table></div><p class="nota">Só entram cidades com 3 ou mais clientes na lista. Cidades menores ficam de fora para ninguém ser identificado.</p>';
   }
@@ -856,7 +891,7 @@ function htmlLinhas(){
   var g=tudo();
   function soma(f,r){var o={n:0,l:0,v:0,est:false,rc:0};for(var k in g){var p=k.split('|');if((f&&+p[0]!==f)||(r&&+p[1]!==r))continue;var x=g[k],vc=valCelula(k,x);o.n+=x.n;o.l+=x.l;o.v+=vc.v;if(vc.est)o.est=true;var sg=GRADE[+p[0]][+p[1]];if(x.l&&REC[sg])o.rc+=x.l*REC[sg].c;}return o;}
   function tabela(id,titulo,chaves,rotulo){
-    var h='<div><h3 class="sec">'+titulo+'</h3><div class="scroll"><table class="gd" id="'+id+'"><thead><tr><th>'+rotulo+'</th><th>Clientes</th><th>R$ 12 meses</th><th>Na lista</th><th>Recuperável 90 dias</th></tr></thead><tbody>';
+    var h='<div><h3 class="sec">'+titulo+'</h3><div class="scroll"><table class="gd" id="'+id+'"><thead><tr><th>'+rotulo+'</th><th>Clientes</th><th>R$ 12 meses</th><th>Na lista</th><th>Referência 90 dias</th></tr></thead><tbody>';
     var tn=0,tv=0,tl=0,tc=0,te=false;
     chaves.forEach(function(q){var a=soma(q.f,q.r);tn+=a.n;tv+=a.v;tl+=a.l;tc+=a.rc;if(a.est)te=true;
       h+='<tr data-k="'+q.k+'" data-n="'+dn(a.n)+'" data-l="'+dn(a.l)+'" data-c="'+(a.l>=3?Math.round(a.rc):0)+'" '+gvAttr({F:q.f||0,R:q.r||0,lista:1,t:q.t+' · lista do Paulo',s:cn(a.l)+' na lista'})+'><td>'+q.t+'</td><td>'+cn(a.n)+'</td><td>'+(a.n?rsC(a.n,a.v,a.est):'-')+'</td><td'+(a.l?'':' class="z"')+'>'+(a.l?cn(a.l):'-')+'</td><td'+(a.l?'':' class="z"')+'>'+(a.l?rsG(a.l,a.rc):'-')+'</td></tr>';});
@@ -866,14 +901,14 @@ function htmlLinhas(){
   var cols=[1,2,3,4,5].map(function(r){return {k:'R'+r,f:0,r:r,t:RLAB[r][0]};});
   var h='<h2>Por linha e por coluna da matriz</h2><p class="sub">A mesma carteira, somada por quantas compras (linhas) e por quanto tempo sem comprar (colunas). “Na lista” = clientes que o Paulo pode trabalhar.</p><div class="duas">'+
     tabela('cs-linhas','Por linha (compras)',linhas,'Linha')+tabela('cs-colunas','Por coluna (dias sem comprar)',cols,'Coluna')+'</div>'+
-    '<p class="nota">Só aparecem na lista os clientes parados há mais de 90 dias (colunas R1 a R3). Recuperável = clientes da lista × R$ por cliente do grupo; as faixas da estimativa estão em “As 3 ondas”.</p>';
+    '<p class="nota">Só aparecem na lista os clientes parados há mais de 90 dias (colunas R1 a R3). Referência = clientes da lista × R$ por cliente do grupo; as faixas da estimativa estão em “As 3 ondas”.</p>';
   return '<section class="card" id="cs-linhas-col">'+h+'</section>';
 }
 function gradeLote(l){
   var cel={},tot=0,f,r;for(f=1;f<=5;f++)for(r=1;r<=5;r++)cel[f+'|'+r]=0;
   CUR.lista.forEach(function(x){if(!casa(x)||!ehLote(l.id,x))return;cel[x[3]+'|'+x[4]]+=x[5];tot+=x[5];});
   var rc=0;for(var k in cel){var p=k.split('|'),sg=GRADE[+p[0]][+p[1]];if(REC[sg])rc+=cel[k]*REC[sg].c;}
-  var h='<div class="lote" data-lote="'+esc(l.id)+'" data-n="'+dn(tot)+'" data-central="'+(tot>=3?Math.round(rc):0)+'"><h3 class="sec" '+gvAttr({lote:l.id,lista:1,t:esc(l.nome),s:cn(tot)+' clientes'})+'>'+esc(l.nome)+' · '+cn(tot)+' clientes'+(tot>=3?', '+(filtroAtivo()?'~':'')+compacto(rc)+' recuperável':'')+'</h3><p class="sub">'+esc(l.regra)+'</p>'+
+  var h='<div class="lote" data-lote="'+esc(l.id)+'" data-n="'+dn(tot)+'" data-central="'+(tot>=3?Math.round(rc):0)+'"><h3 class="sec" '+gvAttr({lote:l.id,lista:1,t:esc(l.nome),s:cn(tot)+' clientes'})+'>'+esc(l.nome)+' · '+cn(tot)+' clientes'+(tot>=3?', '+(filtroAtivo()?'~':'')+compacto(rc)+' de referência':'')+'</h3><p class="sub">'+esc(l.regra)+'</p>'+
     '<div class="scroll"><table class="gd"><thead><tr><th>Linha</th>'+[1,2,3,4,5].map(function(r){return '<th>'+RLAB[r][1]+'</th>';}).join('')+'<th>Total</th></tr></thead><tbody>';
   for(f=5;f>=1;f--){
     var s=0;for(r=1;r<=5;r++)s+=cel[f+'|'+r];
@@ -885,7 +920,7 @@ function gradeLote(l){
 function htmlLotes(){
   var L=DATA.rfm.lotes;if(!L||!L.length)return '';
   var uni=0;CUR.lista.forEach(function(x){if(casa(x)&&(ehLote('washington_f5f4',x)||ehLote('anapolis',x)))uni+=x[5];});
-  var h='<h2>Lote 1 por célula da matriz '+tip('lote')+'</h2><p class="sub">Quantos clientes da lista do Paulo caem em cada célula, para cada parte do primeiro lote'+(filtroAtivo()?', dentro do filtro atual':'')+'. Contagens, com o R$ recuperável estimado no título.</p><div class="duas">'+L.map(gradeLote).join('')+'</div>';
+  var h='<h2>Lote 1 por célula da matriz '+tip('lote')+'</h2><p class="sub">Quantos clientes da lista do Paulo caem em cada célula, para cada parte do primeiro lote'+(filtroAtivo()?', dentro do filtro atual':'')+'. Contagens, com o R$ de referência conservadora no título.</p><div class="duas">'+L.map(gradeLote).join('')+'</div>';
   h+='<p class="nota" id="cs-lote-uniao">Juntando as duas partes são <b>'+cn(uni)+'</b> clientes diferentes (alguns estão nas duas).</p>';
   return '<section class="card" id="cs-lotes">'+h+'</section>';
 }
@@ -896,10 +931,10 @@ function htmlOndas(){
     var ss=DATA.rfm.ondas_segmentos.filter(function(s){return s.onda===o;}),n=0,c=0,b=0,a=0;
     ss.forEach(function(s){var q=t.porSeg[s.seg].l;n+=q;c+=q*REC[s.seg].c;b+=q*REC[s.seg].b;a+=q*REC[s.seg].a;});
     h+='<div class="onda" data-onda="'+o+'" data-n="'+dn(n)+'" data-central="'+(n>=3?Math.round(c):0)+'"><h3 '+gvAttr({onda:o,lista:1,t:'Onda '+o+' · '+esc(ONDA_TXT[o][0]),s:cn(n)+' clientes da lista'})+'>Onda '+o+' · '+esc(ONDA_TXT[o][0])+'</h3><p class="why">'+esc(ONDA_TXT[o][1])+'</p>'+
-      '<div class="big">'+(n>=3?(af?'~':'')+compacto(c):'<3')+'</div><p class="fx">recuperável em 90 dias'+(n>=3?', faixa '+compacto(b)+' a '+compacto(a):'')+'</p>'+
+      '<div class="big">'+(n>=3?(af?'~':'')+compacto(c):'<3')+'</div><p class="fx">referência conservadora em 90 dias'+(n>=3?', faixa '+compacto(b)+' a '+compacto(a):'')+'</p>'+
       '<p><b>'+cn(n)+'</b> clientes</p><ul>'+ss.map(function(s){return '<li><span><i class="dot" style="background:'+SEG[s.seg].c+'"></i>'+esc(SEG[s.seg].n)+'</span><span>'+cn(t.porSeg[s.seg].l)+'</span></li>';}).join('')+'</ul></div>';
   });
-  return '<section class="card" id="cs-ondas">'+h+'</div><p class="nota">Recuperável = taxa de volta de cada grupo nos testes passados × valor esperado de compra do cliente. É uma faixa, não uma promessa.</p>'+htmlTaxas()+'</section>';
+  return '<section class="card" id="cs-ondas">'+h+'</div>'+htmlPiso()+'<p class="nota">Referência conservadora = taxa de volta espontânea de cada grupo nos testes passados × valor esperado de compra do cliente. É uma faixa, não uma promessa.</p>'+htmlTaxas()+'</section>';
 }
 
 // ---------- INADIMPLENTES (06/12/2026) ----------
@@ -1048,11 +1083,11 @@ function htmlRotas(){
   var h='<h2>Rotas de visita em dezembro</h2><p class="sub">Rota = conjunto de cidades com data de visita; entram todas as lojas das cidades, de qualquer representante. As listas do Paulo seguem a agenda: ele liga antes e combina o pedido e o horário com quem visita. Clique numa cidade para filtrar a página inteira; “Ver as lojas” abre a gaveta (precisa da senha).</p><div class="rotas" id="cs-rotas-grid">';
   ROTAS.forEach(function(r){
     var ps=r.por_status||{},on=FILT.rota.indexOf(r.k)>=0;
-    h+='<div class="rota" data-rota="'+esc(r.k)+'" data-n="'+dn(r.n_negocios_paulo)+'"><h3>'+esc(r.nome)+'</h3><div class="per">'+esc(r.periodo)+(r.quem?' · visita de '+esc(r.quem):'')+'</div>'+
+    h+='<div class="rota" data-rota="'+esc(r.k)+'" data-n="'+dn(r.n_negocios_paulo)+'"><h3>'+esc(r.nome)+'</h3><div class="per">'+esc(r.periodo)+' · representante: <b>'+esc(quemRota(r))+'</b>'+'</div>'+
       (function(){var v=vendasDaRota(r.k),sem=(v.passou===null||v.comprou===null),tx=sem?'resultados por rota: com a senha':nfs(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nfs(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(sem||v.passou||v.comprou||v.vendeu?'':' zero')+'"'+(sem?'':' data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"')+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
       (function(){var ni=inadDaRota(r.k);if(ni===null)return '<div class="inadr zero" id="cs-inadr-nulo-'+esc(r.k)+'">Inadimplentes no caminho: com a senha</div>';var lbl=ni==='<3'?'menos de 3':nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
       '<div class="cids" role="group" aria-label="Cidades da '+esc(r.nome)+'">'+r.cidades.map(function(c,i){var k=r.cidades_k[i];var tem=CIDK.indexOf(k)>=0;return tem?chipBtn('cidade',k,c):'<span class="fc" aria-disabled="true" title="Sem cliente na carteira">'+esc(c)+'</span>';}).join('')+'</div>'+
-      '<div class="nums"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
+      '<div class="nums" data-ir="#cs-rotas"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
       (ps.perdido?'<div><small>Perdidos</small><b>'+cn(ps.perdido)+'</b></div>':'')+(ps.outro?'<div><small>Outro estado</small><b>'+cn(ps.outro)+'</b></div>':'')+
       (r.n_ativos_representante!=null?'<div><small>Ativos (o representante atende)</small><b>'+cn(r.n_ativos_representante)+'</b></div>':'')+'</div>'+
       (r.listas_hoje&&r.listas_hoje.length?'<p class="listas">Lista(s) na Hoje: '+r.listas_hoje.map(esc).join(' · ')+'</p>':'')+(r.nota?'<p class="sub">'+esc(r.nota)+'</p>':'')+
@@ -1088,7 +1123,7 @@ function htmlFiltros(){
      '<div class="fcs" style="margin-top:8px" role="group" aria-label="Dias sem comprar (R)">'+[1,2,3,4,5].map(function(r){return chipBtn('r',String(r),RLAB[r][1]);}).join('')+'</div>'+
      '<span class="fl n2">Onda '+tip('onda')+'</span><div class="fcs" role="group" aria-label="Onda">'+['1','2','3'].map(function(o){return chipBtn('onda',o,'Onda '+o);}).join('')+'</div></div>';
   h+='<div class="fg"><span class="fl">Estado</span><div class="fcs" role="group" aria-label="Estado">'+CUBO.ufs.map(function(u){return chipBtn('uf',u,u);}).join('')+'</div>'+
-     (ROTAS.length?'<span class="fl n2">Rota de visita (conjunto de cidades com data)</span><div class="fcs" role="group" aria-label="Rota de visita" id="cs-f-rota">'+ROTAS.map(function(r){return chipBtn('rota',r.k,r.nome+' · '+r.periodo);}).join('')+'</div>':'')+'</div>';
+     (ROTAS.length?'<span class="fl n2">Rota de visita (conjunto de cidades com data)</span><div class="fcs" role="group" aria-label="Rota de visita" id="cs-f-rota">'+ROTAS.map(function(r){return chipBtn('rota',r.k,r.nome+' · '+r.periodo+' · '+quemRota(r)+' (representante)');}).join('')+'</div>':'')+'</div>';
   h+='<div class="fg"><span class="fl">Cidade</span><input type="search" id="cs-cid-q" class="busca" placeholder="Buscar cidade" aria-label="Buscar cidade" autocomplete="off"><div id="cs-cid-sel" class="fcs sel"></div><div id="cs-cid-lista" class="lista-cid" role="group" aria-label="Cidades"></div></div>';
   h+='<div class="fg"><span class="fl">Grupo (segmento)</span><div class="fcs" role="group" aria-label="Segmento">'+SEGS.map(function(s){return '<button type="button" class="fc" data-dim="seg" data-val="'+s.k+'" aria-pressed="'+(FILT.seg.indexOf(s.k)>=0)+'"><i class="dot" style="background:'+s.c+'"></i>'+esc(s.n)+'</button>';}).join('')+'</div></div>';
   return h+'</div>';
@@ -1143,6 +1178,22 @@ function barra(){
   var bt=document.getElementById('cs-limpar');if(bt)bt.disabled=!af;
 }
 
+var OPEN_SEC={};   // secoes recolhiveis abertas pelo usuario (sobrevivem aos filtros)
+var RECOLHER=[['cs-lotes','Quantos clientes da lista caem em cada célula, por parte do primeiro lote'],['cs-ondas','As 3 ondas, a referência conservadora e o piso histórico'],['cs-segmentos','Clientes por grupo e quantos estão na lista'],
+  ['cs-linhas-col','A carteira somada por linha (compras) e por coluna (dias sem comprar)'],['cs-comparar','Carteira, parados e referência de cada representante; top 10 cidades'],['cs-fluxo','Movimento de clientes entre grupos, mês a mês'],
+  ['cs-cobertura','De onde vêm representante, cidade e estado'],['cs-limites','Como ler os números, limites e fontes']];
+function recolherSecoes(){
+  RECOLHER.forEach(function(p){
+    var el=document.getElementById(p[0]);if(!el||el.tagName==='DETAILS')return;
+    var d=document.createElement('details');d.className=el.className+' rec';d.id=el.id;if(OPEN_SEC[el.id])d.open=true;
+    var h=el.querySelector('h2'),sm=document.createElement('summary');
+    if(h){sm.appendChild(h);}
+    var r=document.createElement('span');r.className='rec-r';r.textContent=p[1];sm.appendChild(r);d.appendChild(sm);
+    var c=document.createElement('div');c.className='rec-c';while(el.firstChild)c.appendChild(el.firstChild);d.appendChild(c);
+    el.parentNode.replaceChild(d,el);
+  });
+}
+function abrirSecao(el){var d=el&&el.closest&&el.closest('details.rec');if(d&&!d.open){d.open=true;OPEN_SEC[d.id]=true;}}
 function render(){
   var r=DATA.rfm;
   document.getElementById('cs-chips').innerHTML='<span class="chip dt" id="cs-dados-ate">Dados até '+dmy(r.dados_ate)+'</span><span class="chip" id="cs-chip-lojas">'+(DET?'Lojas visíveis ('+nf.format(DET.clientes.length)+')':(DATA.detalhe_cifrado?'Só números: entre com a senha para ver as lojas':'Só números agregados'))+'</span><span class="chip">Carteira GO/DF</span>'+(INAD?'<span class="chip" id="cs-chip-inad">Inadimplência: planilha de '+dmyIso(INAD.planilha_data)+'</span>':'')+(DATA.rotas&&DATA.rotas.atualizado_em?'<span class="chip" id="cs-chip-gerada">Página gerada em '+esc(dmyHora(DATA.rotas.atualizado_em))+'</span>':'');
@@ -1152,6 +1203,8 @@ function render(){
   document.getElementById('cs-main').innerHTML=LM?(htmlMatriz()+htmlRotas()+htmlInad()+htmlLimites())
     :(htmlMatriz()+htmlRotas()+htmlInad()+htmlLotes()+htmlOndas()+htmlFunil()+htmlSegmentos()+htmlLinhas()+htmlComparar()+htmlFluxo()+htmlComecar()+htmlCobertura()+htmlAviso()+htmlLimites());
   faixaLogin();
+  var au=document.getElementById('cs-atualizado');if(au&&DATA.rotas&&DATA.rotas.atualizado_em)au.innerHTML='<b>Raio-x ao vivo.</b> Atualizado em '+esc(dmyHora(DATA.rotas.atualizado_em).replace(' ',' às '))+' (Agendor e planilha do financeiro de '+(INAD?dmyIso(INAD.planilha_data):'-')+').';
+  recolherSecoes();
   Array.prototype.forEach.call(document.querySelectorAll('#cs-indice a'),function(a){a.hidden=!document.querySelector(a.getAttribute('href'));});
   var cr=document.getElementById('cs-copiar-rep');if(cr)cr.hidden=!DET;
   sincFiltros();barra();marcarClicaveis();renderGaveta();
@@ -1180,9 +1233,12 @@ function mostrarTip(el){
 }
 function esconderTip(){if(tipBox)tipBox.style.display='none';}
 function ligar(){
+  document.addEventListener('toggle',function(e){var d=e.target;if(d&&d.classList&&d.classList.contains('rec'))OPEN_SEC[d.id]=d.open;},true);
   document.addEventListener('click',function(e){
+    var ir=e.target.closest&&e.target.closest('[data-ir]');
+    if(ir&&!(DET&&ir.hasAttribute('data-gv'))&&!e.target.closest('a,button,.tip')){var al=document.querySelector(ir.getAttribute('data-ir'));if(al){abrirSecao(al);if(al.scrollIntoView)al.scrollIntoView({behavior:'smooth',block:'start'});return;}}
     var ia=e.target.closest&&e.target.closest('#cs-indice a');
-    if(ia){e.preventDefault();var al=document.querySelector(ia.getAttribute('href'));if(al&&al.scrollIntoView)al.scrollIntoView({behavior:'smooth',block:'start'});return;}
+    if(ia){e.preventDefault();var al=document.querySelector(ia.getAttribute('href'));abrirSecao(al);if(al&&al.scrollIntoView)al.scrollIntoView({behavior:'smooth',block:'start'});return;}
     var tp=e.target.closest&&e.target.closest('.tip');
     if(tp){e.preventDefault();mostrarTip(tp);return;}
     esconderTip();
@@ -1356,6 +1412,12 @@ function faixaMotivo(x){
   if(x.status!=='segurado'&&x.status!=='segurado_inadimplente')return '';
   return '<div class="gv-faixa mot" data-motivo="1"><b>Segurado: não trabalhar agora.</b> '+esc(x.motivo||'motivo não registrado')+'</div>';
 }
+function faixaNotas(x){   // ficha: notas do negocio no Agendor (so na camada cifrada), em ordem cronologica
+  if(!x.dealId&&!(x.vendeu&&x.vendeu.dealId))return '';
+  if(x.notas===null||x.notas===undefined)return '<div class="gv-notas sem" data-notas="nao-lidas">Notas: não lidas nesta atualização.</div>';
+  if(!x.notas.length)return '<div class="gv-notas sem" data-notas="0">Notas: nenhuma nota nos últimos 30 dias (o Agendor só deixa ler esse período).</div>';
+  return '<details class="gv-notas" data-notas="'+x.notas.length+'"><summary>Notas do negócio ('+x.notas.length+')</summary><ol>'+x.notas.map(function(n){return '<li><b>'+esc(n.q)+'</b> · '+esc(n.quem||'sistema')+' · <span class="mut">'+esc(n.tipo)+(n.deal==='venda'?' (negócio da venda)':'')+'</span><br>'+esc(n.t)+'</li>';}).join('')+'</ol></details>';
+}
 function faixaResultado(x){
   var h='';
   if(x.vendeu)h+='<div class="gv-faixa venda" data-venda="vendeu"><b>Vendeu</b> · '+esc(fechouTxt(x))+' · '+esc(x.vendeu.data)+' · '+brl2(x.vendeu.valor)+(x.vendeu.funil?' · funil '+esc(x.vendeu.funil):'')+'</div>';
@@ -1380,7 +1442,7 @@ function itemLoja(x){
   if(rotaDaLoja(x))meta.push(esc(nomeRota(rotaDaLoja(x))));
   if(x.lote&&!x.lista)meta.push(esc(x.lote));
   var acoes=x.dealId?'<a class="pri" href="https://projetojlbv.com.br/hoje/paulo/#lead='+esc(x.dealId)+'" target="_blank" rel="noopener">Abrir na Hoje</a><a href="https://beta.agendor.com.br/funnels/916712?dealId='+esc(x.dealId)+'" target="_blank" rel="noopener">Agendor</a>':'<span class="sem">Sem negócio no Agendor</span>';
-  return '<li data-id="'+esc(x.id)+'" data-deal="'+esc(x.dealId||'')+'" data-st="'+esc(x.status)+'"><div class="gv-nome">'+esc(x.nome)+' <span class="gv-st" data-st="'+esc(x.status)+'">'+esc(st)+'</span>'+(x.vendeu?' <span class="sit vendeu">Vendeu</span>':'')+'</div><div class="gv-meta">'+meta.map(function(m){return '<span>'+m+'</span>';}).join('')+'</div>'+faixaInad(x)+faixaMotivo(x)+faixaResultado(x)+'<div class="gv-acoes">'+acoes+'</div></li>';
+  return '<li data-id="'+esc(x.id)+'" data-deal="'+esc(x.dealId||'')+'" data-st="'+esc(x.status)+'"><div class="gv-nome">'+esc(x.nome)+' <span class="gv-st" data-st="'+esc(x.status)+'">'+esc(st)+'</span>'+(x.vendeu?' <span class="sit vendeu">Vendeu</span>':'')+'</div><div class="gv-meta">'+meta.map(function(m){return '<span>'+m+'</span>';}).join('')+'</div>'+faixaInad(x)+faixaMotivo(x)+faixaResultado(x)+faixaNotas(x)+'<div class="gv-acoes">'+acoes+'</div></li>';
 }
 function renderGaveta(soLista){
   var g=document.getElementById('cs-gaveta'),v=document.getElementById('cs-veu');if(!g||!v)return;
