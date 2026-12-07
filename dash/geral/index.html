@@ -752,6 +752,7 @@ footer strong{color:#fff}
     <button class="ochip" data-s="1007805" onclick="setSdrFiltro(this)">Paulo</button>
     <button class="ochip" data-s="outros" onclick="setSdrFiltro(this)">Sem SDR</button>
   </div>
+  <div id="sdr-nota" style="flex-basis:100%;text-align:center;font-size:12px;font-weight:600;color:var(--muted)"></div>
 </div>
 
 <div id="period-bar">
@@ -3275,6 +3276,7 @@ async function loadData(force, silent) {
     refreshSdrIfActive_();
     refreshRfmIfActive_();
     refreshCsIfActive_();
+    sdrNotaAtualiza_();
     refreshAdsHierarchyIfActive_();
     refreshGa4IfActive_();
     refreshBiaIfActive_();
@@ -3432,6 +3434,11 @@ function setSdrFiltro(btn) {
   btn.classList.add('active');
   _sdrFiltro = btn.dataset.s || 'todos';
   if (_rawDeals) loadData(false);
+}
+function sdrNotaAtualiza_() {
+  const x = el('sdr-nota'); if (!x || !window.CS || !_rawDeals || !_data || !_data.period) return;
+  const c = CS.cobertura(_rawDeals, { from: _data.period.from, to: _data.period.to });
+  x.textContent = 'SDR ligado pelo nome do negócio (aproximado) · ' + c.ligados + ' de ' + c.total + ' ganhos com SDR identificado';
 }
 function sdrSegMostrar_(view) { const x = el('sdr-seg'); if (x) x.style.display = (view === 'vendas' || view === 'ltv') ? '' : 'none'; }
 // Sucesso do Cliente (07/12/2026): lê o MESMO _rawDeals (zero fonte nova, zero escrita); cs.js desenha.
@@ -6999,7 +7006,7 @@ function openWonModal() {
   // 07/12: vendas diretas do Paulo entram na lista com a etiqueta no lugar do representante (não entram em _data: ranking/funil/rosca ficam puros)
   const vds = (_vdVendas_ || []).map(x => Object.assign({}, x, { rep: 'venda direta · Paulo' }));
   const deals = _data.recentWon.concat(vds).sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)));
-  el('modal-title').textContent = 'Negócios Ganhos · ' + deals.length;
+  el('modal-title').textContent = 'Negócios Ganhos · ' + _data.recentWon.length + (vds.length ? ' + ' + vds.length + (vds.length === 1 ? ' venda direta' : ' vendas diretas') : '');
   el('modal-body').innerHTML = deals.length === 0
     ? '<div class="modal-empty">Nenhum negócio ganho no período</div>'
     : deals.map(d => mdealRow(d, { dotColor: 'var(--green)', valColor: '#15803d', date: d.closedAt, noStaleFrozen: true })).join('');
@@ -7105,6 +7112,7 @@ function escJsAttr_(s) {
 
 function showErr(msg) {
   window.__lbErr = String(msg || 'erro');
+  try { refreshCsIfActive_(); } catch (e) {} // 07/12: aba Sucesso sai do 'carregando…' e mostra erro + Tentar de novo
   const b = el('err-banner');
   /* QA 30/10: mensagem em portugues simples + botao Tentar de novo (antes so o texto tecnico "ponte HTTP 500", sem acao) */
   const m = String(msg || '').replace(/^Erro ao carregar:\s*/i, '');

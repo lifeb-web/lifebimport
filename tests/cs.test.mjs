@@ -48,6 +48,17 @@ test("ligação por nome: respeita a data (venda criada antes da qualificação 
   const noDia = d({ title: "Loja A", created_at: "2026-12-03T10:00:00Z" }); assert.equal(CS.sdrDe(noDia, idx), P, "1 dia antes ainda liga");
   const doisDias = d({ title: "Loja A", created_at: "2026-12-02T10:00:00Z" }); assert.equal(CS.sdrDe(doisDias, idx), null);
 });
+test("ligação: janela de 90 dias após a qualificação; datas em dd/mm/aaaa; dono SDR rotulado", () => {
+  const idx = CS.indice(todas);
+  assert.equal(CS.sdrDe(d({ title: "Loja A", created_at: "2027-03-01T10:00:00Z" }), idx), P, "dentro dos 90 dias");
+  assert.equal(CS.sdrDe(d({ title: "Loja A", created_at: "2027-03-05T10:00:00Z" }), idx), null, "criada mais de 90 dias depois");
+  assert.equal(CS.sdrDe(d({ title: "Loja A", created_at: "2027-03-05T10:00:00Z", owner_id: F }), idx), F, "sem ligação vale o dono SDR");
+  assert.equal(CS.sdrDe(d({ title: "Loja A", created_at: "2026-12-30T10:00:00Z" }), idx), P);
+  const v = d({ title: "Loja A", funnel_id: "909368", owner_id: P, owner_name: "Paulo Ricardo", value: 3100, created_at: "2026-12-04T19:50:00Z", end_time: "2026-12-05T15:00:00Z" });
+  const r = CS.calc([sdrA, v], per); assert.equal(r.via.porRep[0].rep, "Paulo Ricardo (SDR, dono do negócio)");
+  const h = CS.html(r, null, { rotulo: "x" }); assert.match(h, /fora do funil dele; conta como reposição/); assert.match(h, /05\/12\/2026/);
+  assert.deepEqual(CS.cobertura(todas, per), { ligados: 1, total: 1 });
+});
 test("ligação usa o qualificado mais recente antes da criação quando há dois SDRs com o mesmo nome", () => {
   const a = d({ title: "Loja Z", funnel_id: "916712", owner_id: F, end_time: "2026-09-01T00:00:00Z" });
   const b = d({ title: "Loja Z", funnel_id: "916712", owner_id: P, end_time: "2026-11-01T00:00:00Z" });

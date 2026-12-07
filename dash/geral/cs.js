@@ -25,6 +25,7 @@
     funisVenda: ['890331', '909368'],
     minValor: 10,
     tolDias: 1,
+    janelaDias: 90,               // venda só liga ao qualificado se foi criada até 90 dias depois da qualificação
     urlNegocio: 'https://web.agendor.com.br/sistema/negocios/historico.php?id=',
     urlPaginaCs: 'https://projetojlbv.com.br/dash/cs/'
   };
@@ -84,6 +85,7 @@
     c.forEach(function (q) {
       if (!q.data) return;
       if (criada && criada < addDias(q.data, -CFG.tolDias)) return;
+      if (criada && criada > addDias(q.data, CFG.janelaDias)) return;
       if (!best || q.data > best.data) best = q;
     });
     return best;
@@ -147,7 +149,7 @@
         if (!l || l.sdr !== CFG.paulo) return;
         vendasLigadas[l.id] = 1;
         var dv = dataEvento(d);
-        if (noPer(dv, per)) via.push({ id: d.id, titulo: d.title || ('Negócio ' + d.id), data: dv, valor: valorDe(d), rep: d.owner_name || 'Sem dono', funil: f, qualificadoEm: l.data });
+        if (noPer(dv, per)) via.push({ id: d.id, titulo: d.title || ('Negócio ' + d.id), data: dv, valor: valorDe(d), rep: (d.owner_name || 'Sem dono') + (CFG.sdrs[o] ? ' (SDR, dono do negócio)' : ''), repSdr: !!CFG.sdrs[o], funil: f, qualificadoEm: l.data });
       }
     });
     var porRepM = {};
@@ -173,6 +175,17 @@
     };
   }
 
+  // quantos ganhos de venda (Arena/Pós-venda/Reativação, >= R$ 10) do período têm SDR identificado
+  function cobertura(rows, per) {
+    var idx = indice(rows), lig = 0, tot = 0;
+    (rows || []).forEach(function (d) {
+      if (CFG.funisVenda.indexOf(String(d.funnel_id)) < 0 || d.status !== 'won' || valorDe(d) < CFG.minValor) return;
+      if (!noPer(dataEvento(d), per)) return;
+      tot++; if (sdrDe(d, idx)) lig++;
+    });
+    return { ligados: lig, total: tot };
+  }
+
   // ---------- desenho ----------
   var CSS = [
     '.cs-root{display:flex;flex-direction:column;gap:12px;padding:12px 14px 24px;font-family:var(--font,Montserrat,sans-serif);color:var(--text,#1a1626)}',
@@ -193,6 +206,7 @@
     '.cs-bar i{display:block;height:9px;border-radius:5px;background:var(--o2,#9260c8);min-width:3px}',
     '.cs-bar .l{width:150px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.cs-bar .n{font-variant-numeric:tabular-nums;color:var(--muted,#6b6484)}',
+    '.cs-sc{overflow-x:auto;min-width:0}.cs-card{min-width:0}',
     '.cs-tab{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}',
     '.cs-tab th{font-size:12px;text-align:left;color:var(--muted,#6b6484);font-weight:800;padding:3px 4px}',
     '.cs-tab td{padding:5px 4px;border-top:1px solid var(--border,#eae7f2);font-weight:700;vertical-align:top}',
@@ -214,7 +228,7 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function money(v) { return 'R$ ' + (v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  function ddmm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
+  function ddmm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
   function num1(v) { return v == null ? '—' : String(v).replace('.', ','); }
   function seta(a, b) {
     if (b == null) return '';
@@ -254,20 +268,21 @@
     h += '<div class="cs-card"><div class="cs-lab">Vendas via representante, por representante</div>';
     if (!r.via.n) h += '<div class="cs-vazio">Nenhuma venda via representante no período (0).</div>';
     else {
-      h += '<table class="cs-tab"><tr><th>Representante</th><th class="r">Vendas</th><th class="r">R$</th></tr>';
+      if (r.via.lista.some(function (x) { return x.repSdr; })) h += '<div class="cs-sub">Negócio fechado pelo SDR fora do funil dele; conta como reposição.</div>';
+      h += '<div class="cs-sc"><table class="cs-tab"><tr><th>Representante</th><th class="r">Vendas</th><th class="r">R$</th></tr>';
       r.via.porRep.forEach(function (x) { h += '<tr><td>' + esc(x.rep) + '</td><td class="r">' + x.n + '</td><td class="r">' + money(x.valor) + '</td></tr>'; });
-      h += '</table><table class="cs-tab"><tr><th>Dia</th><th>Loja</th><th class="r">R$</th></tr>';
+      h += '</table></div><div class="cs-sc"><table class="cs-tab"><tr><th>Dia</th><th>Loja</th><th class="r">R$</th></tr>';
       r.via.lista.forEach(function (x) { h += '<tr><td>' + ddmm(x.data) + '</td><td>' + link(x.id, x.titulo) + ' <span class="cs-sub">' + esc(x.rep) + '</span></td><td class="r">' + money(x.valor) + '</td></tr>'; });
-      h += '</table>';
+      h += '</table></div>';
     }
     h += '</div>';
     h += '<div class="cs-card"><div class="cs-lab">Qualificados e vendas diretas do período</div>';
     var lista = r.qualificados.lista.map(function (x) { return { id: x.id, titulo: x.titulo, data: x.data, valor: x.valor, vd: false }; }).concat(r.vd.lista).sort(function (a, b) { return a.data < b.data ? 1 : (a.data > b.data ? -1 : 0); });
     if (!lista.length) h += '<div class="cs-vazio">Nenhum qualificado nem venda direta no período (0).</div>';
     else {
-      h += '<table class="cs-tab"><tr><th>Dia</th><th>Loja</th><th class="r">R$</th></tr>';
+      h += '<div class="cs-sc"><table class="cs-tab"><tr><th>Dia</th><th>Loja</th><th class="r">R$</th></tr>';
       lista.forEach(function (x) { h += '<tr><td>' + ddmm(x.data) + '</td><td>' + link(x.id, x.titulo) + (x.vd ? '<span class="cs-tag">venda direta · Paulo</span>' : ' <span class="cs-sub">qualificado</span>') + '</td><td class="r">' + money(x.valor) + '</td></tr>'; });
-      h += '</table>';
+      h += '</table></div>';
     }
     h += '</div></div>';
 
@@ -296,13 +311,8 @@
       var r = calc(rows, { from: per.from, to: per.to });
       var pp = ST.getPrev ? ST.getPrev() : null;
       var prev = pp ? calc(rows, pp) : null;
-      var idx = indice(rows), lig = 0, tot = 0;
-      rows.forEach(function (d) {
-        if (CFG.funisVenda.indexOf(String(d.funnel_id)) < 0 || d.status !== 'won' || valorDe(d) < CFG.minValor) return;
-        var dv = dataEvento(d); if (!noPer(dv, r.per)) return;
-        tot++; if (sdrDe(d, idx)) lig++;
-      });
-      ST.root.innerHTML = html(r, prev, { rotulo: per.label, cobertura: { ligados: lig, total: tot }, atrasado: ST.getAtrasado ? ST.getAtrasado() : false });
+      var cob = cobertura(rows, r.per);
+      ST.root.innerHTML = html(r, prev, { rotulo: per.label, cobertura: cob, atrasado: ST.getAtrasado ? ST.getAtrasado() : false });
     } catch (e) {
       ST.root.innerHTML = '<div class="cs-erro">Erro ao montar a aba: ' + esc(e && e.message) + '</div>';
       if (typeof console !== 'undefined') console.error('CS render', e);
@@ -311,7 +321,7 @@
   function activate() { render(); }
   function retry() { if (ST && ST.retry) ST.retry(); }
 
-  var API = { CFG: CFG, norm: norm, ehVendaDireta: ehVendaDireta, dataEvento: dataEvento, indice: indice, ligar: ligar, sdrDe: sdrDe, filtraSdr: filtraSdr, contaPorSdr: contaPorSdr, calc: calc, html: html, init: init, render: render, activate: activate, retry: retry };
+  var API = { CFG: CFG, norm: norm, ehVendaDireta: ehVendaDireta, dataEvento: dataEvento, indice: indice, ligar: ligar, sdrDe: sdrDe, filtraSdr: filtraSdr, contaPorSdr: contaPorSdr, cobertura: cobertura, calc: calc, html: html, init: init, render: render, activate: activate, retry: retry };
   w.CS = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

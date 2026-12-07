@@ -1082,6 +1082,7 @@ body.tv-grande .rv-k-val{font-size:19px}
       <button class="ochip" data-s="1007805" onclick="setSdrFiltro(this)">Paulo</button>
       <button class="ochip" data-s="outros" onclick="setSdrFiltro(this)">Sem SDR</button>
     </div>
+    <div id="sdr-nota" style="font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap;line-height:1.1"></div>
   </div>
 
   <div class="h-center">
@@ -1140,7 +1141,7 @@ body.tv-grande .rv-k-val{font-size:19px}
       </div>
       <div class="hero-repo-row" id="hero-repo-row" style="display:none">
         <span class="hero-repo-item">+ Reposições <b id="hero-repo-val">—</b></span>
-        <span class="hero-repo-item" id="hero-vd-item" title="Venda direta do Paulo (SDR de Sucesso do Cliente), fora do ranking e da rosca">+ Venda direta Paulo <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
+        <span class="hero-repo-item" id="hero-vd-item" title="Venda direta do Paulo (SDR de Sucesso do Cliente), fora do ranking e da rosca">+ Venda direta · Paulo <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
         <span class="hero-repo-item hero-repo-total">Total <b id="hero-repo-total-val">—</b></span>
       </div>
     </div>
@@ -4975,6 +4976,7 @@ function cpSelectDay(iso) {
 }
 
 function showErr(msg) {
+  try { window.__lbErr = String(msg || 'erro'); refreshCsIfActive_(); } catch (e) {} // 07/12: aba Sucesso mostra erro + Tentar de novo
   // telão fica com a sala toda olhando — banner grande de erro "rouba atenção"
   // à toa pra falha que na maioria das vezes é passageira (rate limit, API
   // instável) e some sozinha no próximo ciclo do poll de fundo. Só o pontinho de status
@@ -5114,6 +5116,7 @@ async function loadData(force, silent) {
     refreshSdrIfActive_();
     refreshRfmIfActive_();
     refreshCsIfActive_();
+    sdrNotaAtualiza_();
     refreshAdsHierarchyIfActive_();
     refreshGa4IfActive_();
     refreshBiaIfActive_();
@@ -5438,6 +5441,11 @@ function setSdrFiltro(btn) {
   btn.classList.add('active');
   _sdrFiltro = btn.dataset.s || 'todos';
   if (_rawDeals) loadData(false);
+}
+function sdrNotaAtualiza_() {
+  const x = el('sdr-nota'); if (!x || !window.CS || !_rawDeals || !_data || !_data.period) return;
+  const c = CS.cobertura(_rawDeals, { from: _data.period.from, to: _data.period.to });
+  x.textContent = 'SDR ligado pelo nome do negócio (aproximado) · ' + c.ligados + ' de ' + c.total + ' ganhos com SDR identificado';
 }
 function sdrSegMostrar_(view) { const x = el('sdr-seg'); if (x) x.style.visibility = (view === 'vendas' || view === 'ltv') ? '' : 'hidden'; }
 let _sdrViewActive = false;
@@ -7666,7 +7674,7 @@ function openWonModal() {
   // 07/12: vendas diretas do Paulo entram na lista com a etiqueta no lugar do representante (não entram em _data: ranking/funil/rosca puros)
   const vds = (_vdVendas_ || []).map(x => Object.assign({}, x, { rep: 'venda direta · Paulo' }));
   const deals = _data.recentWon.concat(vds).sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)));
-  el('modal-title').textContent = 'Negócios Ganhos · ' + deals.length;
+  el('modal-title').textContent = 'Negócios Ganhos · ' + _data.recentWon.length + (vds.length ? ' + ' + vds.length + (vds.length === 1 ? ' venda direta' : ' vendas diretas') : '');
   el('modal-body').innerHTML = deals.length === 0
     ? '<div class="modal-empty">Nenhum ganho no período</div>'
     : deals.map(d => `
