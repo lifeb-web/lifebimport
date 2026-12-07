@@ -878,7 +878,22 @@ function disjuntorAberto() { return REDE.falhas >= 5; }
 function faixasAltura() { try { var b = $('faixas'); document.documentElement.style.setProperty('--faixas-h', (b ? b.offsetHeight : 0) + 'px'); } catch (e) { logFalha('l127 só ajuste visual', e); /* só ajuste visual */ } }   // 14/11: os painéis (lead, fila) começam ABAIXO das faixas de aviso: elas nunca cobrem o Fechar
 // Hoje 2.0 (Robert 14/11): a tela nunca cita o fornecedor (Agendor); só o item discreto "Ver no CRM (Agendor)". Texto que vem do servidor passa por aqui antes de aparecer.
 function semForn(t) { return typeof t === 'string' ? t.replace(/O Agendor/g, 'O sistema').replace(/Agendor/g, 'sistema') : t; }
-function faixa(id, texto, tipo, botao) { // faixa discreta e única por id (rede, versão, erro)
+// 07/12 (Robert, incidente do Felipe: 4 faixas empilhadas): os 4 estados de CONEXÃO (rede, agendor, fila, offline) viram UMA linha só ('estado'), com prioridade e texto honesto.
+// Regra de 14/11 (a tela nunca cita o fornecedor): o texto diz 'Sistema lento', não 'Agendor lento' (semForn trocaria de qualquer jeito). Avisos de AÇÃO (desfazer, erro de um lead, versão, sessão) continuam faixas próprias: são transitórios, não estado.
+var EST_IDS = { rede: 1, agendor: 1, fila: 1, offline: 1 };
+S.est = { rede: '', agendor: false, fila: false, offline: false }; S.estTxt = '';
+function estadoSet(id, texto) { S.est[id] = texto ? (id === 'rede' ? (REDE.motivo === 'rede' ? 'rede' : 'servidor') : true) : (id === 'rede' ? '' : false); estadoRender(); }
+function estadoTexto() {
+  var e = S.est; if (!e.rede && !e.agendor && !e.fila && !e.offline) return '';
+  var n = 0; try { n = lerSaida().length; } catch (x) { logFalha('estado: ler fila', x); }
+  if (e.offline || e.rede === 'rede') return 'Sem conexão: suas ações ficam guardadas aqui';
+  if (e.fila || ((e.agendor || e.rede) && n > 0)) return 'Sistema lento: suas ações estão na fila e serão feitas' + (n > 0 ? ' (' + n + (n === 1 ? ' pendente)' : ' pendentes)') : '');
+  if (e.agendor) return 'Sistema lento: mostrando o que já tinha, tentando de novo';
+  return 'Servidor instável: mostrando o que já tinha, tentando de novo';
+}
+function estadoRender() { var t = estadoTexto(); var box = $('faixas'); var vivo = !!(box && document.getElementById('fx_estado')); if (t === S.estTxt && (vivo || !t)) return; S.estTxt = t; faixa('estado', t, 'aviso'); }
+function faixa(id, texto, tipo, botao) { // faixa discreta e única por id (versão, erro, estado...)
+  if (EST_IDS[id]) { estadoSet(id, texto); return; }
   var box = $('faixas'); if (!box) return; var f = document.getElementById('fx_' + id);
   if (!texto) { if (f) { f.remove(); faixasAltura(); } return; }
   if (!f) { f = el('div', 'faixa'); f.id = 'fx_' + id; box.appendChild(f); }
@@ -939,7 +954,7 @@ async function api(path, corpo, ext, base, opt) {
 // ---------- caixa de saída persistente (ações que não puderam ser enviadas ficam guardadas e saem sozinhas, em ordem) ----------
 var SAIDA_KEY = (SH_P+'saida');
 function lerSaida() { var raw = lsGet(SAIDA_KEY); try { var a = JSON.parse(raw || 'null'); if (Array.isArray(a)) return a; } catch (e) { try { faixa('saida', 'Não consegui ler as ações guardadas neste aparelho. Se alguma não saiu, faça de novo.', 'erro'); falhaDePagina('saida ilegível: ' + (e && e.message), 'saida'); } catch (e2) { logFalha('l189 o aviso é extra; o retorno abaixo não depende dele', e2); /* o aviso é extra; o retorno abaixo não depende dele */ } } return S.saidaMem || []; }
-function gravarSaida(a) { S.saidaMem = a; if (!a.length) lsDel(SAIDA_KEY); else lsSet(SAIDA_KEY, JSON.stringify(a)); atualizarSelo(); try { if (S.canal) S.canal.postMessage({ t: 'saida' }); } catch (e) { logFalha('l190 aviso a outras abas é opcional; elas atualizam sozinhas', e); /* aviso a outras abas é opcional; elas atualizam sozinhas */ } }
+function gravarSaida(a) { S.saidaMem = a; if (!a.length) lsDel(SAIDA_KEY); else lsSet(SAIDA_KEY, JSON.stringify(a)); atualizarSelo(); try { estadoRender(); } catch (e) { logFalha('estado: render', e); } try { if (S.canal) S.canal.postMessage({ t: 'saida' }); } catch (e) { logFalha('l190 aviso a outras abas é opcional; elas atualizam sozinhas', e); /* aviso a outras abas é opcional; elas atualizam sozinhas */ } }
 // ---------- 17.6B: LIVRO LOCAL DE AÇÕES (a Hoje é um sistema independente: toda ação vale na hora do nosso lado e a sincronização é em segundo plano; o usuário nunca vê o estado velho) ----------
 // Uma entrada por ação de tarefa (concluir, adiar, criar), guardada SÓ na memória da aba (nada novo no aparelho: a fila sh_saida já existia). Estados: 'fila' (na fila adiada de 5 s ou esperando rede), 'voo' (enviada, sem resposta),
 // 'confirmada' (o servidor aceitou) e 'falhou' (recusa definitiva: deixa de valer e a tarefa reabre SÓ ela). Toda resposta de lead (e o cartão do Hoje 2.0) passa por livroLead: primeiro OBSERVA (se o servidor já mostra o efeito, a entrada vira 'obs'), depois APLICA o livro por cima do que veio.
@@ -1298,7 +1313,9 @@ function haAbertoSemConfirmar() {
   var feito = {}; itensVisiveis(S.dados).forEach(function (i) { if (i.feito || i.estado === 'feito') feito[i.dealId] = true; });
   return ids.some(function (id) { return !feito[id]; });
 }
-function iniciarPoll() { if (S.pollTimer) return; S.pollTimer = setInterval(function () { if (document.hidden || !S.token || !S.tem) return; if (!haAbertoSemConfirmar()) { clearInterval(S.pollTimer); S.pollTimer = null; return; } var ult = Number(lsGet((SH_P+'ult_poll')) || 0); if (Date.now() - ult < 8000) return; lsSet((SH_P+'ult_poll'), String(Date.now())); carregar(true, 'tarefas'); }, 10000); } // 10 s, no máximo 3 min, compartilhado entre abas (uma aba por vez)
+// 07/12 (espelho coordenado): quando o servidor manda `espelhoCoord === true` a página para de forçar o Agendor: só 'Atualizar', a volta à aba após mais de 2 min e o pós-ação pedem frescoTarefas=1; o poll com lead aberto passa de 10 s para 30 s e lê o espelho (/dados simples). Sem o sinal, tudo igual a antes.
+function espelhoCoord() { return !!(S && S.dados && S.dados.espelhoCoord === true); }
+function iniciarPoll() { if (S.pollTimer) return; var esp = espelhoCoord(); S.pollTimer = setInterval(function () { if (document.hidden || !S.token || !S.tem) return; if (!haAbertoSemConfirmar()) { clearInterval(S.pollTimer); S.pollTimer = null; return; } var esp2 = espelhoCoord(); var ult = Number(lsGet((SH_P+'ult_poll')) || 0); if (Date.now() - ult < (esp2 ? 25000 : 8000)) return; lsSet((SH_P+'ult_poll'), String(Date.now())); carregar(true, esp2 ? false : 'tarefas'); }, esp ? 30000 : 10000); } // 10 s, no máximo 3 min, compartilhado entre abas (uma aba por vez)
 
 // ---------- desenho ----------
 function visivelFunil(it) { if (it && it.dealId != null && S.ocultos[it.dealId]) return false; return S.funil === 'todos' || !it.funil || it.funil === S.funil; }
@@ -1633,7 +1650,7 @@ function frescorBlocos() { Array.prototype.forEach.call(document.querySelectorAl
 function diaBRT(ms) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); } catch (e) { logFalha('diaBRT: Intl indisponível', e); return new Date(ms - 3 * 3600000).toISOString().slice(0, 10); } }
 function idadeTxt(seg) { if (seg < 90) return seg + ' s'; var m = Math.round(seg / 60); if (m < 90) return m + ' min'; var h = Math.round(seg / 3600); if (h < 36) return h + ' h'; return Math.round(seg / 86400) + ' dias'; } // nunca 'há 2880 min'
 function tickRelogio() {
-  S.tk = (S.tk || 0) + 1; if (S.tk % 15 === 1) frescorBlocos(); if (S.versaoNova && S.tk % 10 === 0) decideVersao(); if (S.atualizaPendente && S.tk % 5 === 0) tetoAtualiza();
+  S.tk = (S.tk || 0) + 1; try { if (S.estTxt || S.est.rede || S.est.agendor || S.est.fila || S.est.offline) estadoRender(); } catch (e) { logFalha('estado: relógio', e); } if (S.tk % 15 === 1) frescorBlocos(); if (S.versaoNova && S.tk % 10 === 0) decideVersao(); if (S.atualizaPendente && S.tk % 5 === 0) tetoAtualiza();
   if (S.trunc && S.dados && S.dados.truncado && !S.trunc.tm && S.trunc.desde) truncadoArma(); // leitura que falhou não desenha: sem isto a nova tentativa de lista truncada morreria
   var b = partesBRT(); $('relogio').textContent = hh(b.h) + ':' + hh(b.m);
   var a = $('atualizado');
@@ -1776,7 +1793,7 @@ function agendar() {
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) { S.ocultoDesde = Date.now(); if (S.token) processarSaida({ keepalive: true, agora: true }); return; }
   if (S.token) { if (S.versaoNova) decideVersao(); verificarVersao(); processarSaida({ agora: true }); }
-  if (S.token && S.tem && S.ocultoDesde && Date.now() - S.ocultoDesde >= 5000) carregarAuto('tarefas'); // voltou para a aba depois de 5 s+: confere as tarefas na hora
+  if (S.token && S.tem && S.ocultoDesde && Date.now() - S.ocultoDesde >= 5000) carregarAuto(espelhoCoord() && Date.now() - S.ocultoDesde < 120000 ? false : 'tarefas'); // voltou para a aba depois de 5 s+: confere as tarefas na hora
   if (S.token && S.tem && S.ocultoDesde && Date.now() - S.ocultoDesde >= 120000) { carregarAguardando(true); carregarPerdasCtx(); } // 27/11: voltou depois de 2 min+: confere tambem os leads esperando representante e as perdas sem contexto
   S.ocultoDesde = 0;
 });
@@ -2484,7 +2501,7 @@ async function carregarLead(L, silencioso) {
   if (j._status === 401) { sessaoCaiu('Senha não confere.'); return; }
   if (S.L !== L) return;
   if (!j.ok || !j.lead) {
-    if (L.lead) { if (!silencioso) return; setEstado(L, 'erro', 'Não consegui atualizar agora. Estou mostrando o que já tinha.', function () { carregarLead(L, false); }); return; } // com dado já na tela, nunca esconde
+    if (L.lead) { if (!silencioso) return; setEstado(L, 'erro', 'Dados deste lead de alguns instantes atrás.', function () { carregarLead(L, false); }); return; } // com dado já na tela, nunca esconde
     $('leadRodape').textContent = ''; renderCardInfo(L); var c = $('leadCorpo'); var cx = el('div', 'estado erro'); cx.setAttribute('role', 'alert'); cx.appendChild(el('span', null, msgErro(j) + ' Mostrando só o que o cartão sabe.'));
     var b = el('button', null, 'Tentar de novo'); b.type = 'button'; b.style.marginLeft = '8px'; b.onclick = function () { renderCardInfo(L); carregarLead(L, false); }; cx.appendChild(b); c.insertBefore(cx, c.firstChild); try { b.focus({ preventScroll: true }); } catch (e) { logFalha('l1221 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } return;
   }
@@ -3762,6 +3779,7 @@ desenharTopo = seguro('desenharTopo', desenharTopo); desenharControle = seguro('
 cartao = seguro('cartao', cartao, function (it) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (it && it.empresa) || 'Item')); f.appendChild(el('div', 'pas', 'Não consegui mostrar os detalhes deste item.')); return f; });
 cartaoAtrasado = seguro('cartaoAtrasado', cartaoAtrasado, function (g) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (g && g.empresa) || 'Item')); return f; });
 window.__shTeste = { mascReais: mascReais, registrarVendaDireta: registrarVendaDireta, painelVendaDireta: painelVendaDireta, rotGanho: rotGanho, vdAtiva: vdAtiva, enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
+try { Object.assign(window.__shTeste, { REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
 (async function () {
   var t = lsGet((SH_P+'tok'));
   if (t) { var ok = await entrar(t, true); if (ok) return; }
