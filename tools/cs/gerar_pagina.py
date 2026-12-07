@@ -274,20 +274,19 @@ def valida_detalhe_enc(d):
 
 
 def ok0(v):
-    return isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3)
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
 def tudo_ou_nada(partes, total):
-    """Supressao complementar das quebras PUBLICAS (por rota, cidade, celula): so se publica a quebra se TODA parte for 0 ou 3+ (inteiros; "<3" ja e falha) e o resto
-    (total - soma das partes) tambem for 0 ou 3+. Senao a quebra vira null: uma parte pequena ou o resto se deduziriam pelos totais (total 5 e uma rota 3 => outra 2).
-    por_status da rota (fila/em cadencia/...) NAO entra nesta regra: e estado da fila, nao identifica loja; o valor cru 2 de status_agendor.json segue aceito pelo mesmo motivo."""
+    """Regra de 07/12/2026 (Robert #4997/#5022): contagem de lead/loja e SEMPRE exata (0, 1, 2, ...), nunca mascarada. Aqui so se confere que cada parte e inteiro >= 0
+    e que a soma nao passa do total. A unica protecao que fica e a de R$ (minimo de 3 clientes por grupo), feita em outros pontos."""
     if not isinstance(total, int) or isinstance(total, bool) or not all(ok0(v) for v in partes):
         return False
     return ok0(total - sum(partes))
 
 
 def valida_inad(d, rotas):
-    """Agregado PUBLICO de inadimplentes (cs-rotas/2): so contagens, datas e cidades; grupos com menos de 3 viram "<3" (celula e cidade). Nenhum nome, CNPJ ou valor."""
+    """Agregado PUBLICO de inadimplentes (cs-rotas/2): so contagens, datas e cidades; contagens EXATAS (07/12). Nenhum nome, CNPJ ou valor."""
     so_chaves(d, ['planilha_data', 'planilha_hora', 'tabela_anterior_data', 'clientes_na_planilha', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir',
                   'fora_lista_paulo', 'fora_sem_cnpj_no_cadastro', 'sem_celula', 'por_celula', 'por_rota', 'por_cidade', 'fontes'], 'inadimplencia',
               ['planilha_data', 'tabela_anterior_data', 'total', 'inadimplentes', 'novos', 'regularizaram', 'a_conferir', 'fora_lista_paulo'])
@@ -307,13 +306,13 @@ def valida_inad(d, rotas):
             if k not in ks:
                 raise Erro('inadimplencia.por_rota: rota desconhecida ' + k)
         if not tudo_ou_nada(list(por_rota.values()), d['total']):
-            raise Erro('inadimplencia.por_rota: tudo ou nada (partes 0 ou 3+ e resto fora das rotas 0 ou 3+); senao null')
+            raise Erro('inadimplencia.por_rota: partes inteiras >= 0 e soma <= total')
     if por_cel is not None:
         for k in por_cel:
             if not re.match(r'^[1-5]\|[1-5]$', k):
                 raise Erro('inadimplencia.por_celula: chave F|R')
         if sem is None or not tudo_ou_nada(list(por_cel.values()) + [sem], d['total']):
-            raise Erro('inadimplencia.por_celula: tudo ou nada (celulas e sem_celula 0 ou 3+, resto 0 ou 3+); senao null')
+            raise Erro('inadimplencia.por_celula: celulas e sem_celula inteiras >= 0 e soma <= total')
     elif sem is not None:
         raise Erro('inadimplencia.sem_celula: sem por_celula nao se publica')
     if por_cid is not None:
@@ -323,7 +322,7 @@ def valida_inad(d, rotas):
             if not re.match(r'^[a-z0-9-]+$', str(c['k'])) or not re.match(r'^[A-Z]{2}$', str(c['uf'])):
                 raise Erro(f'inadimplencia.por_cidade[{i}]: k em minusculas/hifen e UF com 2 letras')
         if not tudo_ou_nada([c['n'] for c in por_cid], d['total']):
-            raise Erro('inadimplencia.por_cidade: tudo ou nada (cidades 0 ou 3+ e resto 0 ou 3+); senao null')
+            raise Erro('inadimplencia.por_cidade: cidades inteiras >= 0 e soma <= total')
     if 'planilha_hora' in d and not re.match(r'^(\d{2}:\d{2})?$', str(d['planilha_hora'])):
         raise Erro('inadimplencia.planilha_hora: HH:MM ou vazio')
     if 'fontes' in d:
@@ -333,8 +332,7 @@ def valida_inad(d, rotas):
 
 
 def cont(v, onde):
-    """Contagem publica de rota/resultado: inteiro >= 0 ou o texto "<3" (a mascara roda ANTES, em mascara_contagens)."""
-    if v == '<3': return
+    """Contagem publica de rota/resultado: inteiro >= 0 EXATO (07/12: nunca "<3")."""
     num(v, onde, True)
 
 
@@ -351,13 +349,11 @@ def valida_resultados(d, rotas):
         if not isinstance(d['comprou'], int) or d['comprou'] < 3 or abs(v / 100 - round(v / 100)) > 1e-6:
             raise Erro('resultados.valor_comprou: so com 3+ lojas e multiplo de R$ 100')
     ks = {r['k'] for r in rotas}
-    # vendas fechadas (negocio Ganho com valor no Agendor): contagem PUBLICA com a mesma mascara de valida_inad (0, 3 ou mais, ou "<3"); 1 e 2 nunca saem crus.
-    # vendeu_por_rota e validado SEMPRE (mesmo sem vendeu_n); R$ so com 3+ lojas e multiplo de R$ 100.
-    mascarado = lambda v: v == '<3' or (isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3))
+    # vendas fechadas (negocio Ganho com valor no Agendor): contagem EXATA (07/12); R$ so com vendeu_n >= 3 e multiplo de R$ 100.
     if 'vendeu_n' in d:
         n = d['vendeu_n']
-        if not mascarado(n):
-            raise Erro('resultados.vendeu_n: 0, 3 ou mais, ou "<3" (1 e 2 nunca saem crus)')
+        if not ok0(n):
+            raise Erro('resultados.vendeu_n: inteiro >= 0 exato (nunca "<3")')
         vv = d.get('vendeu_valor')
         if vv is not None:
             num(vv, 'resultados.vendeu_valor')
@@ -365,23 +361,16 @@ def valida_resultados(d, rotas):
                 raise Erro('resultados.vendeu_valor: so com 3+ lojas e multiplo de R$ 100')
     elif d.get('vendeu_valor') is not None:
         raise Erro('resultados.vendeu_valor: sem vendeu_n')
-    # por rota: TUDO OU NADA (supressao complementar). Celula "<3" nao existe: se qualquer rota teria 1 ou 2, o gerador NAO publica vendeu_por_rota (null),
-    # senao a diferenca com o total entregaria o numero (total 5 e rota A = 3 => rota B = 2). Os numeros exatos por rota ficam so na camada cifrada.
     vpr = d.get('vendeu_por_rota')
     if vpr is not None:
-        ok0 = lambda v: isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3)
         for k, q in vpr.items():
             if k not in ks:
                 raise Erro('resultados.vendeu_por_rota: rota desconhecida ' + k)
             if not ok0(q):
-                raise Erro(f'resultados.vendeu_por_rota.{k}: 0 ou 3 ou mais (1, 2 e "<3" nunca saem por rota: tudo ou nada)')
+                raise Erro(f'resultados.vendeu_por_rota.{k}: inteiro >= 0 exato')
         n = d.get('vendeu_n')
-        if isinstance(n, int) and not isinstance(n, bool):
-            resto = n - sum(vpr.values())
-            if not ok0(resto):
-                raise Erro('resultados.vendeu_por_rota: o que sobra do total fora das rotas seria 1 ou 2 (vazaria por diferenca)')
-        elif n is not None:
-            raise Erro('resultados.vendeu_por_rota: com vendeu_n "<3" nao se publica numero por rota')
+        if not ok0(n) or sum(vpr.values()) > n:
+            raise Erro('resultados.vendeu_por_rota: soma das rotas passa do total')
     pr = d.get('por_rota')
     if pr is not None:   # passou/comprou por rota: tudo ou nada tambem
         for k, q in pr.items():
@@ -390,52 +379,24 @@ def valida_resultados(d, rotas):
             so_chaves(q, ['passou', 'comprou'], 'resultados.por_rota.' + k, ['passou', 'comprou'])
         for campo in ('passou', 'comprou'):
             if not tudo_ou_nada([q[campo] for q in pr.values()], d[campo]):
-                raise Erro(f'resultados.por_rota.{campo}: tudo ou nada (partes 0 ou 3+ e resto 0 ou 3+); senao null')
+                raise Erro(f'resultados.por_rota.{campo}: partes inteiras >= 0 e soma <= total')
 
 
 def mascara_contagens(d):
-    """O arquivo tools/cs/dados/rotas.json e PUBLICO (gh-pages): nenhuma contagem 1 ou 2 pode existir nele. Contagens soltas viram "<3"; QUEBRAS (inadimplentes por rota/cidade/celula,
-    passou/comprou por rota) sao tudo-ou-nada: qualquer parte ou resto 1/2 => a quebra inteira vira null. por_status da rota e estado da fila (nao identifica loja): fica so com "<3".
-    Roda ANTES de validar e o gerador REGRAVA o arquivo mascarado. Totais gerais exatos da inadimplencia seguem como a pagina ja documenta."""
-    m = lambda v: '<3' if isinstance(v, int) and not isinstance(v, bool) and v in (1, 2) else v
-    for r in d.get('rotas') or []:
-        for k in ('n_negocios_paulo', 'n_ativos_representante', 'n_conhecidos'):
-            if k in r: r[k] = m(r[k])
-        r['por_status'] = {k: m(v) for k, v in (r.get('por_status') or {}).items()}
+    """O arquivo tools/cs/dados/rotas.json e PUBLICO (gh-pages). Regra de 07/12/2026 (Robert #4997/#5022): TODA contagem sai EXATA (0, 1, 2, ...), nunca "<3" e nunca null por mascara.
+    A unica protecao que resta e a de R$: valor_comprou so com comprou >= 3; vendeu_valor so com vendeu_n >= 3 (anti-diferenca de R$ como antes). Roda ANTES de validar."""
     q = d.get('resultados')
     if q:
         if isinstance(q.get('comprou'), int) and q['comprou'] < 3: q['valor_comprou'] = None
-        for k in ('passou', 'comprou'):
-            if k in q: q[k] = m(q[k])
-        pr = q.get('por_rota')
-        if pr is not None and not all(tudo_ou_nada([v[c] for v in pr.values()], q[c]) for c in ('passou', 'comprou')): q['por_rota'] = None   # tudo ou nada (como as vendas)
-    i = d.get('inadimplencia')
-    if i:
-        tot = i.get('total')
-        if i.get('por_rota') is not None and not tudo_ou_nada(list(i['por_rota'].values()), tot): i['por_rota'] = None
-        if i.get('por_cidade') is not None and not tudo_ou_nada([c['n'] for c in i['por_cidade']], tot): i['por_cidade'] = None
-        if i.get('por_celula') is not None and not tudo_ou_nada(list(i['por_celula'].values()) + [i.get('sem_celula')], tot):
-            i['por_celula'] = None; i['sem_celula'] = None
-        elif i.get('por_celula') is None: i['sem_celula'] = None
     mascara_vendas(d)
 
 
 def mascara_vendas(d):
-    """Mascara PUBLICA das vendas, escrita no JSON ANTES de embutir (nao depende do navegador): vendeu_n 1 ou 2 vira "<3" (e vendeu_valor some);
-    vendeu_por_rota e TUDO OU NADA: so e publicado se todas as rotas forem 0 ou 3+, o total for 0 ou 3+ e o que sobra fora das rotas tambem; senao vira null
-    (a diferenca com o total entregaria 1 ou 2). Os numeros exatos por rota ficam so na camada cifrada."""
+    """So R$ (07/12/2026): vendeu_valor some quando vendeu_n < 3. A contagem vendeu_n e vendeu_por_rota ficam exatas."""
     r = d.get('resultados')
     if not r: return
-    ok0 = lambda v: isinstance(v, int) and not isinstance(v, bool) and (v == 0 or v >= 3)
-    n = r.get('vendeu_n') if isinstance(r.get('vendeu_n'), int) and not isinstance(r.get('vendeu_n'), bool) else None   # exato, so aqui dentro
-    if 'vendeu_n' in r:
-        if n is not None and n < 3: r['vendeu_valor'] = None
-        if n in (1, 2): r['vendeu_n'] = '<3'
-    vpr = r.get('vendeu_por_rota')
-    if vpr is not None:
-        vals = list(vpr.values())
-        ok = all(ok0(v) for v in vals) and n is not None and ok0(n) and ok0(n - sum(vals))
-        if not ok: r['vendeu_por_rota'] = None
+    n = r.get('vendeu_n')
+    if isinstance(n, int) and not isinstance(n, bool) and n < 3: r['vendeu_valor'] = None
 
 
 def valida_rotas(d):
@@ -560,7 +521,7 @@ def funil_trabalho(claro):
     """Funil do trabalho do Paulo (07/12/2026, Robert #4972): TODOS os clientes com negocio do Paulo no Agendor (dealId), nao so os 57 da lista RFM.
     Fonte: camada por loja em claro (clientes_detalhe.json), onde o estado vivo do Agendor+KV (estado_negocios_paulo) ja manda em cima do status RFM (cs_detalhe.py).
     Cada cliente numa etapa so, na ordem: comprou (pedido novo no ERP depois da lista) > passou ao representante (Ganho) > perdido > em cadencia > na fila.
-    Segurados e clientes com o SDR ficam em 'fora' (nao sao trabalho do Paulo agora). Saida PUBLICA: so contagens; com 1 ou 2 em qualquer etapa, todas as etapas saem null (tudo ou nada)."""
+    Segurados e clientes com o SDR ficam em 'fora' (nao sao trabalho do Paulo agora). Saida PUBLICA: so contagens EXATAS (07/12: sem mascara)."""
     d = json.load(open(claro, encoding='utf-8'))
     deals = [c for c in d['clientes'] if c.get('dealId')]
     fila = ('na_fila', 'com_paulo_estado_nao_lido', 'pronto_para_subir')
@@ -573,8 +534,6 @@ def funil_trabalho(claro):
         elif st == 'em_cadencia': c['em_cadencia'] += 1
         elif st in fila: c['na_fila'] += 1
         else: c['fora'] += 1
-    # tudo ou nada (como por_rota em mascara_contagens): se QUALQUER etapa tem 1 ou 2, uma celula so mascarada se deduziria pelo total e pelas outras; entao TODAS as etapas viram null (so o total fica)
-    if any(v in (1, 2) for v in c.values()): c = {k: None for k in c}
     m = lambda v: v
     fonte = ''
     for f in d.get('fontes') or []:

@@ -583,9 +583,9 @@ function htmlPiso(){
   var piso=pisoHistorico(),st=DATA.status,h='';
   if(piso==null)return '';
   var contatados=0;if(st&&st.segmentos){Object.keys(st.segmentos).forEach(function(k){var e=st.segmentos[k];contatados+=(e.em_cadencia||0)+(e.respondeu||0)+(e.qualificado||0)+(e.perdido||0);});}
-  var pn=nResult('passou'),vn=nResult('vendeu'),num=(typeof pn==='number'?pn:0)+(typeof vn==='number'?vn:0),mask=(typeof pn==='string'||typeof vn==='string');
+  var pn=nResult('passou'),vn=nResult('vendeu'),num=(typeof pn==='number'?pn:0)+(typeof vn==='number'?vn:0),mask=false;   // contagens exatas (07/12)
   h+='<p class="destaque" id="cs-piso-vs">Piso histórico: cerca de <b>'+pct(piso)+'</b> da lista voltava a comprar em 93 dias <b>sem ninguém ligar</b>. O trabalho do Paulo existe para ficar acima disso.'+
-    (contatados>0?' Até agora (ao vivo): <b>'+(mask?'menos de 3':nf.format(num))+'</b> de <b>'+nf.format(contatados)+'</b> clientes já contatados passaram ao representante ou venderam'+(!mask&&contatados?' ('+pct(num/contatados)+')':'')+'. Ainda é cedo: o piso é uma referência, não um teto nem uma meta de parar.':' Ainda não há cliente contatado para comparar.')+'</p>';
+    (contatados>0?' Até agora (ao vivo): <b>'+nf.format(num)+'</b> de <b>'+nf.format(contatados)+'</b> clientes já contatados passaram ao representante ou venderam'+(!mask&&contatados?' ('+pct(num/contatados)+')':'')+'. Ainda é cedo: o piso é uma referência, não um teto nem uma meta de parar.':' Ainda não há cliente contatado para comparar.')+'</p>';
   return h;
 }
 function htmlTaxas(){
@@ -603,27 +603,26 @@ function somaEt(es){
 var ETAPA_ST={na_fila:['na_fila','com_paulo_estado_nao_lido','pronto_para_subir'],em_cadencia:['em_cadencia'],respondeu:['respondeu'],qualificado:['qualificado'],perdido:['perdido'],reativou:['reativou'],voltou_sozinho:['voltou_sozinho']};
 function blocoFunil(titulo,e,total,id,segFn){
   var vals=ETAPAS.map(function(t){return t.v?e[t.k].n:(e[t.k]||0);});
-  // mesma regra de privacidade do resto da página: contagem de 1 ou 2 clientes aparece como "<3" (texto, aria-label e percentual)
+  // regra de 07/12/2026 (Robert): contagem sempre EXATA; só R$ fica oculto abaixo de 3 clientes
   var h='<div class="fn" '+id+'><div class="fn-h"><b>'+esc(titulo)+'</b><span>'+cn(total)+' clientes</span></div>'+
    '<div class="stk" role="img" aria-label="'+esc(titulo)+': '+ETAPAS.map(function(t,i){return t.n+' '+cn(vals[i]);}).join(', ')+'">'+ETAPAS.map(function(t,i){return '<i style="flex:'+vals[i]+' 1 0;background:'+t.c+'"></i>';}).join('')+'</div>'+
    '<div class="et">'+ETAPAS.map(function(t,i){
-     var masc=vals[i]>0&&vals[i]<3;
-     var sub=t.v?brl(e[t.k].valor):(masc?'menos de 3':(total?pct(vals[i]/total)+' da lista':'0% da lista'));
+     var sub=t.v?brl(e[t.k].valor):(total?pct(vals[i]/total)+' da lista':'0% da lista');
      return '<div style="--c:'+t.c+'" data-etapa="'+t.k+'" data-ir="#cs-funil" '+gvAttr({status:ETAPA_ST[t.k]||[t.k],lista:1,seg:segFn||'',t:t.n+(segFn?' · '+esc(SEG[segFn].n):''),s:'Funil do Paulo: '+cn(vals[i])})+'><small>'+t.n+'</small><b>'+cn(vals[i])+'</b><span>'+sub+'</span></div>';}).join('')+'</div>'+
    '<p class="fn-r"><b>Passou ao representante</b> = o Paulo marcou Ganho no Agendor: qualificou o cliente e o representante assume (não é venda): '+cn(e.qualificado||0)+' cliente(s). <b>Reativou</b> = fez pedido novo depois do contato do Paulo: '+cn(e.reativou.n)+' cliente(s), '+brl(e.reativou.valor)+'. <b>Voltou sozinho</b> = comprou sem ter sido contatado: '+cn(e.voltou_sozinho.n)+' cliente(s), '+brl(e.voltou_sozinho.valor)+'.</p></div>';
   return h;
 }
-// Funil do trabalho do Paulo (07/12/2026): TODOS os clientes com negócio dele no Agendor (estado vivo manda sobre a lista da matriz). Só contagens; 1 ou 2 já vêm como "<3".
+// Funil do trabalho do Paulo (07/12/2026): TODOS os clientes com negócio dele no Agendor (estado vivo manda sobre a lista da matriz). Só contagens, sempre exatas (07/12).
 var ETAPAS_TRAB = [{k:'na_fila',n:'Na fila',c:'var(--e1)'},{k:'em_cadencia',n:'Em cadência',c:'var(--e2)'},{k:'passou',n:'Passou ao representante',c:'var(--e7)'},{k:'comprou',n:'Comprou',c:'var(--e4)'},{k:'perdido',n:'Perdido',c:'var(--e5)'}];
 function htmlFunilTrabalho(){
   var T=DATA.trabalho;if(!T)return '';
   var total=T.total,vals=ETAPAS_TRAB.map(function(t){return T[t.k];});
   var h='<div class="fn" id="cs-fn-trabalho" data-total="'+total+'"><div class="fn-h"><b>Todos os clientes que o Paulo trabalha</b><span>'+nf.format(total)+' clientes</span></div>'+
-   '<div class="stk" role="img" aria-label="Clientes que o Paulo trabalha: '+ETAPAS_TRAB.map(function(t,i){return t.n+' '+(vals[i]===null?'oculto':nfs(vals[i]));}).join(', ')+'">'+ETAPAS_TRAB.map(function(t,i){return '<i style="flex:'+(typeof vals[i]==='number'?vals[i]:1)+' 1 0;background:'+t.c+'"></i>';}).join('')+'</div>'+
+   '<div class="stk" role="img" aria-label="Clientes que o Paulo trabalha: '+ETAPAS_TRAB.map(function(t,i){return t.n+' '+nfs(vals[i]);}).join(', ')+'">'+ETAPAS_TRAB.map(function(t,i){return '<i style="flex:'+(typeof vals[i]==='number'?vals[i]:0)+' 1 0;background:'+t.c+'"></i>';}).join('')+'</div>'+
    '<div class="et">'+ETAPAS_TRAB.map(function(t,i){var v=vals[i];
-     return '<div style="--c:'+t.c+'" data-et-trab="'+t.k+'"><small>'+t.n+'</small><b>'+(v===null?'—':nfs(v))+'</b><span>'+(v===null?'oculto: grupo pequeno':typeof v==='string'?'menos de 3':pct(total?v/total:0)+' dos clientes')+'</span></div>';}).join('')+'</div>'+
+     return '<div style="--c:'+t.c+'" data-et-trab="'+t.k+'"><small>'+t.n+'</small><b>'+nfs(v)+'</b><span>'+pct(total?v/total:0)+' dos clientes'+'</span></div>';}).join('')+'</div>'+
    '<p class="fn-r">Entram todos os clientes que têm negócio do Paulo no Agendor, de qualquer lista (matriz, Anápolis e rotas do representante). Cada cliente aparece em uma etapa só. <b>Passou ao representante</b> = o Paulo marcou Ganho: qualificou o cliente e o representante assume (não é venda). <b>Comprou</b> = pedido novo no ERP depois de entrar na lista. '+
-   (T.fora===null?'Os números por etapa ficam ocultos quando alguma etapa tem menos de três lojas, para ninguém ser identificado. ':'')+(T.fora?'Ficam de fora das etapas '+nfs(T.fora)+' cliente(s) que o Paulo segurou de propósito ou que estão com o SDR.':'')+'</p>'+
+   (T.fora?'Ficam de fora das etapas '+nfs(T.fora)+' cliente(s) que o Paulo segurou de propósito ou que estão com o SDR.':'')+'</p>'+
    '<p class="nota" id="cs-fn-fonte">fonte: Agendor às '+esc(dmyHora(T.fonte_agendor).replace(/^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/,'$2 de $1'))+'</p></div>';
   return h;
 }
@@ -736,15 +735,16 @@ function fechar(cells){
 function tudo(){return agrupar(function(){return 'x';}).x||cel0();}
 function total(){return fechar(tudo());}
 // regra de privacidade na tela: grupo com menos de 3 clientes nunca mostra R$
-function rsG(n,v){if(LM)return '–';if(n<3)return '<3';return (filtroAtivo()?'~':'')+compacto(v);}
-function rsC(n,v,est,semRS){if(LM)return '–';if(n<3)return '<3';return (est?'~':'')+compacto(v,semRS);}
+var MIN_RS=3;   // minimo de clientes para mostrar R$ (so R$; contagem e sempre exata)
+function rsG(n,v){if(LM)return '–';if(n<MIN_RS)return 'oculto';return (filtroAtivo()?'~':'')+compacto(v);}
+function rsC(n,v,est,semRS){if(LM)return '–';if(n<MIN_RS)return 'oculto';return (est?'~':'')+compacto(v,semRS);}
 function ehLote(id,l){
   var rep=l[0]>=0?REPK[l[0]]:'',cid=l[1]>=0?CIDK[l[1]]:'';
   return id==='washington_f5f4'?(rep==='washington'&&l[3]>=4):(cid==='anapolis');
 }
-function nfs(x){return typeof x==='string'?x:nf.format(x);}   // contagem publica ja mascarada pelo gerador ("<3") passa direto
-function cn(n){if(typeof n==='string')return n;return (!LM&&n>0&&n<3)?'<3':nf.format(n);}
-function dn(n){if(typeof n==='string')return n;return (!LM&&n>0&&n<3)?'<3':String(n);}
+function nfs(x){return typeof x==='string'?x:nf.format(x);}   // contagem publica exata (07/12: nunca mascarada)
+function cn(n){if(typeof n==='string')return n;return nf.format(n);}   // contagem exata (07/12)
+function dn(n){if(typeof n==='string')return n;return String(n);}
 function nomeRep(k){var i=REPK.indexOf(k);return i<0?k:CUBO.reps[i].nome;}
 function nomeCid(k){var i=CIDK.indexOf(k);return i<0?k:CUBO.cidades[i].nome;}
 function lerQuery(q){
@@ -833,7 +833,7 @@ function htmlComecar(){
   var h='<h2>Por onde começar '+tip('esforco')+'</h2><p class="sub">Os grupos da lista, do que rende mais por cliente contatado para o que rende menos. Vale para o filtro atual.</p>';
   var gc=agrupar(function(l){return l[1]>=0?CIDK[l[1]]:null;}),itens=[];
   SEGS.forEach(function(s){
-    var ps=t.porSeg[s.k],rc=REC[s.k];if(!rc||ps.l<3)return;
+    var ps=t.porSeg[s.k],rc=REC[s.k];if(!rc||ps.l<MIN_RS)return;
     var melhor=null;
     Object.keys(gc).forEach(function(ck){var q=0;for(var k in gc[ck]){var p=k.split('|');if(GRADE[+p[0]][+p[1]]===s.k)q+=gc[ck][k].l;}if(q>=3&&(!melhor||q>melhor.q))melhor={q:q,k:ck};});
     var taxa=DATA.rfm.taxas&&DATA.rfm.taxas[s.k];
@@ -841,14 +841,14 @@ function htmlComecar(){
   });
   itens.sort(function(a,b){return b.rend-a.rend||b.total-a.total;});
   if(!itens.length){
-    h+='<div class="vazio-msg" id="cs-comecar-vazio">Neste filtro há menos de 3 clientes da lista em cada grupo, então não dá para ranquear sem identificar alguém. Amplie o filtro (tire uma cidade ou um representante).</div>';
+    h+='<div class="vazio-msg" id="cs-comecar-vazio">Neste filtro há menos de 3 clientes da lista em cada grupo, então não dá para ranquear por R$ sem identificar alguém. Amplie o filtro (tire uma cidade ou um representante).</div>';
   } else {
     var a=itens[0];
     var onde=a.cid?(' em '+esc(nomeCid(a.cid.k))+' ('+a.cid.q+' deles)'):'';
     h+='<p class="destaque" id="cs-comecar-frase"><b>Comece por '+esc(SEG[a.seg].n)+onde+':</b> '+nf.format(a.n)+' clientes, '+(af?'~':'')+compacto(a.total)+' de referência conservadora em 90 dias, cerca de '+brl(a.rend)+' por cliente contatado.</p>';
     h+='<div class="scroll"><table class="tb" id="cs-rank"><thead><tr><th>Ordem</th><th>Grupo</th><th class="hide-m">Onda</th><th>Clientes</th><th>R$ por cliente</th><th>Referência 90 dias</th><th class="hide-m">Taxa de volta '+tip('taxa')+'</th></tr></thead><tbody>';
     itens.forEach(function(x,i){h+='<tr data-seg="'+x.seg+'" data-n="'+x.n+'" data-rend="'+Math.round(x.rend)+'"><td>'+(i+1)+'º</td><td><i class="dot" style="background:'+SEG[x.seg].c+'"></i> '+esc(SEG[x.seg].n)+'</td><td class="hide-m on">'+x.onda+'</td><td>'+nf.format(x.n)+'</td><td>'+brl(x.rend)+'</td><td>'+(af?'~':'')+compacto(x.total)+'</td><td class="hide-m">'+(x.taxa==null?'-':pct(x.taxa))+'</td></tr>';});
-    h+='</tbody></table></div><p class="nota">Conta: R$ por cliente = taxa real de volta do grupo × valor esperado de compra (média do grupo na lista). Referência = clientes do grupo no filtro × R$ por cliente. Grupos com menos de 3 clientes no filtro ficam fora.</p>';
+    h+='</tbody></table></div><p class="nota">Conta: R$ por cliente = taxa real de volta do grupo × valor esperado de compra (média do grupo na lista). Referência = clientes do grupo no filtro × R$ por cliente. Grupos com menos de 3 clientes no filtro ficam fora deste ranking em R$.</p>';
   }
   h+=htmlInsights(t);
   return '<section class="card" id="cs-comecar">'+h+'</section>';
@@ -866,12 +866,12 @@ function htmlInsights(t){
   if(porSeg.length>=2){var a=porSeg[0],z=porSeg[porSeg.length-1],r=REC[a.k].c/REC[z.k].c;
     L.push(['<b>Cada cliente de '+esc(a.n)+' rende cerca de '+r.toLocaleString('pt-BR',{maximumFractionDigits:1})+' vezes mais que um de '+esc(z.n)+'.</b>','Conta: '+brl(REC[a.k].c)+' por cliente em '+esc(a.n)+' contra '+brl(REC[z.k].c)+' em '+esc(z.n)+' (taxa de volta × valor esperado).']);}
   var gr=agrupar(function(l){return l[0]>=0?REPK[l[0]]:null;}),arr=[];
-  Object.keys(gr).forEach(function(k){var f=fechar(gr[k]);if(f.l>=3)arr.push({k:k,f:f});});
+  Object.keys(gr).forEach(function(k){var f=fechar(gr[k]);if(f.l>=1)arr.push({k:k,f:f});});
   arr.sort(function(a,b){return b.f.rc-a.f.rc;});
   if(arr.length>=2&&t.rc>0){var top=arr[0],sh=top.f.rc/t.rc;
     L.push(['<b>'+esc(nomeRep(top.k))+' concentra '+pct(sh)+' da referência conservadora de retorno.</b>','Conta: '+compacto(top.f.rc)+' ('+nf.format(top.f.l)+' clientes na lista) ÷ '+compacto(t.rc)+' no filtro = '+pct(sh)+'.']);}
   var gc=agrupar(function(l){return l[1]>=0&&CIDK[l[1]]!=='sem-cidade'?CIDK[l[1]]:null;}),ac=[];
-  Object.keys(gc).forEach(function(k){var f=fechar(gc[k]);if(f.l>=3)ac.push({k:k,f:f});});
+  Object.keys(gc).forEach(function(k){var f=fechar(gc[k]);if(f.l>=1)ac.push({k:k,f:f});});
   ac.sort(function(a,b){return b.f.l-a.f.l;});
   if(ac.length>=2&&t.l>0){var c0=ac[0];
     L.push(['<b>'+esc(nomeCid(c0.k))+' tem '+pct(c0.f.l/t.l)+' dos clientes da lista.</b>','Conta: '+nf.format(c0.f.l)+' na lista em '+esc(nomeCid(c0.k))+' ÷ '+nf.format(t.l)+' na lista no filtro = '+pct(c0.f.l/t.l)+'. Dá para juntar as ligações por cidade.']);}
@@ -889,18 +889,18 @@ function htmlComparar(){
   else{
     h+='<div class="scroll"><table class="tb" id="cs-rep"><thead><tr><th>Representante</th><th>Carteira</th><th>Parados</th><th>% parada</th><th class="hide-m">Na lista</th><th>Referência 90 dias '+tip('recuperavel')+'</th></tr></thead><tbody>';
     rows.forEach(function(x){var f=x.f,p=f.n?f.par/f.n:0;
-      h+='<tr data-rep="'+x.k+'" data-n="'+dn(f.n)+'" data-par="'+dn(f.par)+'" data-l="'+dn(f.l)+'" '+(x.k==='__sem'?'':gvAttr({rep:x.k,t:'Representante '+esc(nomeRep(x.k)),s:cn(f.l)+' na lista do Paulo; '+cn(f.n)+' na carteira'}))+'><td>'+esc(x.k==='__sem'?'Sem representante':nomeRep(x.k))+'</td><td>'+cn(f.n)+'</td><td>'+cn(f.par)+'</td><td><span class="pb"><i style="width:'+Math.round(p*100)+'%"></i></span> '+(f.n>=3?pct(p):'<3')+'</td><td class="hide-m">'+cn(f.l)+'</td><td>'+(f.l?rsG(f.l,f.rc):'-')+'</td></tr>';});
-    h+='</tbody></table></div><p class="nota">Parados = sem comprar há mais de 90 dias. % parada = parados ÷ carteira. Referência = clientes da lista × R$ por cliente do grupo. “&lt;3” = grupo com menos de 3 clientes, sem valor em R$.</p>';
+      h+='<tr data-rep="'+x.k+'" data-n="'+dn(f.n)+'" data-par="'+dn(f.par)+'" data-l="'+dn(f.l)+'" '+(x.k==='__sem'?'':gvAttr({rep:x.k,t:'Representante '+esc(nomeRep(x.k)),s:cn(f.l)+' na lista do Paulo; '+cn(f.n)+' na carteira'}))+'><td>'+esc(x.k==='__sem'?'Sem representante':nomeRep(x.k))+'</td><td>'+cn(f.n)+'</td><td>'+cn(f.par)+'</td><td><span class="pb"><i style="width:'+Math.round(p*100)+'%"></i></span> '+pct(p)+'</td><td class="hide-m">'+cn(f.l)+'</td><td>'+(f.l?rsG(f.l,f.rc):'-')+'</td></tr>';});
+    h+='</tbody></table></div><p class="nota">Parados = sem comprar há mais de 90 dias. % parada = parados ÷ carteira. Referência = clientes da lista × R$ por cliente do grupo. “oculto” = grupo com menos de 3 clientes: só o valor em R$ fica oculto.</p>';
   }
   var gc=agrupar(function(l){return l[1]>=0&&CIDK[l[1]]!=='sem-cidade'?CIDK[l[1]]:null;}),cs=[];
-  Object.keys(gc).forEach(function(k){var f=fechar(gc[k]);if(f.l>=3)cs.push({k:k,f:f});});
+  Object.keys(gc).forEach(function(k){var f=fechar(gc[k]);if(f.l>=1)cs.push({k:k,f:f});});
   cs.sort(function(a,b){return b.f.rc-a.f.rc;});cs=cs.slice(0,10);
   h+='<h3 class="sec">Top 10 cidades pela referência conservadora</h3>';
-  if(!cs.length)h+='<div class="vazio-msg" id="cs-cid-vazio">Nenhuma cidade com 3 ou mais clientes na lista neste filtro.</div>';
+  if(!cs.length)h+='<div class="vazio-msg" id="cs-cid-vazio">Nenhuma cidade com clientes na lista neste filtro.</div>';
   else{
     h+='<div class="scroll"><table class="tb" id="cs-cid"><thead><tr><th>Cidade</th><th>UF</th><th>Carteira</th><th>Na lista</th><th>Referência 90 dias</th></tr></thead><tbody>';
     cs.forEach(function(x){h+='<tr data-cid="'+x.k+'" data-n="'+dn(x.f.n)+'" data-l="'+dn(x.f.l)+'" '+gvAttr({cidade:x.k,t:esc(nomeCid(x.k)),s:cn(x.f.l)+' na lista do Paulo; '+cn(x.f.n)+' na carteira'})+'><td>'+esc(nomeCid(x.k))+'</td><td>'+esc(CUBO.cidades[CIDK.indexOf(x.k)].uf)+'</td><td>'+cn(x.f.n)+'</td><td>'+cn(x.f.l)+'</td><td>'+rsG(x.f.l,x.f.rc)+'</td></tr>';});
-    h+='</tbody></table></div><p class="nota">Só entram cidades com 3 ou mais clientes na lista. Cidades menores ficam de fora para ninguém ser identificado.</p>';
+    h+='</tbody></table></div><p class="nota">Contagens exatas; cidades com menos de 3 clientes na lista aparecem sem o valor em R$.</p>';
   }
   return '<section class="card" id="cs-comparar">'+h+'</section>';
 }
@@ -914,7 +914,7 @@ function htmlMatriz(){
   var m=matrizFiltrada(),cs=celulas(m),tn=0,tv=0,mx=0,mob=!!(window.matchMedia&&window.matchMedia('(max-width:560px)').matches);
   cs.forEach(function(c){tn+=c.n;tv+=c.v;});
   function val(c){return S.modo==='clientes'?c.n:S.modo==='receita'?c.v:S.modo==='ticket'?(c.n?c.v/c.n:0):(tn?c.n/tn:0);}
-  cs.forEach(function(c){mx=Math.max(mx,c.n<3&&S.modo!=='clientes'&&S.modo!=='pct'?0:val(c));});
+  cs.forEach(function(c){mx=Math.max(mx,c.n<MIN_RS&&S.modo!=='clientes'&&S.modo!=='pct'?0:val(c));});
   var by={};cs.forEach(function(c){by[c.F+'|'+c.R]=c;});
   var h='<div class="bar-top"><div><h2>Matriz da carteira '+tip('F')+tip('R')+'</h2><p class="sub">Linhas: quantas compras. Colunas: há quantos dias comprou. A cor é o grupo.'+(filtroAtivo()?' Mostrando só o filtro atual.':'')+'</p></div>'+
    '<label class="sel">Mostrar <select id="cs-modo" aria-label="O que mostrar na matriz">'+
@@ -926,20 +926,20 @@ function htmlMatriz(){
   for(var f=5;f>=1;f--){
     h+='<tr><th scope="row" class="rl">F'+f+(f===5?'+':'')+'</th>';
     for(r=1;r<=5;r++){
-      var c=by[f+'|'+r],ni=inadCelula(f,r),nv=resCelula(f,r),sg=SEG[c.seg],v=(c.n<3&&S.modo!=='clientes'&&S.modo!=='pct')?0:val(c),o=ondaDe(c.seg),main,sec,pq=c.n>0&&c.n<3,e=m[f+'|'+r].est;
+      var c=by[f+'|'+r],ni=inadCelula(f,r),nv=resCelula(f,r),sg=SEG[c.seg],v=(c.n<MIN_RS&&S.modo!=='clientes'&&S.modo!=='pct')?0:val(c),o=ondaDe(c.seg),main,sec,pq=c.n>0&&c.n<MIN_RS,e=m[f+'|'+r].est;
       if(S.modo==='clientes'){main=cn(c.n);sec=c.n?rsC(c.n,c.v,e,mob):'-';}
       else if(S.modo==='receita'){main=c.n?rsC(c.n,c.v,e,mob):'-';sec=cn(c.n)+' cl.';}
-      else if(S.modo==='ticket'){main=c.n?(pq?'<3':(e?'~':'')+compacto(c.v/c.n,mob)):'-';sec=cn(c.n)+' cl.';}
-      else{main=pq?'<3':pct(tn?c.n/tn:0);sec=cn(c.n)+' cl.';}
+      else if(S.modo==='ticket'){main=c.n?(pq?'oculto':(e?'~':'')+compacto(c.v/c.n,mob)):'-';sec=cn(c.n)+' cl.';}
+      else{main=pct(tn?c.n/tn:0);sec=cn(c.n)+' cl.';}
       h+='<td class="'+(c.n?'':'vazio ')+'is-'+S.modo+'" style="--sc:'+sg.c+';--i:'+(mx?(v/mx).toFixed(3):0)+'" data-seg="'+c.seg+'" data-f="'+f+'" data-r="'+r+'" data-n="'+dn(c.n)+'" data-v="'+(pq?0:Math.round(c.v))+'" '+gvAttr({F:f,R:r,t:esc(sg.n)+' · F'+f+' × '+RLAB[r][0],s:'Célula da matriz: '+cn(c.n)+' clientes na carteira; aqui só as lojas que já estão nas listas do Paulo, em Anápolis ou nas rotas'})+' '+
-        'aria-label="'+esc(sg.n)+', F'+f+', '+esc(RLAB[r][0])+': '+cn(c.n)+' clientes'+(pq?', valor oculto (menos de 3 clientes)':', '+brl(c.v)+' em 12 meses')+(o?', onda '+o:'')+(ni?', '+(ni==='<3'?'menos de 3':ni)+' inadimplente(s)':'')+'">'+
-        '<span class="cn">'+esc(sg.n)+'</span><span class="cv">'+esc(main)+'</span><span class="c2">'+esc(sec)+'</span><span class="bds">'+(o?'<span class="ob" title="Onda '+o+' do Sucesso do Cliente">'+o+'</span>':'')+(nv?'<span class="vb" data-res="'+nv+'" title="'+nv+' loja(s) com resultado (passou ao representante ou vendeu)">'+nv+'</span>':'')+(ni?'<span class="ib" data-inad="'+ni+'" title="'+(ni==='<3'?'Menos de 3':ni)+' inadimplente(s) nesta célula">'+ni+'</span>':'')+'</span></td>';
+        'aria-label="'+esc(sg.n)+', F'+f+', '+esc(RLAB[r][0])+': '+cn(c.n)+' clientes'+(pq?', valor em R$ oculto (menos de 3 clientes)':', '+brl(c.v)+' em 12 meses')+(o?', onda '+o:'')+(ni?', '+ni+' inadimplente(s)':'')+'">'+
+        '<span class="cn">'+esc(sg.n)+'</span><span class="cv">'+esc(main)+'</span><span class="c2">'+esc(sec)+'</span><span class="bds">'+(o?'<span class="ob" title="Onda '+o+' do Sucesso do Cliente">'+o+'</span>':'')+(nv?'<span class="vb" data-res="'+nv+'" title="'+nv+' loja(s) com resultado (passou ao representante ou vendeu)">'+nv+'</span>':'')+(ni?'<span class="ib" data-inad="'+ni+'" title="'+ni+' inadimplente(s) nesta célula">'+ni+'</span>':'')+'</span></td>';
     }
     h+='</tr>';
   }
-  h+='</tbody></table></div><div class="mx-b"><h3 class="sec">Como ler a matriz</h3><div class="leg" aria-label="Cores dos grupos">'+SEGS.map(function(s){return '<span><i class="dot" style="background:'+s.c+'"></i>'+esc(s.n)+'</span>';}).join('')+'</div><div class="leg leg2" aria-label="Marcadores nas células"><span><b class="ob">1</b> = onda do Sucesso do Cliente '+tip('onda')+'</span>'+(DET&&RES?'<span><b class="vb vb-leg">n</b> = lojas que passaram ao representante ou venderam</span>':'')+(INAD?'<span><b class="ib ib-leg">n</b> = inadimplentes na célula'+(DET?'':' (menos de 3 aparece como “&lt;3”)')+'</span>':'')+'</div></div></div>';
+  h+='</tbody></table></div><div class="mx-b"><h3 class="sec">Como ler a matriz</h3><div class="leg" aria-label="Cores dos grupos">'+SEGS.map(function(s){return '<span><i class="dot" style="background:'+s.c+'"></i>'+esc(s.n)+'</span>';}).join('')+'</div><div class="leg leg2" aria-label="Marcadores nas células"><span><b class="ob">1</b> = onda do Sucesso do Cliente '+tip('onda')+'</span>'+(DET&&RES?'<span><b class="vb vb-leg">n</b> = lojas que passaram ao representante ou venderam</span>':'')+(INAD?'<span><b class="ib ib-leg">n</b> = inadimplentes na célula'+''+'</span>':'')+'</div></div></div>';
   h+='<h3 class="sec">O que cada grupo significa e o que fazer</h3><div class="quads" id="cs-quads">'+SEGS.map(function(g){return '<div class="quad" data-seg="'+g.k+'" style="--c:'+g.c+'"><b>'+esc(g.n)+'</b><p>'+esc(g.sig)+'</p><p><b style="display:inline">O que fazer:</b> '+esc(g.faz)+'</p></div>';}).join('')+'</div><p class="nota">'+esc(NAO_INAD)+'</p>';
-  h+='<p class="nota">Compra = um dia com pedido nos ERPs (vários pedidos no mesmo dia contam como uma) ou um mês com faturamento no histórico do Bruno. Valores em R$ (mil = milhares, mi = milhões). Valor = pedidos dos últimos 12 meses até '+dmy(DATA.rfm.dados_ate)+'. “&lt;3” = menos de 3 clientes: o valor fica oculto. “~” = estimativa '+tip('estimado')+'. Valores em R$ arredondados (R$ 500 em grupos com menos de 10 clientes, R$ 100 nos demais).</p>';
+  h+='<p class="nota">Compra = um dia com pedido nos ERPs (vários pedidos no mesmo dia contam como uma) ou um mês com faturamento no histórico do Bruno. Valores em R$ (mil = milhares, mi = milhões). Valor = pedidos dos últimos 12 meses até '+dmy(DATA.rfm.dados_ate)+'. “oculto” = menos de 3 clientes: só o valor em R$ fica oculto; contagens são sempre exatas. “~” = estimativa '+tip('estimado')+'. Valores em R$ arredondados (R$ 500 em grupos com menos de 10 clientes, R$ 100 nos demais).</p>';
   return '<section class="card" id="cs-matriz">'+h+'</section>';
 }
 function htmlSegmentos(){
@@ -993,7 +993,7 @@ function htmlOndas(){
     var ss=DATA.rfm.ondas_segmentos.filter(function(s){return s.onda===o;}),n=0,c=0,b=0,a=0;
     ss.forEach(function(s){var q=t.porSeg[s.seg].l;n+=q;c+=q*REC[s.seg].c;b+=q*REC[s.seg].b;a+=q*REC[s.seg].a;});
     h+='<div class="onda" data-onda="'+o+'" data-n="'+dn(n)+'" data-central="'+(n>=3?Math.round(c):0)+'"><h3 '+gvAttr({onda:o,lista:1,t:'Onda '+o+' · '+esc(ONDA_TXT[o][0]),s:cn(n)+' clientes da lista'})+'>Onda '+o+' · '+esc(ONDA_TXT[o][0])+'</h3><p class="why">'+esc(ONDA_TXT[o][1])+'</p>'+
-      '<div class="big">'+(n>=3?(af?'~':'')+compacto(c):'<3')+'</div><p class="fx">referência conservadora em 90 dias'+(n>=3?', faixa '+compacto(b)+' a '+compacto(a):'')+'</p>'+
+      '<div class="big">'+(n>=3?(af?'~':'')+compacto(c):'oculto')+'</div><p class="fx">referência conservadora em 90 dias'+(n>=3?', faixa '+compacto(b)+' a '+compacto(a):'')+'</p>'+
       '<p><b>'+cn(n)+'</b> clientes</p><ul>'+ss.map(function(s){return '<li><span><i class="dot" style="background:'+SEG[s.seg].c+'"></i>'+esc(SEG[s.seg].n)+'</span><span>'+cn(t.porSeg[s.seg].l)+'</span></li>';}).join('')+'</ul></div>';
   });
   return '<section class="card" id="cs-ondas">'+h+'</div>'+htmlPiso()+'<p class="nota">Referência conservadora = taxa de volta espontânea de cada grupo nos testes passados × valor esperado de compra do cliente. É uma faixa, não uma promessa. '+comoBtn()+'</p>'+htmlTaxas()+'</section>';
@@ -1030,7 +1030,7 @@ function htmlInad(){
    '<p class="nota" id="cs-inad-nota">Só vale a planilha do financeiro de '+dPl+': avisos de fontes mais antigas (boletos, bloqueios, registros) não contam como inadimplência e não seguram a loja. '+
    'Na planilha de '+dPl+' há '+nf.format(INAD.clientes_na_planilha)+' clientes com título em atraso; <b id="cs-inad-fora">'+nf.format(INAD.fora_lista_paulo)+'</b> deles não estão entre as lojas acompanhadas pelo Paulo (carteira dos representantes e outras).</p>';
   if(!DET){
-    h+='<h3 class="sec">Onde estão</h3>'+((INAD.por_rota||INAD.por_cidade)?'<p class="sub">Sem a senha aparecem só números: quebras publicadas só quando nenhuma parte tem menos de 3 lojas (senão fica só o total). Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>':'<p class="sub" id="cs-inad-pub-nulo">Detalhe por rota, cidade e célula da matriz: com a senha (com poucas lojas, mostrar a quebra identificaria alguém). Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>')+
+    h+='<h3 class="sec">Onde estão</h3>'+((INAD.por_rota||INAD.por_cidade)?'<p class="sub">Sem a senha aparecem só números: contagens exatas por rota e cidade. Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>':'<p class="sub" id="cs-inad-pub-nulo">Detalhe por rota, cidade e célula da matriz: com a senha (com poucas lojas, mostrar a quebra identificaria alguém). Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>')+
       (INAD.por_rota?'<ul class="lim" id="cs-inad-pub">'+ROTAS.map(function(r){var v=INAD.por_rota[r.k]||0;return '<li data-rota="'+esc(r.k)+'"><b>'+esc(r.nome)+'</b> ('+esc(r.periodo)+'): '+nf.format(v)+'</li>';}).join('')+'</ul>':'')+
       (INAD.por_cidade?'<p class="nota" id="cs-inad-cidades">Cidades: '+(INAD.por_cidade.length?INAD.por_cidade.map(function(c){return esc(c.nome)+' ('+nf.format(c.n)+')';}).join(', '):'nenhuma')+'.</p>':'');
   } else {
@@ -1075,12 +1075,12 @@ function fechouTxt(x){return x.vendeu?'fechou: '+x.vendeu.fechou:'';}
 function htmlResultados(){
   if(!RES)return '';
   var p=nResult('passou'),c=nResult('comprou'),nv=nResult('vendeu'),v=valorCompras(),vv=valorVendas(),ate=dmyIso(RES.pedidos_ate),desde=dmyIso(RES.desde);
-  var nvn=(typeof nv==='number')?nv:0,pn=(typeof p==='number')?p:0,cnn=(typeof c==='number')?c:0;   // publico: vendeu_n pode ser "<3" (o gerador ja mascara); nao entra na soma
+  var nvn=(typeof nv==='number')?nv:0,pn=(typeof p==='number')?p:0,cnn=(typeof c==='number')?c:0;   // publico: contagens exatas (07/12)
   var txV=nv===0?'R$ 0':(vv==null?'R$ oculto (menos de 3 lojas)':(DET?brl2(vv):'R$ '+nf.format(vv)));
   var h='<h2>Resultados <span class="n" id="cs-res-n" data-n="'+(pn+nvn+cnn)+'">'+nf.format(pn+nvn+cnn)+'</span></h2><p class="sub">O que o trabalho do Paulo já rendeu desde que a lista subiu, em '+desde+'.</p>'+
    '<div class="mud tres" id="cs-res-mud"><div class="ok"><small>Passaram ao representante (Ganho no Agendor)</small><b data-k="passou">'+nfs(p)+'</b><span class="mini">qualificou e o representante assume; não é venda</span></div>'+
    '<div class="ok" id="cs-res-vendas"><small>Vendas fechadas ('+(typeof nv==='string'?nv:(DET?nf.format(nv):cn(nv)))+')</small><b data-k="vendeu">'+txV+'</b><span class="mini">negócio ganho com valor no Agendor</span></div>'+
-   '<div class="ok"><small>Compraram nos ERPs depois de subir a lista</small><b data-k="comprou">'+nfs(c)+'</b><span class="mini">valor: <span data-k="valor">'+(c===0?'R$ 0':(v==null?'menos de 3 lojas':compacto(v)))+'</span></span></div></div>'+
+   '<div class="ok"><small>Compraram nos ERPs depois de subir a lista</small><b data-k="comprou">'+nfs(c)+'</b><span class="mini">valor: <span data-k="valor">'+(c===0?'R$ 0':(v==null?'R$ oculto (menos de 3 lojas)':compacto(v)))+'</span></span></div></div>'+
    '<p class="nota" id="cs-res-nota"><b>Vendas fechadas</b> = negócio com status Ganho e valor no Agendor (funil de Reativação ou funil de leads novos), na loja da lista; a página mostra quem fechou: o Paulo ou o representante dono do negócio. <b>Passou ao representante</b> = o Paulo marcou Ganho no funil SDR: qualificou a loja e o representante assume. Não é venda. <b>Compraram nos ERPs</b> = pedido novo depois de '+desde+'; os pedidos que a página enxerga vão até '+(ate||'a última atualização')+'.'+(DET?'':' Os nomes e os valores de cada loja ficam depois de Entrar.')+'</p>';
   if(DET){
     var L=DET.clientes.filter(function(x){return (x.passou||x.comprou||x.vendeu)&&casaDet(x);});
@@ -1147,7 +1147,7 @@ function htmlRotas(){
     var ps=r.por_status||{},on=FILT.rota.indexOf(r.k)>=0;
     h+='<div class="rota" data-rota="'+esc(r.k)+'" data-n="'+dn(r.n_negocios_paulo)+'"><h3>'+esc(r.nome)+'</h3><div class="per">'+esc(r.periodo)+' · representante: <b>'+esc(quemRota(r))+'</b>'+'</div>'+
       (function(){var v=vendasDaRota(r.k),sem=(v.passou===null||v.comprou===null),tx=sem?'resultados por rota: com a senha':nfs(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nfs(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(sem||v.passou||v.comprou||v.vendeu?'':' zero')+'"'+(sem?'':' data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"')+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
-      (function(){var ni=inadDaRota(r.k);if(ni===null)return '<div class="inadr zero" id="cs-inadr-nulo-'+esc(r.k)+'">Inadimplentes no caminho: com a senha</div>';var lbl=ni==='<3'?'menos de 3':nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
+      (function(){var ni=inadDaRota(r.k);if(ni===null)return '<div class="inadr zero" id="cs-inadr-nulo-'+esc(r.k)+'">Inadimplentes no caminho: com a senha</div>';var lbl=nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
       '<div class="cids" role="group" aria-label="Cidades da '+esc(r.nome)+'">'+r.cidades.map(function(c,i){var k=r.cidades_k[i];var tem=CIDK.indexOf(k)>=0;return tem?chipBtn('cidade',k,c):'<span class="fc" aria-disabled="true" title="Sem cliente na carteira">'+esc(c)+'</span>';}).join('')+'</div>'+
       '<div class="nums" data-ir="#cs-rotas"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
       (ps.perdido?'<div><small>Perdidos</small><b>'+cn(ps.perdido)+'</b></div>':'')+(ps.outro?'<div><small>Outro estado</small><b>'+cn(ps.outro)+'</b></div>':'')+
@@ -1231,8 +1231,8 @@ function contarCom(F){
 // contagem ao vivo de uma opção: quanto sobra se ela for marcada (se já está marcada, o que sobra agora)
 function filtroCom(dim,val){var F={};DIMS.forEach(function(d){F[d]=FILT[d].slice();});if(F[dim].indexOf(val)<0)F[dim].push(val);return F;}
 function contarOpcao(dim,val){return contarCom(filtroCom(dim,val));}
-// texto da contagem de uma opção: grupo de 1 ou 2 clientes vira "<3" (mesma regra da página); com filtro por loja (depois da senha) é exato
-function textoOpcao(dim,val){var F=filtroCom(dim,val),n=contarCom(F);return (!lojaModo(F)&&n>0&&n<3)?'<3':nf.format(n);}
+// texto da contagem de uma opção: sempre exata (07/12)
+function textoOpcao(dim,val){var F=filtroCom(dim,val),n=contarCom(F);return nf.format(n);}
 function barra(){
   var t=total(),T=totais(),af=filtroAtivo(),el=document.getElementById('cs-contador');
   if(el&&LM){var nL=DET.clientes.filter(function(x){return casaDet(x);}).length;el.innerHTML='<b id="cs-n-filtro">'+nf.format(nL)+'</b> lojas no filtro <span class="mut">de '+nf.format(DET.clientes.length)+' conhecidas</span> · <b>'+nf.format(DET.clientes.filter(function(x){return casaDet(x)&&x.na_lista_paulo;}).length)+'</b> na lista do Paulo';}

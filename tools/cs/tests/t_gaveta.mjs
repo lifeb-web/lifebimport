@@ -104,7 +104,7 @@ const faixa = x => ({ F: +String(x.F).replace(/\D/g, ''), R: +String(x.R).replac
   t('clicar na linha F5 abre a gaveta', CS.GAV().aberta && !d.getElementById('cs-gaveta').hidden && d.getElementById('cs-gaveta').hasAttribute('open'));
   const itens = d.querySelectorAll('#cs-gv-lista li[data-id]');
   t('gaveta F5 lista N lojas = clientes da lista com F5 no arquivo (' + esperado + ')', itens.length === esperado && esperado > 0, itens.length);
-  t('N da gaveta = "Na lista" da linha F5 na pagina', String(tr.getAttribute('data-l')) === String(esperado) || tr.getAttribute('data-l') === '<3');
+  t('N da gaveta = "Na lista" da linha F5 na pagina', String(tr.getAttribute('data-l')) === String(esperado));
   t('titulo e subtitulo da gaveta', /F5/.test(d.getElementById('cs-gv-titulo').textContent) && /Retrato de \d{2}\/\d{2}\/\d{4}/.test(d.getElementById('cs-gv-sub').textContent));
   t('foco no botao Fechar', d.activeElement && d.activeElement.id === 'cs-gv-fechar');
   // (d) links
@@ -177,7 +177,7 @@ if (d.getElementById('cs-fn-total')) {
   for (const r of ROTAS_ARQ.rotas) {
     const card = sec.querySelector(`.rota[data-rota="${r.k}"]`);
     t(`cartao ${r.k}: nome, periodo e negocios do Paulo (${r.n_negocios_paulo})`, card && card.textContent.includes(r.nome) && card.textContent.includes(r.periodo) && card.getAttribute('data-n') === String(r.n_negocios_paulo));
-    t(`cartao ${r.k}: em cadencia ${r.por_status.em_cadencia} / na fila ${r.por_status.na_fila} / passou ${r.por_status.qualificado}`, (() => { const b = [...card.querySelectorAll('.nums div')].map(x => x.textContent); const cn = n => (n > 0 && n < 3) ? '<3' : String(n); return b.some(x => x.startsWith('Em cadência') && x.endsWith(cn(r.por_status.em_cadencia))) && b.some(x => x.startsWith('Na fila') && x.endsWith(cn(r.por_status.na_fila))) && b.some(x => x.startsWith('Passou ao representante') && x.endsWith(cn(r.por_status.qualificado))); })());
+    t(`cartao ${r.k}: em cadencia ${r.por_status.em_cadencia} / na fila ${r.por_status.na_fila} / passou ${r.por_status.qualificado}`, (() => { const b = [...card.querySelectorAll('.nums div')].map(x => x.textContent); const cn = n => String(n) /* 07/12: contagem exata */; return b.some(x => x.startsWith('Em cadência') && x.endsWith(cn(r.por_status.em_cadencia))) && b.some(x => x.startsWith('Na fila') && x.endsWith(cn(r.por_status.na_fila))) && b.some(x => x.startsWith('Passou ao representante') && x.endsWith(cn(r.por_status.qualificado))); })());
     t(`cartao ${r.k}: links Hoje e Agendor`, !!card.querySelector('a[href="https://projetojlbv.com.br/hoje/paulo/"]') && !!card.querySelector('a[href="https://beta.agendor.com.br/funnels/916712"]'));
     t(`cartao ${r.k}: cidades como chips de filtro`, card.querySelectorAll('.cids .fc').length === r.cidades.length);
   }
@@ -279,10 +279,10 @@ if (d.getElementById('cs-fn-total')) {
   const txt = w4.CS.textoLista([V[0]], 'Teste');
   t('texto copiado: "comprou: R$ ... em dd/mm/aaaa (fechou: ...)"', /comprou: R\$ [\d.,]+ em \d{2}\/\d{2}\/\d{4} \(fechou: /.test(txt));
   const dom5 = abrir(); const R5 = dom5.window.CS.RES;
-  t('publico: vendeu_n mascarado NO JSON pelo gerador (1 e 2 viram "<3"); R$ publico so com 3+ lojas e multiplo de 100', (V.length < 3 && V.length > 0 ? R5.vendeu_n === '<3' : R5.vendeu_n === V.length) && (R5.vendeu_valor == null ? V.length < 3 : (V.length >= 3 && R5.vendeu_valor % 100 === 0)) && (R5.vendeu_por_rota === null || Object.values(R5.vendeu_por_rota).every(v => v === 0 || v >= 3)) /* tudo ou nada: nunca '<3' por rota */);
+  t('publico 07/12: vendeu_n EXATO no JSON (1 e 2 saem como 1 e 2, nunca "<3"); R$ publico so com 3+ lojas e multiplo de 100', R5.vendeu_n === V.length && (R5.vendeu_valor == null ? V.length < 3 : (V.length >= 3 && R5.vendeu_valor % 100 === 0)) && R5.vendeu_por_rota !== null && Object.values(R5.vendeu_por_rota).every(v => Number.isInteger(v) && v >= 0) /* 07/12: exato por rota */);
   const rp = dom5.window.document.getElementById('cs-res-vendas').textContent;
-  t('publico: com 1 venda nao ha numero por rota (supressao complementar) e o cartao da rota diz "com a senha"', R5.vendeu_por_rota === null && (R5.por_rota === null ? /resultados por rota: com a senha/ : /vendas por rota: com a senha/).test(dom5.window.document.querySelector('.rota .vendr').textContent)   /* 07/12: com 5 passaram (4 + 1 fora da rota) o passou/comprou por rota tambem e tudo-ou-nada => null => o cartao diz 'resultados por rota: com a senha' (que ja engloba vendas) */ && !dom5.window.document.querySelector('.rota .vendr[data-vendeu]'));
+  t('publico 07/12: o cartao de CADA rota mostra a contagem EXATA de passou/comprou/vendeu (0, 1, 2...), sem "com a senha" e sem "<3"', dom5.window.CS.ROTAS.every(r => { const el = dom5.window.document.querySelector('.rota[data-rota="' + r.k + '"] .vendr'); return !!el && !/com a senha|<3/.test(el.textContent) && +el.dataset.vendeu === V.filter(c => c.rota === r.k).length && +el.dataset.passou === R5.por_rota[r.k].passou && +el.dataset.comprou === R5.por_rota[r.k].comprou; }));
   t('com senha o cartao da rota mostra o numero exato', (await dom4.window.CS.destravar(senha), /1 vendeu/.test(d4.querySelector('.rota[data-rota="' + V[0].rota + '"] .vendr').textContent)));
-  t('publico: nenhum valor por loja no cartao (so "menos de 3 lojas" ou R$ arredondado)', V.length >= 3 || /oculto|R\$ 0/.test(rp));
+  t('publico 07/12: R$ das vendas oculto com menos de 3 lojas (so R$; a contagem e exata)', V.length >= 3 || /oculto|R\$ 0/.test(rp));
 }
 console.log(`t_gaveta: ${ok} ok, ${bad} falhas`); process.exit(bad ? 1 : 0);

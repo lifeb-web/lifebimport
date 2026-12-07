@@ -119,14 +119,14 @@ if (DATA.status !== null) {
   const TR = DATA.trabalho; const fnT = d.getElementById('cs-fn-trabalho');
   t('funil do trabalho: bloco presente e dados embutidos', !!TR && !!fnT && TR.schema === 'cs-trabalho/1');
   const cont = st => Object.values(EST.negocios).filter(e => e.status === st).length;
-  // 07/12 13h: saida PUBLICA e tudo ou nada: com 1 ou 2 em qualquer etapa (ou em "fora"), TODAS saem null (so o total fica). Contagem bruta refeita aqui pela camada por loja, pela regra do requisito (cada cliente numa etapa so: comprou > passou > perdido > em cadencia > na fila; o resto fora)
+  // REGRA 07/12 (Robert #4997/#5022): contagem EXATA sempre (0, 1, 2...), nunca null nem "<3". Contagem bruta refeita aqui pela camada por loja, pela regra do requisito (cada cliente numa etapa so: comprou > passou > perdido > em cadencia > na fila; o resto fora)
   const ETK6 = ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora'];
-  const oculto = ETK6.every(k => TR[k] === null);
+  const oculto = false;   // 07/12: nunca ha ocultacao de contagem
   const FILA = ['na_fila', 'com_paulo_estado_nao_lido', 'pronto_para_subir'];
   const bruto = { na_fila: 0, em_cadencia: 0, passou: 0, comprou: 0, perdido: 0, fora: 0 };
   CL.filter(c => c.dealId).forEach(c => { const st = c.status; if (c.comprou) bruto.comprou++; else if (st === 'qualificado') bruto.passou++; else if (st === 'perdido') bruto.perdido++; else if (st === 'em_cadencia') bruto.em_cadencia++; else if (FILA.includes(st)) bruto.na_fila++; else bruto.fora++; });
   const pequeno = ETK6.some(k => bruto[k] === 1 || bruto[k] === 2);
-  t('funil do trabalho: oculto (tudo ou nada) exatamente quando alguma etapa ou "fora" tem 1 ou 2 clientes; senao cada etapa = contagem bruta (bruto: ' + JSON.stringify(bruto) + ')', oculto === pequeno && (oculto || ETK6.every(k => TR[k] === bruto[k])));
+  t('funil do trabalho 07/12: contagem EXATA por etapa, inclusive 1 e 2, nunca null nem "<3" = recontagem independente pela camada por loja (bruto: ' + JSON.stringify(bruto) + ')', ETK6.every(k => Number.isInteger(TR[k]) && TR[k] === bruto[k]));
   const ver = (v, esperado) => oculto ? v === null : v === esperado;
   t('funil do trabalho: passou ao representante = Ganho no estado_negocios_paulo (' + cont('qualificado') + ')', ver(TR.passou, cont('qualificado')));
   t('funil do trabalho: em cadencia = estado_negocios_paulo dos negocios da Hoje (' + cont('em_cadencia') + ')', ver(TR.em_cadencia, cont('em_cadencia') + CL.filter(c => c.dealId && !EST.negocios[c.dealId] && c.status === 'em_cadencia').length));
@@ -142,23 +142,20 @@ if (DATA.status !== null) {
   t('funil do trabalho: rodape "fonte: Agendor às hh:mm de dd/mm/aaaa" = horario do estado_negocios_paulo', (() => { const m = d.getElementById('cs-fn-fonte').textContent.match(/^fonte: Agendor às (\d{2}:\d{2}) de (\d{2})\/(\d{2})\/(\d{4})$/); return !!m && EST.gerado_em === m[4] + '-' + m[3] + '-' + m[2] + ' ' + m[1]; })());
   // 07/12 13h: etapa oculta (null, tudo ou nada) e desenhada como "—"; a rodada das 12h40 quebrou aqui (perdido=1 escondeu tudo e o teste chamava toLocaleString em null)
   const ETK = ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido'];
-  t('funil do trabalho: numero da etapa na tela = dado (oculto = "—")', ETK.every(k => fnT.querySelector('[data-et-trab=' + k + '] b').textContent === (TR[k] === null ? '—' : typeof TR[k] === 'string' ? TR[k] : TR[k].toLocaleString('pt-BR'))));
-  const algumOculto = ETK.some(k => TR[k] === null);
-  t('funil do trabalho: oculto e tudo ou nada (nenhuma etapa com 1 ou 2 publicada; fora tambem oculto) e a frase explicativa nao carrega numero', !algumOculto || (ETK.every(k => TR[k] === null) && TR.fora === null && /ficam ocultos quando alguma etapa tem menos de três lojas/.test(fnT.textContent) && !/(^|[^\d])[12]\s+(clientes?|lojas?|cl\.)/.test(fnT.textContent)));
-  t('funil do trabalho: nenhuma etapa publicada com 1 ou 2', ETK.concat(['fora']).every(k => !(typeof TR[k] === 'number' && TR[k] > 0 && TR[k] < 3)));
+  t('funil do trabalho 07/12: numero da etapa na tela = dado exato', ETK.every(k => fnT.querySelector('[data-et-trab=' + k + '] b').textContent === TR[k].toLocaleString('pt-BR')));
+  t('funil do trabalho 07/12: a frase "ficam ocultos" saiu (nao ha mais ocultacao de contagem) e nada diz "<3"/"menos de 3"', !/ocultos|oculto|<3|menos de (3|três)/.test(fnT.textContent));
+  t('funil do trabalho 07/12: nenhuma etapa nem fora e null ou texto', ETK.concat(['fora']).every(k => Number.isInteger(TR[k]) && TR[k] >= 0));
 }
-// tudo ou nada no funil do trabalho: nunca exatamente UMA celula mascarada (se deduziria pelo total); com 1 ou 2 em alguma etapa, TODAS saem null
-{ const cel = ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora']; const mascaradas = o => cel.filter(k => o[k] === null || typeof o[k] === 'string').length;
-  t('funil do trabalho: publicado nao tem exatamente uma celula mascarada', !DATA.trabalho || mascaradas(DATA.trabalho) !== 1);
+// 07/12: com 1 ou 2 em alguma etapa o gerador publica o numero EXATO (sem tudo-ou-nada)
+{ const cel = ['na_fila', 'em_cadencia', 'passou', 'comprou', 'perdido', 'fora'];
   const tmpT = fs.mkdtempSync('/tmp/cs_trab_'); const sd = JSON.parse(fs.readFileSync(process.env.HOME + '/.lifeb/cs/dados/clientes_detalhe.json', 'utf8'));
   const geraT = cl => { fs.writeFileSync(tmpT + '/c.json', JSON.stringify({ ...sd, clientes: cl })); const r = spawnSync('python3', ['-I', ROOT + '/tools/cs/gerar_pagina.py', '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--status', ROOT + '/tools/cs/dados/status_agendor.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--detalhe', ROOT + '/tools/cs/dados/detalhe.enc', '--rotas', ROOT + '/tools/cs/dados/rotas.json', '--trabalho', tmpT + '/t.json', '--claro', tmpT + '/c.json', '--saida', tmpT + '/o.html'], { encoding: 'utf8' }); return r.status === 0 ? JSON.parse(fs.readFileSync(tmpT + '/t.json', 'utf8')) : null; };
   const comDeal = sd.clientes.filter(c => c.dealId);
   const mut = (qtd, st) => { let n = 0; return sd.clientes.map(c => { if (c.dealId && c.status === st && n < qtd) { n++; return c; } if (c.dealId && c.status === st) return { ...c, status: 'em_cadencia' }; return c; }); };
-  const T2 = geraT(mut(2, 'qualificado'));   // 5 qualificados: 2 ficam, 3 viram cadencia => passou = 2 (1 ou 2)
-  t('funil do trabalho: com uma etapa em 2, TODAS as etapas saem null (so o total fica)', !!T2 && cel.every(k => T2[k] === null) && T2.total === comDeal.length);
+  const T2 = geraT(mut(2, 'qualificado'));
+  t('funil do trabalho 07/12: com passou = 2 o gerador publica 2 exato (e todas as outras etapas tambem exatas, soma = total)', !!T2 && T2.passou === 2 && cel.every(k => Number.isInteger(T2[k])) && cel.reduce((a, k) => a + T2[k], 0) === T2.total && T2.total === comDeal.length);
   const T1 = geraT(mut(1, 'qualificado'));
-  t('funil do trabalho: com uma etapa em 1, TODAS as etapas saem null', !!T1 && cel.every(k => T1[k] === null));
-  t('funil do trabalho: nunca sai exatamente uma celula mascarada (casos 1 e 2)', !!T1 && !!T2 && mascaradas(T1) !== 1 && mascaradas(T2) !== 1);
+  t('funil do trabalho 07/12: com passou = 1 o gerador publica 1 exato', !!T1 && T1.passou === 1 && cel.every(k => Number.isInteger(T1[k])));
 }
 // status SINTETICO so para testar o desenho/validacao (nunca publicado): cada segmento com a lista toda em UMA etapa conhecida
 const sintetico = () => ({ schema: 'cs-status/1', atualizado_em: '2026-12-15', desde: '2026-12-02', segmentos: Object.fromEntries(DATA.rfm.ondas_segmentos.map((s, i) => { const e = { na_fila: 0, em_cadencia: 0, respondeu: 0, qualificado: 0, perdido: 0, reativou: { n: 0, valor: 0 }, voltou_sozinho: { n: 0, valor: 0 } };
