@@ -2372,6 +2372,19 @@ function reqDe(L, faltando, chaves) { // obrigatórios do GANHO: pelas CHAVES do
   faltandoGrupos(faltando).forEach(function (g) { g.itens.forEach(function (t) { var n = semAcento(t); if (/vincul/.test(n)) { vinculo = true; return; } var achou = false; todosCampos(L.lead).forEach(function (f) { if (f.tok.some(function (k) { return n.indexOf(k) >= 0; })) { req[f.k] = true; achou = true; } }); if (!achou) soltos.push(t); }); });
   return { req: req, soltos: soltos, vinculo: vinculo };
 }
+// 07/12 (Robert #5034, Empório União): campos recém-salvos saem de faltando/faltandoChaves na página mesmo antes do servidor devolver um retrato novo (o retrato pode vir do espelho, com até 1 min de atraso)
+function podaFaltando(L, chaves) {
+  try {
+    var lead = L && L.lead; if (!lead || !chaves || !chaves.length) return;
+    var api = chaves.map(function (k) { return campoApi(k); });
+    if (Array.isArray(lead.faltandoChaves)) lead.faltandoChaves = lead.faltandoChaves.filter(function (c) { return api.indexOf(c) < 0; });
+    var fs = chaves.map(function (k) { return campoDeK(lead, k); }).filter(Boolean);
+    if (lead.faltando && !Array.isArray(lead.faltando) && typeof lead.faltando === 'object') {
+      var novo = {}; Object.keys(lead.faltando).forEach(function (g) { var a = Array.isArray(lead.faltando[g]) ? lead.faltando[g] : []; novo[g] = a.filter(function (t) { var n = semAcento(t); return !fs.some(function (f) { return (f.tok || []).some(function (tk) { return n.indexOf(tk) >= 0; }); }); }); });
+      lead.faltando = novo; if (!faltandoGrupos(novo).length && (!lead.faltandoChaves || !lead.faltandoChaves.length)) lead.completo = true;
+    }
+  } catch (e) { logFalha('podaFaltando', e); }
+}
 function faltaAinda(L) { return Object.keys(L.ganhoReq || {}).filter(function (k) { return (GANHO_ORDEM.indexOf(k) >= 0 || /^p\./.test(k)) && (k === 'n.observacao_sdr' ? !obsSdrPronta(L) : normVal(k, valorAtual(k)) === ''); }); } // só campos que o pop-up realmente desenha
 function enderecoTxt(e) { e = e || {}; var a = [[e.rua, String(e.numero) === '0' ? 'S/N' : e.numero].filter(Boolean).join(', '), e.complemento, [e.cidade, e.uf].filter(Boolean).join('/'), e.cep ? 'CEP ' + mascCep(e.cep) : ''].filter(Boolean); return a.join(' · '); }
 // rascunho local por negócio (nada do que ele digitou se perde)
@@ -2547,7 +2560,7 @@ function avisoConferencia(L, lead) {
 function reaplicarOtimista(L, lead) {
   try {
     var o = L.otimista; if (!o) return;
-    if (!lead || (lead.conferencia && Array.isArray(lead.conferencia.naoConfirmados) && lead.conferencia.naoConfirmados.length) || Date.now() - o.ts > 120000) { L.otimista = null; return; }
+    if (!lead || (lead.conferencia && Array.isArray(lead.conferencia.naoConfirmados) && lead.conferencia.naoConfirmados.length) || Date.now() - o.ts > 600000) { L.otimista = null; return; } // 07/12 (Robert #5034, Empório União): 2 min → 10 min; um retrato atrasado do servidor (espelho/leitura em camadas) não pode apagar o que o SDR acabou de salvar enquanto ele ainda está no lead
     Object.keys(o.valores).forEach(function (k) { var v = o.valores[k]; var esperado = k === 'n.observacao_sdr' ? String(v).slice(0, 150) : String(v); if (baseDe(L, k) === esperado) { delete o.valores[k]; return; } gravarLocal(L.lead, k, v); gravouNoServidor(L, k, v); }); // baseDe = o que a página leu do servidor (a Observação abre vazia em valorOrig, por regra)
     if (!Object.keys(o.valores).length) L.otimista = null;
   } catch (e) { logFalha('reaplicarOtimista', e); }
@@ -2939,7 +2952,8 @@ async function enviarCamposUm(L) {
   if (j._enfileirado) { diff.forEach(function (d) { if (!_mudou(d.k)) delete L.edits[d.k]; }); gravarRascunho(L); if (S.L === L) { redesenhar(L); setEstado(L, 'salvando', 'Sem conexão. Guardei a alteração neste aparelho e envio sozinho quando a rede voltar.'); } return 'fila'; }
   if (j.ok && j.confirmado !== false) {
     var nao = (Array.isArray(j.naoConfirmados) ? j.naoConfirmados : []).map(function (x) { return String(x).split('.').pop(); }); aplicarResposta(L, j);
-    if (j.conferindo) { var agoraO = Date.now(); L.otimista = { ts: agoraO, valores: {} }; L.ultimoEnvio = { ts: agoraO, valores: {} }; diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) >= 0) return; L.otimista.valores[d.k] = d.v; L.ultimoEnvio.valores[d.k] = d.v; gravarLocal(L.lead, d.k, d.v); }); } // 06/12 (Fase A2): o que foi enviado vence leitura velha por 2 min (reaplicarOtimista) e fica guardado para o "salvar de novo" do aviso de conferência
+    if (j.conferindo) { var agoraO = Date.now(); L.otimista = { ts: agoraO, valores: {} }; L.ultimoEnvio = { ts: agoraO, valores: {} }; diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) >= 0) return; L.otimista.valores[d.k] = d.v; L.ultimoEnvio.valores[d.k] = d.v; gravarLocal(L.lead, d.k, d.v); }); } // 06/12 (Fase A2): o que foi enviado vence leitura velha por 10 min (reaplicarOtimista) e fica guardado para o "salvar de novo" do aviso de conferência
+    podaFaltando(L, diff.map(function (d) { return d.k; }).filter(function (k) { return nao.indexOf(k.split('.').pop()) < 0; })); // 07/12 (#5034): o que acabou de ser salvo sai de "faltando" NA HORA; o Ganho não espera o retrato do servidor
     diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) < 0 && !(j.lead && j.lead.observacaoSdr != null)) gravouNoServidor(L, d.k, d.v); }); // base de TODOS os campos salvos = o que foi gravado
     diff.forEach(function (d) { var nome = d.k.split('.').pop(); if (nao.indexOf(nome) >= 0) return; if (!_mudou(d.k)) delete L.edits[d.k]; });
     gravarRascunho(L); L.receita = null; L.receitaCnpj = '';
@@ -3166,8 +3180,9 @@ function resolverGanho(L, j) { // resposta final do /ganho: mostra o resultado o
   if (j.repassePendente) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { pendente: true, aceito: !!j.aceito, ate: Date.now() + 60000 }; msg(titulo + (j.aceito ? ': Ganho registrado · repassando…' : ': Ganho registrado ✓'), 'ok'); if (!L.repAntes) mostrarGanhoModal(L); carregar(true, 'tarefas'); aguardarArena(L); return; }
   if (j.ok !== false && j._status < 300) {
     S.ocultos[L.dealId] = true; redesenharTudo();   /* 16/11 (Robert #2035): qualificado confirmado pelo servidor: o lead sai da tela NA HORA (a leitura em camadas do servidor demorava a refletir) */
-    aplicarResposta(L, j); msg(j.mensagem || (titulo + ': Ganho registrado ✓'), 'ok'); carregar(true, 'tarefas'); carregarAguardando(true);
-    if (j.sucesso) { L.rep = { sucessoFim: true, link: j.arena && j.arena.link, mensagem: j.mensagem || '' }; L.repAntes = null; mostrarGanhoModal(L); } // 01/12: Sucesso do Cliente: o destino já foi escolhido ANTES; não há passo de escolher representante
+    aplicarResposta(L, j); var _dSu = j.sucesso && L.lead && L.lead.sucesso && L.lead.sucesso.destino; var _msgSu = _dSu ? (titulo + ': Ganho confirmado. Passou ao ' + (_dSu.tipo === 'eu' ? 'você' : (_dSu.nome || 'representante')) + (j.arena && j.arena.dealId ? ' (negócio ' + j.arena.dealId + ')' : '') + '.') : null; // 07/12 (Robert #5044): no Sucesso do Cliente a tela dizia só 'Salvo'; agora diz o que aconteceu e para quem foi
+    msg(_msgSu || j.mensagem || (titulo + ': Ganho registrado ✓'), 'ok'); carregar(true, 'tarefas'); carregarAguardando(true);
+    if (j.sucesso) { L.rep = { sucessoFim: true, link: j.arena && j.arena.link, mensagem: _msgSu || j.mensagem || '' }; L.repAntes = null; mostrarGanhoModal(L); avisar(_msgSu || (titulo + ': Ganho confirmado.'), 'ok', (j.arena && j.arena.link) ? { rot: 'Abrir no Agendor', f: function () { try { window.open(j.arena.link, '_blank'); } catch (e) { logFalha('abrir arena', e); } } } : null); } // 01/12: Sucesso do Cliente: o destino já foi escolhido ANTES; não há passo de escolher representante
     else if (j.arena && j.arena.dealId) { registrarRepPend(L.dealId, titulo, j); L.rep = { arenaId: j.arena.dealId, link: j.arena.link, responsaveis: j.responsaveis || L.responsaveis || [], dono: null, mensagem: j.mensagem || '' }; var ra = L.repAntes; L.repAntes = null; if (ra) aplicarRepAntes(L, ra); else mostrarGanhoModal(L); }
     else { $('modalGanho').classList.add('hide'); L.modalAberto = false; renderLead(); }
     return;
