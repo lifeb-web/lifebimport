@@ -3065,7 +3065,7 @@ let _pzSel = null;
 let _pzReps = null;   // saída de rankingReps_ na ordem do total (Vendas)
 let _pzLtv = null;    // dado da aba LTV (computeLtvData)
 let _pzSig = null;
-const PZ_CORES_ = { 976406: '#704B9B', 977487: '#E92085', 977488: '#0e9aa0', 977499: '#eda100', 977506: '#2f7de1', 983372: '#1baf7a', 987866: '#8a5a2b', 993185: '#d9483b', 976405: '#b085d8' };
+const PZ_CORES_ = { 976406: '#704B9B', 977487: '#E92085', 977488: '#0e9aa0', 977499: '#eda100', 977506: '#2f7de1', 983372: '#1baf7a', 987866: '#8a5a2b', 993185: '#d9483b', 976405: '#b085d8', 1007805: '#f28c28' }; // 07/12: Paulo (venda direta) no ranking e na rosca
 const PZ_RESERVA_ = ['#5b6ee1', '#c46a1a', '#3a9d5d', '#a64ca6', '#00829b'];
 function pzVis_() { return _pzVis[_pzTab] || (_pzTab === 'vendas' ? 'orig' : 'rep'); }
 function pzEscuro_(hex) { const n = parseInt(hex.slice(1), 16); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => Math.max(0, Math.round(v * 0.78)).toString(16).padStart(2, '0')).join(''); }
@@ -7269,22 +7269,40 @@ function rankingOrigemNota_(curto) {
   const o = _originMode === 'outbound' ? 'Outbound' : (_originMode === 'inbound' ? 'Inbound' : String(_originMode));
   return curto ? 'Só ' + o + ' (reposição herda a origem)' : 'Origem ' + o + ': venda nova e reposição dessa origem (a reposição herda a origem da venda original)';
 }
+// >>> RANKING_VENDA_DIRETA (07/12/2026, Robert #5065: "colocar o Paulo no ranking"). Paulo (SDR de Sucesso do Cliente, 1007805) entra no ranking de
+// vendedores com as VENDAS DIRETAS dele (negócio do funil SDR ganho com valor; regra VENDA_DIRETA_REGRA), contadas como reposição (cliente da base que
+// voltou a comprar) e discriminadas na linha. Sem venda direta no período a linha não aparece e nada muda para os outros. Função pura (tests/venda_direta.test.mjs);
+// bloco idêntico em dash/geral/index.html e dash/geral/telao/index.html: mudou aqui, mude lá.
+function rankingComVendaDireta_(lista, vd) {
+  const cont = vd && isFinite(vd.cont) ? Number(vd.cont) : 0, valor = vd && isFinite(vd.valor) ? Number(vd.valor) : 0;
+  if (!cont) return lista;
+  const ID = '1007805'; const num = v => (isFinite(v) ? Number(v) : 0);
+  const out = (lista || []).map(r => Object.assign({}, r));
+  let p = out.find(r => String(r.id) === ID);
+  if (!p) { p = { id: ID, name: 'Paulo (SDR · venda direta)', novaValor: 0, novaCont: 0, reposValor: 0, reposCont: 0, totalValor: 0, totalCont: 0, ativos: 0, conversao: null, dealsByStage: {}, leadsNoPeriodo: 0, perdidoCont: 0, pipeline: 0, stale: 0, ticketMedio: null, ganhoValor: 0, ganhoCont: 0 }; out.push(p); }
+  p.vd = true; p.vdValor = valor; p.vdCont = cont;
+  p.reposValor = num(p.reposValor) + valor; p.reposCont = num(p.reposCont) + cont;
+  p.totalValor = num(p.novaValor) + p.reposValor; p.totalCont = num(p.novaCont) + p.reposCont;
+  return out;
+}
+// <<< RANKING_VENDA_DIRETA
 function rankingReps_(salesReps) {
-  let repos = [];
+  let repos = [], vd = null;
   try {
     if (typeof _rawDeals !== 'undefined' && _rawDeals) {
       const eff = _period === 'month_pick' ? 'custom' : _period;
-      repos = computeLtvData(_rowsSdr_(), _originMode, eff, _customFrom, _customTo, todayLocalStr()).reps || [];
+      const lt = computeLtvData(_rowsSdr_(), _originMode, eff, _customFrom, _customTo, todayLocalStr(), undefined, { vd: true });
+      repos = lt.reps || []; vd = { cont: lt.kpis && lt.kpis.vdCont, valor: lt.kpis && lt.kpis.vdValor }; // 07/12: venda direta do Paulo entra no ranking (rankingComVendaDireta_)
     }
-  } catch (e) { repos = []; }
+  } catch (e) { repos = []; vd = null; }
   const m = {};
   repos.forEach(r => { m[String(r.id)] = r; });
   const num = v => (isFinite(v) ? v : 0);
-  const out = (salesReps || []).map(r => {
+  const out = rankingComVendaDireta_((salesReps || []).map(r => {
     const p = m[String(r.id)];
     const nv = num(r.ganhoValor), nc = num(r.ganhoCont), rv = p ? num(p.ganhoValor) : 0, rc = p ? num(p.ganhoCont) : 0;
     return Object.assign({}, r, { novaValor: nv, novaCont: nc, reposValor: rv, reposCont: rc, totalValor: nv + rv, totalCont: nc + rc });
-  });
+  }), vd);
   const gc = out.filter(r => r.id === GRANDES_CONTAS_ID);
   const cmpTotal = (a, b) => (b.totalValor - a.totalValor) || (b.totalCont - a.totalCont) || (b.ativos - a.ativos) || String(a.name).localeCompare(String(b.name), 'pt-BR');
   const disputa = out.filter(r => r.id !== GRANDES_CONTAS_ID).sort(cmpTotal);

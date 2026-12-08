@@ -24,7 +24,7 @@
 
   // ---------- Configuração (para novos SDRs/funis, mexer só aqui) ----------
   var CFG = {
-    sdrs: { '976405': 'Felipe' },                       // id do dono no Agendor -> nome
+    sdrs: { '976405': 'Felipe', '1007805': 'Paulo' },  // id do dono no Agendor -> nome. 07/12/2026 (Robert #5065): Paulo (SDR de Sucesso do Cliente) entra na aba SDR: filtro Felipe/Paulo e os qualificados dele contam
     funis: {                                            // funis SDR no Agendor
       '916712': { nome: 'Outbound', cor: '#704B9B' },
       '916713': { nome: 'Inbound', cor: '#E92085' }

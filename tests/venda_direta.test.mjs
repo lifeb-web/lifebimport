@@ -65,16 +65,17 @@ test(pag + ": sem nenhuma venda direta: zero, sem quebrar", () => {
 }
 
 // SDR: qualificado do Paulo com o detalhe
-test("SDR: venda direta do Paulo conta como 1 qualificado e traz valor; sem o resto da base dele", () => {
+test("SDR: venda direta do Paulo conta como 1 qualificado e traz valor; 07/12 (Robert #5065): o Paulo É SDR da aba (CFG.sdrs), então TODOS os negócios dele entram (qualificados sem valor, em cadência)", () => {
   const rows = [
     { id: 10, funnel_id: "916712", owner_id: 976405, status: "won", end_time: "2026-12-04T15:00:00Z", created_at: "2026-11-20T15:00:00Z", origin: "outbound", stage_name: "Q", stage_id: 1, value: 0 },
     { id: 11, funnel_id: "916712", owner_id: 1007805, status: "won", end_time: "2026-12-05T15:00:00Z", created_at: "2026-11-20T15:00:00Z", origin: "outbound", stage_name: "Q", stage_id: 2, value: 2300 },
     { id: 12, funnel_id: "916712", owner_id: 1007805, status: "won", end_time: "2026-12-05T15:00:00Z", created_at: "2026-11-20T15:00:00Z", origin: "outbound", stage_name: "Q", stage_id: 2, value: 0 },
     { id: 13, funnel_id: "916712", owner_id: 1007805, status: "ongoing", created_at: "2026-11-20T15:00:00Z", origin: "outbound", stage_name: "D1", stage_id: 3, value: 0 }
   ];
-  const linhas = SDR2._core.prep(rows, {}); assert.deepEqual(linhas.map(l => l.id).sort(), [10, 11]);
+  const linhas = SDR2._core.prep(rows, {}); assert.deepEqual(linhas.map(l => l.id).sort(), [10, 11, 12, 13]);
+  assert.deepEqual(linhas.filter(l => l.sdr === "1007805").map(l => l.id).sort(), [11, 12, 13], "os 3 negócios do Paulo entram na aba (antes só a venda direta)");
   const a = SDR2._core.agrega(linhas, "2026-12-01", "2026-12-31");
-  assert.equal(a.q, 2); assert.equal(a.vdN, 1); assert.equal(a.vdValor, 2300); assert.equal(a.diasN, 1);
+  assert.equal(a.q, 3, "qualificados: Felipe 10 + Paulo 11 (venda direta) + Paulo 12"); assert.equal(a.vdN, 1); assert.equal(a.vdValor, 2300); assert.equal(a.diasN, 2, "tempo até qualificar: 10 e 12; a venda direta fica fora");
   const b = SDR2._core.agrega(SDR2._core.prep([rows[0]], {}), "2026-12-01", "2026-12-31"); assert.equal(b.vdN, 0); assert.equal(b.vdValor, 0);
 });
 
@@ -101,3 +102,47 @@ test("SDR: venda direta fica FORA de Finalizados e Iniciados (cartão, conferên
   const f = r => SDR2._core.serieIniFin(r, {}, per.from, per.to, "d").baldes.reduce((s, b) => s + b.f, 0);
   assert.equal(f(com), f(sem));
 });
+
+// 07/12/2026 (Robert #5065 "colocar o Paulo no ranking"): o Paulo entra no ranking de vendedores com as vendas diretas dele (como reposição, discriminada).
+// Função pura extraída da página e do telão (blocos idênticos).
+function carregaRanking(src) {
+  const m = src.match(/\/\/ >>> RANKING_VENDA_DIRETA[\s\S]*?\/\/ <<< RANKING_VENDA_DIRETA/);
+  assert.ok(m, "bloco RANKING_VENDA_DIRETA presente");
+  return new Function(m[0] + "\n; return rankingComVendaDireta_;")();
+}
+const telaoHtml = readFileSync(new URL("../dash/geral/telao/index.html", import.meta.url), "utf8");
+const rkPag = carregaRanking(htmlM), rkTel = carregaRanking(telaoHtml);
+test("bloco do ranking com venda direta é idêntico na página e no telão", () => {
+  const a = htmlM.match(/\/\/ >>> RANKING_VENDA_DIRETA[\s\S]*?\/\/ <<< RANKING_VENDA_DIRETA/)[0], b = telaoHtml.match(/\/\/ >>> RANKING_VENDA_DIRETA[\s\S]*?\/\/ <<< RANKING_VENDA_DIRETA/)[0];
+  assert.equal(a, b);
+});
+const lista0 = [
+  { id: 977506, name: "Washington", novaValor: 5000, novaCont: 2, reposValor: 1000, reposCont: 1, totalValor: 6000, totalCont: 3, ativos: 4 },
+  { id: 976405, name: "Felipe", novaValor: 800, novaCont: 1, reposValor: 0, reposCont: 0, totalValor: 800, totalCont: 1, ativos: 0 }
+];
+for (const [nome, rk] of [["página", rkPag], ["telão", rkTel]]) {
+  test(nome + ": sem venda direta no período, a lista volta igual (nada muda para os outros)", () => {
+    assert.deepEqual(rk(lista0, null), lista0); assert.deepEqual(rk(lista0, { cont: 0, valor: 0 }), lista0); assert.deepEqual(rk(lista0, { cont: NaN, valor: 10 }), lista0);
+  });
+  test(nome + ": com venda direta, o Paulo aparece como vendedor, com a venda direta como reposição e discriminada", () => {
+    const r = rk(lista0, { cont: 2, valor: 3100 });
+    assert.equal(r.length, 3);
+    const p = r.find(x => String(x.id) === "1007805");
+    assert.ok(p && p.vd === true, "linha do Paulo com marca vd");
+    assert.equal(p.name, "Paulo (SDR · venda direta)");
+    assert.equal(p.novaValor, 0); assert.equal(p.novaCont, 0);
+    assert.equal(p.reposValor, 3100); assert.equal(p.reposCont, 2);
+    assert.equal(p.totalValor, 3100); assert.equal(p.totalCont, 2);
+    assert.equal(p.vdValor, 3100); assert.equal(p.vdCont, 2);
+    assert.deepEqual(p.dealsByStage, {}); assert.equal(p.conversao, null); assert.equal(p.ativos, 0);
+    assert.deepEqual(r.filter(x => String(x.id) !== "1007805"), lista0, "os outros vendedores ficam intactos");
+    assert.deepEqual(lista0.map(x => x.totalValor), [6000, 800], "a lista original não é mutada");
+  });
+  test(nome + ": se o Paulo já estiver na lista (vendeu no Arena), a venda direta soma na reposição dele", () => {
+    const comPaulo = lista0.concat([{ id: "1007805", name: "Paulo Ricardo", novaValor: 2000, novaCont: 1, reposValor: 0, reposCont: 0, totalValor: 2000, totalCont: 1, ativos: 1 }]);
+    const r = rk(comPaulo, { cont: 1, valor: 500 });
+    assert.equal(r.length, 3);
+    const p = r.find(x => String(x.id) === "1007805");
+    assert.equal(p.name, "Paulo Ricardo"); assert.equal(p.novaValor, 2000); assert.equal(p.reposValor, 500); assert.equal(p.totalValor, 2500); assert.equal(p.totalCont, 2); assert.equal(p.vd, true);
+  });
+}
