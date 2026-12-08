@@ -146,3 +146,13 @@ for (const [nome, rk] of [["página", rkPag], ["telão", rkTel]]) {
     assert.equal(p.name, "Paulo Ricardo"); assert.equal(p.novaValor, 2000); assert.equal(p.reposValor, 500); assert.equal(p.totalValor, 2500); assert.equal(p.totalCont, 2); assert.equal(p.vd, true);
   });
 }
+
+// 08/12/2026: o Paulo (1007805) está na lista fixa de vendedores (REPS) do Dash e do telão, igual ao Felipe: sem isso o motor não cria a linha dele
+// e a venda dele por Reativação/Pós-venda (achado real: Droga Silva, R$ 3.100, 04/12) soma no total do hero sem aparecer no ranking.
+test("REPS do Dash e do telão incluem o Paulo (1007805) e os dois mapas são iguais", () => {
+  const pega = src => { const m = src.match(/const REPS = \{([\s\S]*?)\};/); assert.ok(m, "const REPS presente"); return new Function("return {" + m[1] + "};")(); };
+  const a = pega(htmlM), b = pega(telaoHtml);
+  assert.equal(a["1007805"], "Paulo"); assert.equal(a["976405"], "Felipe"); assert.equal(a["973972"], "Grandes Contas");
+  assert.deepEqual(a, b, "Dash e telão com a mesma lista de vendedores");
+  assert.equal(Object.keys(a).length, 11, "8 representantes + Felipe + Grandes Contas + Paulo");
+});

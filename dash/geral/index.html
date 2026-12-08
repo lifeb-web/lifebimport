@@ -1586,7 +1586,12 @@ const REPS = {
   '987866': 'Anderson', '993185': 'Edgard',
   // 14/10 (Robert): Felipe fecha venda (na Bia continua SDR normal, aqui só entra como vendedor) e o dono "Sistema" do Agendor
   // aparece como "Grandes Contas" (contas grandes que não são de um rep de campo). Entram em todas as métricas (leads, pipeline, ganhos).
-  '976405': 'Felipe', '973972': 'Grandes Contas'
+  '976405': 'Felipe', '973972': 'Grandes Contas',
+  // 08/12/2026 (Robert #5065 "colocar o Paulo no ranking"): Paulo (SDR de Sucesso do Cliente) entra como vendedor, igual ao Felipe.
+  // Achado real 07/12: ele vendeu R$ 3.100 (Droga Silva, Reativação 75+, 04/12) e o ranking somava no total do hero mas não mostrava
+  // em linha nenhuma (o motor só lista quem está aqui). Reposição/Reativação dele contam como reposição; a venda direta soma por cima
+  // (rankingComVendaDireta_); sem venda no período ele aparece zerado, como qualquer vendedor.
+  '1007805': 'Paulo'
 };
 const STAGES = {
   '3771722': { name: 'Conexão', color: 'blue', seq: 1 },
@@ -6799,7 +6804,7 @@ function rankingReps_(salesReps) {
 function rankingPos_(r) {
   if (r.id === GRANDES_CONTAS_ID) return '💎';
   const i = r._pos;
-  if (i >= 0 && i < 3 && r.totalValor > 0 && !r.vd) return ['🥇', '🥈', '🥉'][i]; // 07/12: SDR com venda direta fica no ranking, mas sem medalha (a disputa de medalha é dos representantes de campo)
+  if (i >= 0 && i < 3 && r.totalValor > 0) return ['🥇', '🥈', '🥉'][i]; // 08/12: Paulo disputa medalha como qualquer vendedor (mesmo critério do Felipe desde 14/10)
   return (i + 1) + 'º';
 }
 function rankingBarra_(r, maxTot) {
@@ -6825,7 +6830,7 @@ function renderReps(reps, deals) {
     <div class="rkm-sort" role="group" aria-label="Ordenar o ranking por"><span class="rkm-sort-l">Ordenar por</span>${ord.map(o => `<button type="button" data-rk-sort="${o[0]}" aria-pressed="false">${o[1]}<span class="rk-ar"></span></button>`).join('')}</div>`;
   el('reps-list').innerHTML = nota + lista.map(r => {
     const ehGC = r.id === GRANDES_CONTAS_ID;
-    const isTop = !ehGC && !r.vd && r._pos === 0 && r.totalValor > 0;
+    const isTop = !ehGC && r._pos === 0 && r.totalValor > 0;
     const ds2 = (r.dealsByStage['3771723'] || 0) + (r.dealsByStage['3771724'] || 0);
     const totalSegs = (r.dealsByStage['3771722'] || 0) + ds2 + (r.dealsByStage['3771725'] || 0);
     const mfSegs = totalSegs > 0 ? `
