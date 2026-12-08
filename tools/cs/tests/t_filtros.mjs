@@ -9,7 +9,7 @@ let ok = 0, bad = 0;
 const t = (nome, cond, extra = '') => { if (cond) ok++; else { bad++; console.log('FALHOU:', nome, extra); } };
 const abrir = (hash = '', html = HTML) => new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dash/cs/' + hash });
 const dom = abrir(); const w = dom.window; const d = w.document; const CS = w.CS; const DATA = CS.DATA; const C = DATA.rfm.cubo;
-const RF = '/Users/robertmarques/mineracao-dados/reativ_faixas/';
+const RF = '/Users/robertmarques/mineracao-dados/reativ_faixas_retrato_2026-11/';   // 08/12/2026: retrato de nov/2026 = cópia congelada dos dados de 30/11 (reativ_faixas_retrato_2026-11); os dados vivos seguem para 'comprou'.
 const fin = JSON.parse(fs.readFileSync(RF + 'rfm_final.json', 'utf8')); const resumo = JSON.parse(fs.readFileSync(RF + 'rfm_final_resumo.json', 'utf8'));
 const cad = JSON.parse(fs.readFileSync(RF + 'ultima_compra.json', 'utf8')).cad; const comb = JSON.parse(fs.readFileSync(RF + 'compras_comb.json', 'utf8')).comb;
 const sa = x => (x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();

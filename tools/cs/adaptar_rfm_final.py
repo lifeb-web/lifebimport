@@ -10,7 +10,7 @@ Uso: python3 -I tools/cs/adaptar_rfm_final.py --saida tools/cs/dados/rfm_agregad
 """
 import argparse, datetime, json, os, re, sys
 
-PASTA = '/Users/robertmarques/mineracao-dados/reativ_faixas/'
+PASTA = '/Users/robertmarques/mineracao-dados/reativ_faixas_retrato_2026-11/'   # 08/12/2026: a matriz publicada é o RETRATO de nov/2026 (imutável); lê a cópia congelada dos dados de 30/11. Os dados vivos (reativ_faixas/) seguem para 'comprou'.
 GRADE = {5: {1: 'naoperder', 2: 'naoperder', 3: 'leais', 4: 'leais', 5: 'campeoes'},
          4: {1: 'risco', 2: 'risco', 3: 'leais', 4: 'leais', 5: 'campeoes'},
          3: {1: 'risco', 2: 'risco', 3: 'atencao', 4: 'potenciais', 5: 'potenciais'},
