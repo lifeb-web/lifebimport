@@ -240,7 +240,7 @@ header{background:#fff;border-bottom:1px solid var(--border);padding:6px 20px;mi
    com o valor certo já no DOM). #main{flex:1} logo abaixo absorve os +12px
    sozinho (scroll interno já existente nos cards, não empurra nada pra
    fora da tela). */
-#hero-row{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(7,minmax(0,1fr));gap:8px;height:124px;flex-shrink:0}
+#hero-row{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(7,minmax(0,1fr));gap:8px;height:138px;flex-shrink:0} /* 08/12: 124→138px, 3ª linha "Por SDR" no hero (Robert #5085) */
 /* SDR (02/08) — mesma forma/altura do hero-row de Vendas (hero + 7 kchips),
    só trocando de conteúdo. display:none por padrão (mesmo padrão de #mkt-row),
    JS liga/desliga em setView() junto com #sdr-main. */
@@ -896,7 +896,7 @@ footer strong{color:#fff}
   header{min-height:44px}
   #htime{font-size:15px}
   #body{padding:6px 12px 6px;gap:5px}
-  #hero-row{height:110px;gap:6px}
+  #hero-row{height:124px;gap:6px} /* 08/12: +14px, linha "Por SDR" */
   #sdr-hero-row{height:76px;gap:6px}
   #ads-hero-row{height:76px;gap:6px}
   #ads-hero-row2{height:60px;gap:6px}
@@ -907,7 +907,7 @@ footer strong{color:#fff}
      #hero. +34px cobrem as 2 linhas extras com folga (testado ao vivo
      em 1440x800 e 1366x768, telas de notebook comuns). */
   .hero-repo-row{font-size:10.5px;flex-shrink:0;line-height:1.15;overflow:visible}
-  #hero-row{height:118px} /* QA 30/10: linha Total do hero saia cortada em 1366x768 */
+  #hero-row{height:132px} /* QA 30/10: linha Total do hero saia cortada em 1366x768; 08/12: +14px para a linha "Por SDR" */
   /* 28/08 (achado real ao investigar sobreposição que Robert viu ao vivo
      na TV): #mkt-row{height:44px} aqui era MENOR que a base (52px), mas
      o conteúdo do achip (label+valor+seta de variação, 3 linhas) sempre
@@ -972,7 +972,7 @@ footer strong{color:#fff}
      bem mais que o suficiente, funciona mesmo com variação de
      renderização entre máquinas. */
   body.tv-grande .hero-val{font-size:30px}
-  body.tv-grande #hero-row{height:150px}
+  body.tv-grande #hero-row{height:164px} /* 08/12: +14px, linha "Por SDR" */
 }
 body.tv-grande .kc-val{font-size:21px}
 body.tv-grande #ga4-live-card .kc-val{font-size:34px}
@@ -1076,13 +1076,7 @@ body.tv-grande .rv-k-val{font-size:19px}
       <button class="ochip" data-v="ga4" onclick="setView(this)">GA4</button>
       <button class="ochip" data-v="bia" onclick="setView(this)">AGENTES</button>
     </div>
-    <div class="oseg" id="sdr-seg" title="Separar as vendas por SDR que qualificou o lead (ligação por nome)">
-      <button class="ochip active" data-s="todos" onclick="setSdrFiltro(this)">Todos os SDRs</button>
-      <button class="ochip" data-s="976405" onclick="setSdrFiltro(this)">Felipe</button>
-      <button class="ochip" data-s="1007805" onclick="setSdrFiltro(this)">Paulo</button>
-      <button class="ochip" data-s="outros" onclick="setSdrFiltro(this)">Sem SDR</button>
-    </div>
-    <div id="sdr-nota" style="font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap;line-height:1.1"></div>
+    <!-- 08/12 (Robert #5081-#5085): filtro por SDR e nota "ligado pelo nome" saíram do cabeçalho; a separação por SDR vive na linha "Por SDR" do hero (regra do dono, cs.js). -->
   </div>
 
   <div class="h-center">
@@ -1143,6 +1137,7 @@ body.tv-grande .rv-k-val{font-size:19px}
         <span class="hero-repo-item">+ Reposições <b id="hero-repo-val">—</b></span>
         <span class="hero-repo-item" id="hero-vd-item" title="Venda direta do Paulo (SDR de Sucesso do Cliente): entra no ranking como reposição do Paulo; fora da rosca por origem">+ Venda direta · Paulo <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
         <span class="hero-repo-item hero-repo-total">Total <b id="hero-repo-total-val">—</b></span>
+        <span class="hero-repo-item" id="hero-sdr-item" title="Regra (Robert 08/12): negócio do Paulo = Paulo (Sucesso do Cliente); todo o resto é do Felipe">Por SDR · Felipe <b id="hero-sdr-felipe">—</b> · Paulo <b id="hero-sdr-paulo">—</b></span>
       </div>
     </div>
     <div class="kchip" onclick="openPipelineModal()">
@@ -5447,11 +5442,7 @@ function setSdrFiltro(btn) {
   _sdrFiltro = btn.dataset.s || 'todos';
   if (_rawDeals) loadData(false);
 }
-function sdrNotaAtualiza_() {
-  const x = el('sdr-nota'); if (!x || !window.CS || !_rawDeals || !_data || !_data.period) return;
-  const c = CS.cobertura(_rawDeals, { from: _data.period.from, to: _data.period.to });
-  x.textContent = 'SDR ligado pelo nome do negócio (aproximado) · ' + c.ligados + ' de ' + c.total + ' ganhos com SDR identificado';
-}
+function sdrNotaAtualiza_() { /* 08/12 (Robert #5082): a nota de cobertura saiu do cabeçalho; a separação por SDR é a linha "Por SDR" do hero (regra do dono) */ }
 function sdrSegMostrar_(view) { const x = el('sdr-seg'); if (x) x.style.visibility = (view === 'vendas' || view === 'ltv') ? '' : 'hidden'; }
 let _sdrViewActive = false;
 let _sdrLoading = false;
@@ -7101,6 +7092,13 @@ function renderHeroRepoBreakdown_(vendasGanhoValor) {
   el('hero-vd-val').textContent = fmtMoney(vdValor);
   el('hero-vd-n').textContent = vdN + (vdN === 1 ? ' venda' : ' vendas');
   el('hero-repo-total-val').textContent = fmtMoney(vendasGanhoValor + repoValor + vdValor);
+  // 08/12 (Robert #5065/#5085): "Por SDR" com a regra do dono (cs.js vendasPorSdr): negócio do Paulo = Paulo; todo o resto = Felipe. Felipe + Paulo = Total do cartão.
+  try {
+    const ps = (window.CS && _data && _data.period) ? CS.vendasPorSdr(_rowsSdr_(), { from: _data.period.from, to: _data.period.to }) : null;
+    const it = el('hero-sdr-item');
+    if (ps && it) { it.style.display = ''; el('hero-sdr-felipe').textContent = fmtMoney(ps['976405'].valor); el('hero-sdr-paulo').textContent = fmtMoney(ps['1007805'].valor); }
+    else if (it) it.style.display = 'none';
+  } catch (e) { const it = el('hero-sdr-item'); if (it) it.style.display = 'none'; }
 }
 
 function renderKpis(k, deals) {

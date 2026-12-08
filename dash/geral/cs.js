@@ -9,10 +9,11 @@
  * PAULO (1007805) = SDR de Sucesso do Cliente. Funil SDR 916712/916713.
  *   qualificado = Ganho no funil SDR com valor 0 ("passou ao representante")
  *   venda direta = Ganho no funil SDR com valor > 0 (mesma regra de ehVendaDireta em deals_sync.js/index.html/sdr2.js)
- *   venda via representante = Ganho com valor >= R$ 10 nos funis Reativação 909368 / Arena 890331, LIGADO por nome a um qualificado do Paulo.
- * LIGAÇÃO "negócio -> SDR que qualificou" (aproximada, por NOME, a mesma ideia de origemTituloBase_ do sincronizador):
- *   nome normalizado igual ao de um negócio do funil SDR GANHO (qualificado) do SDR X e negócio criado a partir de 1 dia antes da qualificação.
- *   Sem ligação: se o dono é um SDR vale o dono; senão "outros".
+ *   venda do Paulo como closer = Ganho com valor >= R$ 10 nos funis Reativação 909368 / Arena 890331 cujo DONO é o Paulo.
+ * REGRA DO SDR (Robert 08/12/2026 #5085, substitui a ligação por nome de 07/12, que ele rejeitou: "tá maluquinho"):
+ *   o Paulo acabou de entrar e trabalha só em Sucesso do Cliente, então SDR = Paulo quando o DONO do negócio é o Paulo;
+ *   TODO o resto (histórico inteiro, vendas dos representantes, Grandes Contas) é do Felipe. Nada de "Sem SDR", nada de ligação por nome.
+ *   indice()/ligar() ficam no arquivo só como utilitário (não entram em nenhuma conta).
  * DATA do evento = data_real_evento, senão end_time (dia BRT); NUNCA won_at.
  * ============================================================ */
 (function (w) {
@@ -90,29 +91,34 @@
     });
     return best;
   }
-  // SDR dono da venda: id do SDR ou null ("outros")
-  function sdrDe(d, idx) {
-    if (ehVendaDireta(d)) return CFG.paulo;
-    if (CFG.funisSdr.indexOf(String(d.funnel_id)) >= 0) return CFG.sdrs[String(d.owner_id)] ? String(d.owner_id) : null;
-    var l = ligar(d, idx);
-    if (l) return l.sdr;
-    var o = String(d.owner_id);
-    return CFG.sdrs[o] ? o : null;
+  // SDR do negócio (regra 08/12, Robert #5085): dono Paulo -> Paulo; qualquer outro -> Felipe. Nunca null.
+  function sdrDe(d) {
+    return (d && String(d.owner_id) === CFG.paulo) ? CFG.paulo : CFG.felipe;
   }
-  // filtra as linhas por SDR: filtro 'todos' devolve as mesmas linhas; '976405' | '1007805' | 'outros'
+  // filtra as linhas por SDR: filtro 'todos' devolve as mesmas linhas; '976405' | '1007805' ('outros' não existe mais: devolve vazio)
   var _memo = { rows: null, f: null, n: -1, out: null };
   function filtraSdr(rows, filtro) {
     if (!rows || !filtro || filtro === 'todos') return rows;
     if (_memo.rows === rows && _memo.f === filtro && _memo.n === rows.length) return _memo.out;
-    var idx = indice(rows);
-    var out = rows.filter(function (d) { var s = sdrDe(d, idx); return (s || 'outros') === filtro; });
+    var out = rows.filter(function (d) { return sdrDe(d) === filtro; });
     _memo = { rows: rows, f: filtro, n: rows.length, out: out };
     return out;
   }
-  // contagem por balde (Felipe + Paulo + outros = total), para o teste e para o aviso de cobertura
+  // contagem por SDR (Felipe + Paulo = total), para o teste
   function contaPorSdr(rows, pred) {
-    var idx = indice(rows), r = { '976405': 0, '1007805': 0, outros: 0 };
-    (rows || []).forEach(function (d) { if (pred && !pred(d)) return; var s = sdrDe(d, idx); r[s || 'outros']++; });
+    var r = { '976405': 0, '1007805': 0 };
+    (rows || []).forEach(function (d) { if (pred && !pred(d)) return; r[sdrDe(d)]++; });
+    return r;
+  }
+  // R$ e quantidade de vendas por SDR num período (Arena + Pós-venda + Reativação com valor >= R$ 10, mais a venda direta): a linha "Por SDR" do hero.
+  function vendasPorSdr(rows, per) {
+    var r = { '976405': { valor: 0, n: 0 }, '1007805': { valor: 0, n: 0 } };
+    (rows || []).forEach(function (d) {
+      var f = String(d.funnel_id), venda = (CFG.funisVenda.indexOf(f) >= 0 || f === '907387') && d.status === 'won' && valorDe(d) >= CFG.minValor;
+      if (!venda && !ehVendaDireta(d)) return;
+      if (!noPer(dataEvento(d), per)) return;
+      var s = r[sdrDe(d)]; s.valor += valorDe(d); s.n++;
+    });
     return r;
   }
 
@@ -124,9 +130,7 @@
   // per = {from,to} ISO. Devolve só o que o D1 sustenta; nada inventado (0 é 0).
   function calc(rows, per) {
     rows = rows || [];
-    var idx = indice(rows);
     var q = [], vd = [], via = [], perd = [], cad = {};
-    var vendasLigadas = {}; // id do qualificado -> 1 (qualquer venda ligada, até hoje)
     rows.forEach(function (d) {
       var f = String(d.funnel_id), o = String(d.owner_id);
       if (CFG.funisSdr.indexOf(f) >= 0 && o === CFG.paulo) {
@@ -144,12 +148,10 @@
         }
         return;
       }
-      if (CFG.funisVenda.indexOf(f) >= 0 && d.status === 'won' && valorDe(d) >= CFG.minValor) {
-        var l = ligar(d, idx);
-        if (!l || l.sdr !== CFG.paulo) return;
-        vendasLigadas[l.id] = 1;
+      // 08/12 (Robert #5085): venda do Paulo como closer = ganho com valor fora do funil SDR cujo DONO é o Paulo (ex.: Droga Silva, Reativação 75+, R$ 3.100 em 04/12). Sem ligação por nome.
+      if (CFG.funisVenda.indexOf(f) >= 0 && d.status === 'won' && valorDe(d) >= CFG.minValor && o === CFG.paulo) {
         var dv = dataEvento(d);
-        if (noPer(dv, per)) via.push({ id: d.id, titulo: d.title || ('Negócio ' + d.id), data: dv, valor: valorDe(d), rep: (d.owner_name || 'Sem dono') + (CFG.sdrs[o] ? ' (SDR, dono do negócio)' : ''), repSdr: !!CFG.sdrs[o], funil: f, qualificadoEm: l.data });
+        if (noPer(dv, per)) via.push({ id: d.id, titulo: d.title || ('Negócio ' + d.id), data: dv, valor: valorDe(d), rep: d.owner_name || 'Paulo', funil: f });
       }
     });
     var porRepM = {};
@@ -160,7 +162,6 @@
     perd.forEach(function (p) { motM[p.motivo] = (motM[p.motivo] || 0) + 1; });
     var motivos = Object.keys(motM).map(function (k) { return { motivo: k, n: motM[k] }; }).sort(function (a, b) { return b.n - a.n; });
     var etapas = Object.keys(cad).map(function (k) { return { etapa: k, n: cad[k] }; }).sort(function (a, b) { return ordEtapa(a.etapa) - ordEtapa(b.etapa) || (a.etapa < b.etapa ? -1 : 1); });
-    var comVenda = q.filter(function (x) { return vendasLigadas[x.id]; }).length;
     var soma = function (a, k) { return a.reduce(function (s, x) { return s + x[k]; }, 0); };
     var porData = function (a, b) { return a.data < b.data ? 1 : (a.data > b.data ? -1 : 0); };
     return {
@@ -168,22 +169,22 @@
       qualificados: { n: q.length, valor: soma(q, 'valor'), lista: q.sort(porData) },
       vd: { n: vd.length, valor: soma(vd, 'valor'), lista: vd.sort(porData) },
       via: { n: via.length, valor: soma(via, 'valor'), lista: via.sort(porData), porRep: porRep },
-      conv: { q: q.length, comVenda: comVenda, pct: q.length ? Math.round(comVenda * 1000 / q.length) / 10 : null },
+      conv: { q: q.length, comVenda: null, pct: null },   // 08/12: "qualificado -> venda" precisa do registro de repasse da Bia (não existe no D1); sem ligação por nome, fica sem medir
       tempo: { n: dias.length, media: dias.length ? Math.round(dias.reduce(function (s, x) { return s + x; }, 0) * 10 / dias.length) / 10 : null, mediana: mediana(dias) },
       perdidos: { n: perd.length, porMotivo: motivos, lista: perd.sort(porData) },
       cadencia: { n: etapas.reduce(function (s, e) { return s + e.n; }, 0), porEtapa: etapas }
     };
   }
 
-  // quantos ganhos de venda (Arena/Pós-venda/Reativação, >= R$ 10) do período têm SDR identificado
+  // ganhos de venda (Arena/Pós-venda/Reativação, >= R$ 10) do período: com a regra do dono TODOS têm SDR (ligados == total). Mantida para compatibilidade.
   function cobertura(rows, per) {
-    var idx = indice(rows), lig = 0, tot = 0;
+    var tot = 0;
     (rows || []).forEach(function (d) {
       if (CFG.funisVenda.indexOf(String(d.funnel_id)) < 0 || d.status !== 'won' || valorDe(d) < CFG.minValor) return;
       if (!noPer(dataEvento(d), per)) return;
-      tot++; if (sdrDe(d, idx)) lig++;
+      tot++;
     });
-    return { ligados: lig, total: tot };
+    return { ligados: tot, total: tot };
   }
 
   // ---------- desenho ----------
@@ -248,13 +249,11 @@
       '<div class="cs-sub">passou ao representante · ' + money(r.qualificados.valor) + seta(r.qualificados.n, prev ? prev.qualificados.n : null) + '</div></div>';
     h += '<div class="cs-card"><div class="cs-lab">Vendas diretas</div><div class="cs-num">' + r.vd.n + ' <small>· ' + money(r.vd.valor) + '</small></div>' +
       '<div class="cs-sub">venda direta · Paulo' + seta(r.vd.n, prev ? prev.vd.n : null) + '</div></div>';
-    h += '<div class="cs-card"><div class="cs-lab">Vendas via representante</div><div class="cs-num">' + r.via.n + ' <small>· ' + money(r.via.valor) + '</small></div>' +
-      '<div class="cs-sub">ganhos após o passe, ligados por nome' + seta(r.via.n, prev ? prev.via.n : null) + '</div></div>';
+    h += '<div class="cs-card"><div class="cs-lab">Vendas do Paulo como closer</div><div class="cs-num">' + r.via.n + ' <small>· ' + money(r.via.valor) + '</small></div>' +
+      '<div class="cs-sub">ganho com valor fora do funil SDR, negócio do Paulo (Reativação/Arena)' + seta(r.via.n, prev ? prev.via.n : null) + '</div></div>';
     h += '<div class="cs-card"><div class="cs-lab">Tempo até qualificar</div><div class="cs-num">' + (r.tempo.n ? num1(r.tempo.media) + ' <small>dias</small>' : '—') + '</div>' +
       '<div class="cs-sub">' + (r.tempo.n ? 'mediana ' + num1(r.tempo.mediana) + ' · base ' + r.tempo.n + ' · aproximado: conta da criação do negócio, não do início da cadência' : 'nenhum qualificado no período') + '</div></div>';
 
-    h += '<div class="cs-card"><div class="cs-lab">Qualificado → venda</div><div class="cs-num">' + (r.conv.pct == null ? '—' : num1(r.conv.pct) + '%') + '</div>' +
-      '<div class="cs-sub">' + r.conv.comVenda + ' de ' + r.conv.q + ' qualificados do período já têm venda ligada (por nome, até hoje)</div></div>';
     h += '<div class="cs-card"><div class="cs-lab">Perdidos</div><div class="cs-num">' + r.perdidos.n + '</div>';
     if (!r.perdidos.n) h += '<div class="cs-sub">Nenhum perdido no período</div>';
     else { var mx = r.perdidos.porMotivo[0].n; r.perdidos.porMotivo.forEach(function (m) { h += '<div class="cs-bar"><span class="l" title="' + esc(m.motivo) + '">' + esc(m.motivo) + '</span><i style="width:' + Math.max(4, Math.round(m.n * 100 / mx * 0.6)) + '%"></i><span class="n">' + m.n + '</span></div>'; }); }
@@ -265,11 +264,11 @@
     h += '</div>';
 
     h += '<div class="cs-cols">';
-    h += '<div class="cs-card"><div class="cs-lab">Vendas via representante, por representante</div>';
-    if (!r.via.n) h += '<div class="cs-vazio">Nenhuma venda via representante no período (0).</div>';
+    h += '<div class="cs-card"><div class="cs-lab">Vendas do Paulo como closer, por funil</div>';
+    if (!r.via.n) h += '<div class="cs-vazio">Nenhuma venda do Paulo como closer no período (0).</div>';
     else {
-      if (r.via.lista.some(function (x) { return x.repSdr; })) h += '<div class="cs-sub">Negócio fechado pelo SDR fora do funil dele; conta como reposição.</div>';
-      h += '<div class="cs-sc"><table class="cs-tab"><tr><th>Representante</th><th class="r">Vendas</th><th class="r">R$</th></tr>';
+      h += '<div class="cs-sub">Negócio ganho com valor fora do funil SDR, dono Paulo; no Dash conta como reposição dele.</div>';
+      h += '<div class="cs-sc"><table class="cs-tab"><tr><th>Dono</th><th class="r">Vendas</th><th class="r">R$</th></tr>';
       r.via.porRep.forEach(function (x) { h += '<tr><td>' + esc(x.rep) + '</td><td class="r">' + x.n + '</td><td class="r">' + money(x.valor) + '</td></tr>'; });
       h += '</table></div><div class="cs-sc"><table class="cs-tab"><tr><th>Dia</th><th>Loja</th><th class="r">R$</th></tr>';
       r.via.lista.forEach(function (x) { h += '<tr><td>' + ddmm(x.data) + '</td><td>' + link(x.id, x.titulo) + ' <span class="cs-sub">' + esc(x.rep) + '</span></td><td class="r">' + money(x.valor) + '</td></tr>'; });
@@ -287,8 +286,7 @@
     h += '</div></div>';
 
     h += '<div class="cs-card cs-indis w4"><div class="cs-lab">Indisponível no Dash</div>' +
-      '<div class="cs-sub">Lojas na fila, contatadas, taxa contato → qualificado e a comparação com o piso histórico vivem no worker da Bia (KV) e na página Sucesso do Cliente; o D1 do Dash não tem esses dados.' +
-      (meta.cobertura ? ' Ligação por nome: ' + meta.cobertura.ligados + ' de ' + meta.cobertura.total + ' ganhos do período têm SDR identificado.' : '') + '</div>' +
+      '<div class="cs-sub">Lojas na fila, contatadas, taxa contato → qualificado, "qualificado → venda" e a comparação com o piso histórico vivem no worker da Bia (KV) e na página Sucesso do Cliente; o D1 do Dash não tem esses dados.</div>' +
       '<a class="cs-btn" href="' + CFG.urlPaginaCs + '" target="_blank" rel="noopener">Ver página Sucesso do Cliente</a></div>';
     h += '</div>';
     return h;
@@ -321,7 +319,7 @@
   function activate() { render(); }
   function retry() { if (ST && ST.retry) ST.retry(); }
 
-  var API = { CFG: CFG, norm: norm, ehVendaDireta: ehVendaDireta, dataEvento: dataEvento, indice: indice, ligar: ligar, sdrDe: sdrDe, filtraSdr: filtraSdr, contaPorSdr: contaPorSdr, cobertura: cobertura, calc: calc, html: html, init: init, render: render, activate: activate, retry: retry };
+  var API = { CFG: CFG, norm: norm, ehVendaDireta: ehVendaDireta, dataEvento: dataEvento, indice: indice, ligar: ligar, sdrDe: sdrDe, filtraSdr: filtraSdr, contaPorSdr: contaPorSdr, vendasPorSdr: vendasPorSdr, cobertura: cobertura, calc: calc, html: html, init: init, render: render, activate: activate, retry: retry };
   w.CS = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

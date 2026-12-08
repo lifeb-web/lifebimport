@@ -745,14 +745,8 @@ footer strong{color:#fff}
     <button class="ochip" data-v="ga4" onclick="setView(this)">GA4</button>
     <button class="ochip" data-v="bia" onclick="setView(this)">AGENTES</button>
   </div>
-  <!-- 07/12 (Robert #4819): separar as vendas por SDR (Felipe x Paulo). Só aparece em Vendas e LTV. Regra e limites: cs.js / DESENHO-ABA-CS-07dez.md -->
-  <div class="oseg" id="sdr-seg" title="Separar as vendas por SDR que qualificou o lead (ligação por nome)">
-    <button class="ochip active" data-s="todos" onclick="setSdrFiltro(this)">Todos os SDRs</button>
-    <button class="ochip" data-s="976405" onclick="setSdrFiltro(this)">Felipe</button>
-    <button class="ochip" data-s="1007805" onclick="setSdrFiltro(this)">Paulo</button>
-    <button class="ochip" data-s="outros" onclick="setSdrFiltro(this)">Sem SDR</button>
-  </div>
-  <div id="sdr-nota" style="flex-basis:100%;text-align:center;font-size:12px;font-weight:600;color:var(--muted)"></div>
+  <!-- 08/12 (Robert #5081-#5085): a linha de filtro por SDR e a nota "ligado pelo nome (aproximado)" SAÍRAM do cabeçalho (cabeçalho alto, "Sem SDR" sem
+       sentido, ligação por nome rejeitada). A separação por SDR vive na linha "Por SDR" do cartão Ganho no período, com a regra do dono (cs.js). -->
 </div>
 
 <div id="period-bar">
@@ -811,6 +805,7 @@ footer strong{color:#fff}
       <span class="hero-repo-item">+ Reposições <b id="hero-repo-val">—</b></span>
       <span class="hero-repo-item" id="hero-vd-item">+ Venda direta · Paulo <b id="hero-vd-val">—</b> <span id="hero-vd-n" style="font-weight:600"></span></span>
       <span class="hero-repo-item hero-repo-total">Total <b id="hero-repo-total-val">—</b></span>
+      <span class="hero-repo-item" id="hero-sdr-item" title="Regra (Robert 08/12): negócio do Paulo = Paulo (Sucesso do Cliente); todo o resto é do Felipe">Por SDR · Felipe <b id="hero-sdr-felipe">—</b> · Paulo <b id="hero-sdr-paulo">—</b></span>
     </div>
   </div>
 
@@ -3440,11 +3435,7 @@ function setSdrFiltro(btn) {
   _sdrFiltro = btn.dataset.s || 'todos';
   if (_rawDeals) loadData(false);
 }
-function sdrNotaAtualiza_() {
-  const x = el('sdr-nota'); if (!x || !window.CS || !_rawDeals || !_data || !_data.period) return;
-  const c = CS.cobertura(_rawDeals, { from: _data.period.from, to: _data.period.to });
-  x.textContent = 'SDR ligado pelo nome do negócio (aproximado) · ' + c.ligados + ' de ' + c.total + ' ganhos com SDR identificado';
-}
+function sdrNotaAtualiza_() { /* 08/12 (Robert #5082): a nota de cobertura saiu do cabeçalho; a separação por SDR é a linha "Por SDR" do hero (regra do dono) */ }
 function sdrSegMostrar_(view) { const x = el('sdr-seg'); if (x) x.style.display = (view === 'vendas' || view === 'ltv') ? '' : 'none'; }
 // Sucesso do Cliente (07/12/2026): lê o MESMO _rawDeals (zero fonte nova, zero escrita); cs.js desenha.
 function csActivate_() {
@@ -6520,6 +6511,13 @@ function renderHeroRepoBreakdown_(vendasGanhoValor) {
   el('hero-vd-val').textContent = fmtMoney(vdValor);
   el('hero-vd-n').textContent = vdN + (vdN === 1 ? ' venda' : ' vendas');
   el('hero-repo-total-val').textContent = fmtMoney(vendasGanhoValor + repoValor + vdValor);
+  // 08/12 (Robert #5065/#5085): "Por SDR" com a regra do dono (cs.js vendasPorSdr): negócio do Paulo = Paulo; todo o resto = Felipe. Felipe + Paulo = Total do cartão.
+  try {
+    const ps = (window.CS && _data && _data.period) ? CS.vendasPorSdr(_rowsSdr_(), { from: _data.period.from, to: _data.period.to }) : null;
+    const it = el('hero-sdr-item');
+    if (ps && it) { it.style.display = ''; el('hero-sdr-felipe').textContent = fmtMoney(ps['976405'].valor); el('hero-sdr-paulo').textContent = fmtMoney(ps['1007805'].valor); }
+    else if (it) it.style.display = 'none';
+  } catch (e) { const it = el('hero-sdr-item'); if (it) it.style.display = 'none'; }
 }
 
 function renderKpiStrip(k, deals) {
