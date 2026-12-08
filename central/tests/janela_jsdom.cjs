@@ -96,6 +96,19 @@ const poe = (c, ficha) => { sandbox.S.ag.conversas = c; sandbox.AT.fone = ficha 
   poe(rl); const r = J("atRepasseEl")("5544999777680"); eq(r.textContent, "REPASSADA AO FELIPE por Robert, 16/11 23:55", "selo repasse Diego"); ok(r.className.indexOf("rep") >= 0, "classe rep"); ok(J("atRepasseEl")("5544000000001") === null, "sem repasse: sem selo");
   eq(J("repasseTexto")({ por: "", ts: T, para: "Felipe" }, J("fmtData")), "REPASSADA AO FELIPE, 16/11 23:55", "sem 'por'");
   eq(J("repasseTexto")({ por: "Ana", ts: T, para: "Felipe", motivo: "qualificado" }, J("fmtData")), "QUALIFICADA PELA ANA · AO FELIPE por Ana, 16/11 23:55", "07/12 (#5002): motivo 'qualificado' vira 'QUALIFICADA PELA ANA', não 'REPASSADA'");
+  { // 08/12 (Robert #5146 "pela centésima vez"): o selo PEQUENO da lista (mini) e o chip de status perdiam o motivo: lead qualificado aparecia "REPASSADA AO FELIPE"
+    const ql = [{ fone: "5544999777681", nome: "Agny", estagio: "aguardando_humano", ts: AG, atendimento: "repassada_felipe", repasse: { repassada: true, quem: "Ana", quando: T, motivo: "qualificado" } }, { fone: "5544999777682", nome: "Rep", estagio: "aguardando_humano", ts: AG, atendimento: "repassada_felipe", repasse: { repassada: true, quem: "Robert", quando: T, motivo: "handoff_manual" } }];
+    poe(ql);
+    const mq = J("atRepasseEl")("5544999777681", true), mr = J("atRepasseEl")("5544999777682", true), gq = J("atRepasseEl")("5544999777681");
+    eq(mq.textContent, "QUALIFICADA PELA ANA · AO FELIPE", "selo pequeno da lista: qualificado NÃO vira 'REPASSADA'");
+    eq(mr.textContent, "REPASSADA AO FELIPE", "selo pequeno da lista: repasse manual continua 'REPASSADA'");
+    ok(/^QUALIFICADA PELA ANA/.test(gq.textContent), "selo grande: qualificado");
+    ok(/QUALIFICADO pela Ana/.test(mq.title) && !/foi passada/.test(mq.title), "dica do selo de qualificado fala em qualificado");
+    ok(/foi passada/.test(mr.title), "dica do repasse manual fala em repasse");
+    eq(J("atStatus")(ql[0])[1], "Qualificado", "chip de status do qualificado = 'Qualificado'");
+    eq(J("atStatus")(ql[1])[1], "Com o Felipe", "chip de status do repasse manual = 'Com o Felipe'");
+    eq(J("atStatus")({ ...ql[0], repasse: null })[1], "Com o Felipe", "sem repasse no item: chip de sempre");
+  }
   eq(J("repasseTexto")({ por: "Ana", ts: T, para: "Felipe", motivo: "pediu_humano" }, J("fmtData")), "REPASSADA AO FELIPE por Ana, 16/11 23:55", "07/12: outros motivos continuam 'REPASSADA'"); eq(J("repasseTexto")({ por: "Ana Paula", ts: 0, para: "Felipe" }, J("fmtData")), "REPASSADA AO FELIPE por Ana Paula", "sem hora"); eq(J("repasseTexto")(null), "", "nulo");
   // fallback pela nota da ficha
   poe(rl, { fone: "5544000000001", v: { ok: true, hist: [], notas: [{ texto: "oi", ts: 1 }, { texto: "Passada manualmente ao Felipe (negócio 12)", ts: T, quem: "Robert" }] } }); eq(J("atRepasseEl")("5544000000001").textContent, "REPASSADA AO FELIPE por Robert, 16/11 23:55", "fallback pela nota");
