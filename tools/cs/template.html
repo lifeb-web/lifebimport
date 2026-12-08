@@ -207,6 +207,7 @@ ul.ins details p{color:var(--muted);font-size:14px;margin-top:4px}
 .gv-st[data-st="qualificado"]{background:color-mix(in srgb,var(--e7) 28%,var(--card))}
 .gv-st[data-st="perdido"]{background:color-mix(in srgb,var(--e5) 28%,var(--card))}
 .gv-st[data-st="ativo_representante"]{background:color-mix(in srgb,var(--e4) 24%,var(--card))}
+.gv-st[data-st="com_felipe"],.gv-st[data-st="sem_negocio_paulo"]{background:color-mix(in srgb,var(--muted) 18%,var(--card));color:var(--muted)}
 .gv-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px}
 .gv-acoes a,.gv-acoes .sem{font:inherit;font-size:14px;font-weight:700;border:1.5px solid var(--border);border-radius:10px;min-height:40px;display:inline-flex;align-items:center;padding:0 12px;color:var(--text);text-decoration:none;background:var(--card)}
 .gv-acoes a.pri{background:var(--purple);color:#fff;border-color:var(--purple)}
@@ -288,6 +289,7 @@ table.inad-tb{width:100%;border-collapse:collapse;font-size:15px}
 .gv-faixa{border-radius:10px;padding:6px 10px;margin-top:6px;font-size:14px;font-weight:700;border:1.5px solid var(--border)}
 .gv-faixa.inad{background:var(--bad-bg);color:var(--bad-tx);border-color:var(--bad)}
 .gv-faixa.reg{background:var(--ok-bg);color:var(--ok-tx)}
+.gv-faixa.frente{background:color-mix(in srgb,var(--muted) 14%,var(--card));color:var(--muted)}   /* 08/12: loja da rota com outro SDR / sem negócio do Paulo */
 .gv-faixa.conf{background:var(--conf-bg);color:var(--conf-tx)}
 .gv-quad{background:var(--soft);border-radius:10px;padding:10px 12px;margin:8px 16px 0;font-size:14px}
 .gv-quad b{display:block;margin-bottom:2px}
@@ -1174,8 +1176,8 @@ function htmlCobertura(){
 var CIDBUSCA='';
 var CIDN={};CUBO.carteira.forEach(function(l){if(l[1]>=0)CIDN[CIDK[l[1]]]=(CIDN[CIDK[l[1]]]||0)+l[5];});
 function chipBtn(dim,val,txt,cls){return '<button type="button" class="fc'+(cls?' '+cls:'')+'" data-dim="'+dim+'" data-val="'+esc(val)+'" aria-pressed="'+(FILT[dim].indexOf(val)>=0)+'">'+esc(txt)+' <span class="ct" aria-hidden="true"></span></button>';}
-var ST_FILTRO=['na_fila','em_cadencia','qualificado','perdido','ativo_representante','segurado','segurado_inadimplente','com_felipe','com_paulo_estado_nao_lido','pronto_para_subir'];
-var ST_CURTO={na_fila:'Na fila',em_cadencia:'Em cadência',qualificado:'Passou ao representante',perdido:'Perdido',ativo_representante:'Ativo no representante',segurado:'Segurado: não trabalhar agora',segurado_inadimplente:'Segurado por inadimplência',com_felipe:'Com o SDR',com_paulo_estado_nao_lido:'Com o Paulo',pronto_para_subir:'Pronto para subir'};
+var ST_FILTRO=['na_fila','em_cadencia','qualificado','perdido','ativo_representante','segurado','segurado_inadimplente','com_felipe','sem_negocio_paulo','com_paulo_estado_nao_lido','pronto_para_subir'];
+var ST_CURTO={na_fila:'Na fila',em_cadencia:'Em cadência',qualificado:'Passou ao representante',perdido:'Perdido',ativo_representante:'Ativo no representante',segurado:'Segurado: não trabalhar agora',segurado_inadimplente:'Segurado por inadimplência',com_felipe:'Com o SDR',sem_negocio_paulo:'Sem negócio do Paulo',com_paulo_estado_nao_lido:'Com o Paulo',pronto_para_subir:'Pronto para subir'};
 function htmlFiltros(){
   var h='<div class="fl-head"><h2>Filtros</h2><p class="sub">Combine quantos quiser: a página inteira muda. O número em cada opção é quanto sobra se você marcar essa opção.</p></div><div class="fl-grid">';
   h+='<div class="fg" id="cs-f-lojas"><span class="fl">Por loja <small class="sub">(precisa da senha)</small></span><div class="fcs" role="group" aria-label="Filtros por loja">'+chipBtn('inad','1','Só inadimplentes','bad')+chipBtn('lista','1','Só a lista do Paulo')+'</div>'+
@@ -1358,7 +1360,7 @@ function iniciar(){
 var DET=null, GAV={aberta:false,crit:null,origemSel:'',busca:''};
 var ST_NOME={na_fila:'Na fila (com o Paulo, cadência não iniciada)',em_cadencia:'Em cadência',qualificado:'Passou ao representante (Ganho)',perdido:'Perdido',respondeu:'Respondeu',reativou:'Reativou (pedido novo)',voltou_sozinho:'Voltou sozinho',
   com_paulo_estado_nao_lido:'Com o Paulo (estado não lido)',pronto_para_subir:'Pronto para subir para o Paulo',ativo_representante:'Ativo: o representante atende',segurado:'Segurado: não trabalhar agora (motivo em cada loja)',
-  segurado_inadimplente:'Segurado: inadimplente (financeiro)',com_felipe:'Com o Felipe (SDR)',fora:'Fora do perfil',dono_outro:'Negócio com outro dono',erro:'Agendor não lido'};
+  segurado_inadimplente:'Segurado: inadimplente (financeiro)',com_felipe:'Com o SDR de prospecção: negócio aberto no SDR, não é fila do Paulo',sem_negocio_paulo:'Sem negócio do Paulo (só na planilha da rota)',fora:'Fora do perfil',dono_outro:'Negócio com outro dono',erro:'Agendor não lido'};
 function gvAttr(c){return 'data-gv="'+esc(JSON.stringify(c))+'"';}
 function dmyHora(s){s=String(s||'');var m=s.match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/);return m?m[3]+'/'+m[2]+'/'+m[1]+(m[4]?' '+m[4]:''):s;}
 function b64(s){var bin=atob(s),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
@@ -1474,6 +1476,8 @@ function faixaInad(x){
   return '';   // fontes mais antigas que a planilha de 04/12 nao geram aviso (regra #4826)
 }
 function faixaMotivo(x){
+  if(x.status==='com_felipe')return '<div class="gv-faixa frente" data-frente="1"><b>Com o SDR de prospecção, não é fila do Paulo.</b> '+esc(x.motivo||'negócio aberto no SDR')+'</div>';   // 08/12 (Robert #5099): loja da rota com negócio aberto do outro SDR
+  if(x.status==='sem_negocio_paulo')return '<div class="gv-faixa frente" data-frente="1"><b>Sem negócio do Paulo.</b> Loja só na planilha da rota; ninguém a trabalha no CRM hoje.</div>';
   if(x.status!=='segurado'&&x.status!=='segurado_inadimplente')return '';
   return '<div class="gv-faixa mot" data-motivo="1"><b>Segurado: não trabalhar agora.</b> '+esc(x.motivo||'motivo não registrado')+'</div>';
 }
