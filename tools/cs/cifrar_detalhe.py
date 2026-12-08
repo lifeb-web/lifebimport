@@ -5,7 +5,8 @@ Saída: tools/cs/dados/detalhe.enc = JSON {"schema":"cs-detalhe-enc/1","kdf":"PB
 Cifra: AES-256-GCM (WebCrypto no navegador decifra: crypto.subtle.deriveKey(PBKDF2) + decrypt(AES-GCM)). Chave = senha do Keychain `cs-detalhe-chave`
 (ou --senha <texto>, só para teste). Sem dependência externa: usa `cryptography` se existir; senão falha com instrução (nunca cifra fraco).
 Uso: python3 -I tools/cs/cifrar_detalhe.py --entrada ~/.lifeb/cs/dados/clientes_detalhe.json --saida tools/cs/dados/detalhe.enc [--senha X]
-Teste de ida e volta: node tools/cs/tests/t_detalhe_enc.mjs (decifra com a mesma senha e compara o JSON)."""
+Teste de ida e volta: node tools/cs/tests/t_detalhe_enc.mjs (decifra com a mesma senha e compara o JSON).
+Sal estável (08/12): rodar duas vezes com a mesma --saida mantém o 'salt' (conferir com python3 -c "import json;print(json.load(open('tools/cs/dados/detalhe.enc'))['salt'])" antes e depois)."""
 import argparse, base64, hashlib, json, os, re, subprocess, sys, datetime
 
 def senha_keychain():
@@ -26,13 +27,27 @@ def main():
     except ImportError:
         sys.exit("falta o pacote python 'cryptography' (pip3 install cryptography); não cifro com nada mais fraco")
     # Revisão de segurança 04/12: o blob fica num HTML público, então quem baixar pode tentar senhas offline. Defesas: senha ALEATÓRIA de 20+ caracteres
-    # (gerada por `secrets`; nunca uma senha humana curta), sal e IV novos a cada publicação, 600 mil iterações (~0,5 s para decifrar no celular).
-    salt = os.urandom(16); iv = os.urandom(12); iters = 600000
+    # (gerada por `secrets`; nunca uma senha humana curta), IV novo a cada publicação, 600 mil iterações (~0,5 s para decifrar no celular).
+    # 08/12/2026 (Robert #5086 "esse login nunca dura"): o SAL passa a ser ESTÁVEL entre publicações. A página guarda no IndexedDB a CryptoKey derivada
+    # de senha+sal (login de 30 dias); com sal novo a cada rodada (2x por dia) a chave guardada parava de abrir o blob e o Paulo/Robert tinham de entrar
+    # de novo a cada publicação. Reaproveitar o sal do detalhe.enc anterior mantém a chave guardada válida; a senha continua aleatória de 20+ caracteres,
+    # o IV continua novo (nunca repete com a mesma chave) e o custo do ataque offline não depende de trocar o sal a cada publicação.
+    salt = None
+    try:
+        ant = json.load(open(a.saida, encoding="utf-8"))
+        if ant.get("schema") == "cs-detalhe-enc/1" and ant.get("kdf") == "PBKDF2-SHA256" and ant.get("salt"):
+            cand = base64.b64decode(ant["salt"])
+            if len(cand) == 16: salt = cand
+    except Exception:
+        salt = None
+    novo_sal = salt is None
+    if novo_sal: salt = os.urandom(16)
+    iv = os.urandom(12); iters = 600000
     chave = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt, iters, dklen=32)
     ct = AESGCM(chave).encrypt(iv, texto, None)
     b64 = lambda b: base64.b64encode(b).decode("ascii")
     out = {"schema": "cs-detalhe-enc/1", "kdf": "PBKDF2-SHA256", "iter": iters, "salt": b64(salt), "iv": b64(iv), "ct": b64(ct), "n": len(dados.get("clientes") or []), "atualizado_em": dados.get("atualizado_em") or datetime.datetime.now().strftime("%Y-%m-%d %H:%M")}
     os.makedirs(os.path.dirname(a.saida), exist_ok=True); json.dump(out, open(a.saida, "w", encoding="utf-8"))
-    print(f"detalhe.enc: {out['n']} clientes, {len(ct)} bytes cifrados, {iters} iterações -> {a.saida}")
+    print(f"detalhe.enc: {out['n']} clientes, {len(ct)} bytes cifrados, {iters} iterações, sal {'NOVO (não havia detalhe.enc anterior)' if novo_sal else 'reaproveitado (login guardado continua valendo)'} -> {a.saida}")
 
 if __name__ == "__main__": main()
