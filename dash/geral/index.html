@@ -1063,7 +1063,7 @@ footer strong{color:#fff}
   <div id="cs-view" style="display:none"><div id="cs-root"></div></div>
 
   <div id="sdr-view" style="display:none">
-    <div class="sec-hd">SDR (Felipe) · <span id="sdr-period-label" style="color:var(--purple);font-weight:800">90 dias</span></div>
+    <div class="sec-hd">SDR (Felipe e Paulo) · <span id="sdr-period-label" style="color:var(--purple);font-weight:800">90 dias</span></div>
 
     <div class="kpi-strip">
       <div class="kchip">
@@ -4019,7 +4019,7 @@ function sdr2Activate_() {
   if (!window.SDR2) { r.innerHTML = '<div class="sdr-empty">Não consegui carregar o módulo do SDR.</div>'; return; }
   SDR2.init({ root: r, mode: 'm', getPeriod: () => (_data && _data.period) ? _data.period : null, getOrigin: () => _originMode,
               bridge: SUPABASE_URL, key: SUPABASE_ANON_KEY, isActive: () => _sdrViewActive,
-              onAgent: (a) => { const t = a === 'ana' ? 'SDR (Ana)' : 'SDR (Felipe)'; el('footer-mode').textContent = t; el('h-title-text').textContent = t; } });
+              onAgent: (a) => { const t = a === 'ana' ? 'SDR (Ana)' : 'SDR (Felipe e Paulo)'; el('footer-mode').textContent = t; el('h-title-text').textContent = t; } });
   SDR2.activate();
 }
 
@@ -4098,7 +4098,7 @@ function setView(btn) {
   // Entrar em SDR/Ads (sem nunca ter tocado o filtro de origem) deixava os
   // 3 textos errados ("Painel Geral"/"Dados: Agendor") mesmo com uma aba
   // de fonte diferente claramente ativa.
-  const label = view === 'cs' ? 'Sucesso do Cliente' : view === 'rfm' ? 'RFM' : view === 'ltv' ? 'LTV (Pós-venda)' : (view === 'sdr' ? 'SDR (Felipe)' : (view === 'ads' ? 'Meta Ads' : (view === 'ga4' ? 'GA4 Analytics' : (view === 'bia' ? (_agTab_ === 'ana' ? 'Agentes (Ana)' : 'Agentes (Bia)') : ORIGIN_LABELS[_originMode]))));
+  const label = view === 'cs' ? 'Sucesso do Cliente' : view === 'rfm' ? 'RFM' : view === 'ltv' ? 'LTV (Pós-venda)' : (view === 'sdr' ? 'SDR (Felipe e Paulo)' : (view === 'ads' ? 'Meta Ads' : (view === 'ga4' ? 'GA4 Analytics' : (view === 'bia' ? (_agTab_ === 'ana' ? 'Agentes (Ana)' : 'Agentes (Bia)') : ORIGIN_LABELS[_originMode]))));
   const source = (view === 'ltv' || view === 'rfm' || view === 'cs') ? 'Agendor' : (view === 'sdr' ? (SDR2_ON ? 'Agendor' : 'GS Engage') : (view === 'ads' ? 'Meta Ads' : (view === 'ga4' ? 'Google Analytics' : (view === 'bia' ? (_agTab_ === 'ana' ? 'ana-painel' : 'bia-dash-sync') : 'Agendor'))));
   el('h-title-text').textContent = label;
   el('footer-mode').textContent = label;
@@ -6799,7 +6799,7 @@ function rankingReps_(salesReps) {
 function rankingPos_(r) {
   if (r.id === GRANDES_CONTAS_ID) return '💎';
   const i = r._pos;
-  if (i >= 0 && i < 3 && r.totalValor > 0) return ['🥇', '🥈', '🥉'][i];
+  if (i >= 0 && i < 3 && r.totalValor > 0 && !r.vd) return ['🥇', '🥈', '🥉'][i]; // 07/12: SDR com venda direta fica no ranking, mas sem medalha (a disputa de medalha é dos representantes de campo)
   return (i + 1) + 'º';
 }
 function rankingBarra_(r, maxTot) {
@@ -6825,7 +6825,7 @@ function renderReps(reps, deals) {
     <div class="rkm-sort" role="group" aria-label="Ordenar o ranking por"><span class="rkm-sort-l">Ordenar por</span>${ord.map(o => `<button type="button" data-rk-sort="${o[0]}" aria-pressed="false">${o[1]}<span class="rk-ar"></span></button>`).join('')}</div>`;
   el('reps-list').innerHTML = nota + lista.map(r => {
     const ehGC = r.id === GRANDES_CONTAS_ID;
-    const isTop = !ehGC && r._pos === 0 && r.totalValor > 0;
+    const isTop = !ehGC && !r.vd && r._pos === 0 && r.totalValor > 0;
     const ds2 = (r.dealsByStage['3771723'] || 0) + (r.dealsByStage['3771724'] || 0);
     const totalSegs = (r.dealsByStage['3771722'] || 0) + ds2 + (r.dealsByStage['3771725'] || 0);
     const mfSegs = totalSegs > 0 ? `
