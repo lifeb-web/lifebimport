@@ -204,6 +204,7 @@ ul.ins details p{color:var(--muted);font-size:14px;margin-top:4px}
 .gv-meta span{display:inline-flex;align-items:center;gap:5px}
 .gv-st{display:inline-block;border-radius:999px;padding:1px 9px;font-size:13px;font-weight:700;background:var(--soft);border:1px solid var(--border)}
 .gv-st[data-st="em_cadencia"]{background:color-mix(in srgb,var(--e2) 24%,var(--card))}
+.gv-st[data-st="fim_cadencia"]{background:color-mix(in srgb,var(--e6) 24%,var(--card))}
 .gv-st[data-st="qualificado"]{background:color-mix(in srgb,var(--e7) 28%,var(--card))}
 .gv-st[data-st="perdido"]{background:color-mix(in srgb,var(--e5) 28%,var(--card))}
 .gv-st[data-st="ativo_representante"]{background:color-mix(in srgb,var(--e4) 24%,var(--card))}
@@ -543,7 +544,7 @@ var ONDA_TXT = {
  3:['Por último','Perdidos: esforço barato. O histórico curto pode enganar, pergunte ao representante antes de desistir.']};
 // 'qualificado' (04/12/2026): Ganho no Agendor = o Paulo qualificou e passou ao representante. NÃO é venda ('reativou' só com pedido novo no ERP).
 var ETAPAS = [
- {k:'na_fila',n:'Na fila',c:'var(--e1)'},{k:'em_cadencia',n:'Em cadência',c:'var(--e2)'},{k:'respondeu',n:'Respondeu',c:'var(--e3)'},
+ {k:'na_fila',n:'Na fila',c:'var(--e1)'},{k:'em_cadencia',n:'Em cadência',c:'var(--e2)'},{k:'fim_cadencia',n:'Tentativas acabaram',c:'var(--e6)'},{k:'respondeu',n:'Respondeu',c:'var(--e3)'},
  {k:'qualificado',n:'Passou ao representante',c:'var(--e7)'},
  {k:'reativou',n:'Reativou',c:'var(--e4)',v:1},{k:'perdido',n:'Perdido',c:'var(--e5)'},{k:'voltou_sozinho',n:'Voltou sozinho',c:'var(--e6)',v:1}];
 
@@ -584,7 +585,7 @@ function pisoHistorico(){   // taxa de volta espontanea (SEM ninguem ligar), pon
 function htmlPiso(){
   var piso=pisoHistorico(),st=DATA.status,h='';
   if(piso==null)return '';
-  var contatados=0;if(st&&st.segmentos){Object.keys(st.segmentos).forEach(function(k){var e=st.segmentos[k];contatados+=(e.em_cadencia||0)+(e.respondeu||0)+(e.qualificado||0)+(e.perdido||0);});}
+  var contatados=0;if(st&&st.segmentos){Object.keys(st.segmentos).forEach(function(k){var e=st.segmentos[k];contatados+=(e.em_cadencia||0)+(e.fim_cadencia||0)+(e.respondeu||0)+(e.qualificado||0)+(e.perdido||0);});}
   var pn=nResult('passou'),vn=nResult('vendeu'),num=(typeof pn==='number'?pn:0)+(typeof vn==='number'?vn:0),mask=false;   // contagens exatas (07/12)
   h+='<p class="destaque" id="cs-piso-vs">Piso histórico: cerca de <b>'+pct(piso)+'</b> da lista voltava a comprar em 93 dias <b>sem ninguém ligar</b>. O trabalho do Paulo existe para ficar acima disso.'+
     (contatados>0?' Até agora (ao vivo): <b>'+nf.format(num)+'</b> de <b>'+nf.format(contatados)+'</b> clientes já contatados passaram ao representante ou venderam'+(!mask&&contatados?' ('+pct(num/contatados)+')':'')+'. Ainda é cedo: o piso é uma referência, não um teto nem uma meta de parar.':' Ainda não há cliente contatado para comparar.')+'</p>';
@@ -598,11 +599,11 @@ function htmlTaxas(){
   return h+'</tbody></table></div><p class="nota">Teste com dados reais: em 7 datas (janeiro de 2025 a agosto de 2026), olhamos quem estava há mais de 90 dias sem comprar e quantos compraram nos 93 dias seguintes, sem reativação. Os mesmos clientes se repetem entre datas, então a amostra vale menos do que parece. “Taxa usada” puxa um pouco para a média geral nos grupos pequenos. A taxa varia muito de uma data para outra.</p></details>';
 }
 function somaEt(es){
-  var t={na_fila:0,em_cadencia:0,respondeu:0,qualificado:0,perdido:0,reativou:{n:0,valor:0},voltou_sozinho:{n:0,valor:0}};
-  es.forEach(function(e){['na_fila','em_cadencia','respondeu','qualificado','perdido'].forEach(function(k){t[k]+=e[k]||0;});['reativou','voltou_sozinho'].forEach(function(k){t[k].n+=e[k].n;t[k].valor+=e[k].valor;});});return t;
+  var t={na_fila:0,em_cadencia:0,fim_cadencia:0,respondeu:0,qualificado:0,perdido:0,reativou:{n:0,valor:0},voltou_sozinho:{n:0,valor:0}};
+  es.forEach(function(e){['na_fila','em_cadencia','fim_cadencia','respondeu','qualificado','perdido'].forEach(function(k){t[k]+=e[k]||0;});['reativou','voltou_sozinho'].forEach(function(k){t[k].n+=e[k].n;t[k].valor+=e[k].valor;});});return t;
 }
 // estados da camada por cliente que caem em cada etapa pública do funil (lista do Paulo)
-var ETAPA_ST={na_fila:['na_fila','com_paulo_estado_nao_lido','pronto_para_subir'],em_cadencia:['em_cadencia'],respondeu:['respondeu'],qualificado:['qualificado'],perdido:['perdido'],reativou:['reativou'],voltou_sozinho:['voltou_sozinho']};
+var ETAPA_ST={na_fila:['na_fila','com_paulo_estado_nao_lido','pronto_para_subir'],em_cadencia:['em_cadencia'],fim_cadencia:['fim_cadencia'],respondeu:['respondeu'],qualificado:['qualificado'],perdido:['perdido'],reativou:['reativou'],voltou_sozinho:['voltou_sozinho']};
 function blocoFunil(titulo,e,total,id,segFn){
   var vals=ETAPAS.map(function(t){return t.v?e[t.k].n:(e[t.k]||0);});
   // regra de 07/12/2026 (Robert): contagem sempre EXATA; só R$ fica oculto abaixo de 3 clientes
@@ -615,7 +616,7 @@ function blocoFunil(titulo,e,total,id,segFn){
   return h;
 }
 // Funil do trabalho do Paulo (07/12/2026): TODOS os clientes com negócio dele no Agendor (estado vivo manda sobre a lista da matriz). Só contagens, sempre exatas (07/12).
-var ETAPAS_TRAB = [{k:'na_fila',n:'Na fila',c:'var(--e1)'},{k:'em_cadencia',n:'Em cadência',c:'var(--e2)'},{k:'passou',n:'Passou ao representante',c:'var(--e7)'},{k:'comprou',n:'Comprou',c:'var(--e4)'},{k:'perdido',n:'Perdido',c:'var(--e5)'}];
+var ETAPAS_TRAB = [{k:'na_fila',n:'Na fila',c:'var(--e1)'},{k:'em_cadencia',n:'Em cadência',c:'var(--e2)'},{k:'fim_cadencia',n:'Tentativas acabaram',c:'var(--e6)'},{k:'passou',n:'Passou ao representante',c:'var(--e7)'},{k:'comprou',n:'Comprou',c:'var(--e4)'},{k:'perdido',n:'Perdido',c:'var(--e5)'}];
 function htmlFunilTrabalho(){
   var T=DATA.trabalho;if(!T)return '';
   var total=T.total,vals=ETAPAS_TRAB.map(function(t){return T[t.k];});
@@ -1103,6 +1104,7 @@ function situacaoTxt(x){
   if(x.vendeu)return 'comprou: '+brl2(x.vendeu.valor)+' em '+x.vendeu.data+' ('+fechouTxt(x)+')';
   if(x.comprou)return 'comprou';
   if(x.status==='em_cadencia')return 'em cadência';
+  if(x.status==='fim_cadencia')return 'tentativas acabaram';
   if(['na_fila','com_paulo_estado_nao_lido','pronto_para_subir'].indexOf(x.status)>=0)return 'na fila';
   if(x.passou||x.status==='qualificado')return 'passou ao representante';
   return (ST_CURTO[x.status]||x.status).toLowerCase();
@@ -1153,7 +1155,7 @@ function htmlRotas(){
       (function(){var v=vendasDaRota(r.k),sem=(v.passou===null||v.comprou===null),tx=sem?'resultados por rota: com a senha':nfs(v.passou)+(v.passou===1?' passou':' passaram')+' ao representante · '+(v.vendeu===null?'vendas por rota: com a senha':nf.format(v.vendeu)+(v.vendeu===1?' vendeu':' venderam'))+' · '+nfs(v.comprou)+(v.comprou===1?' comprou':' compraram')+' no ERP depois de subir a lista';return '<div class="vendr'+(sem||v.passou||v.comprou||v.vendeu?'':' zero')+'"'+(sem?'':' data-passou="'+v.passou+'" data-comprou="'+v.comprou+'"')+(v.vendeu===null?'':' data-vendeu="'+v.vendeu+'"')+'>'+tx+'</div>';})()+
       (function(){var ni=inadDaRota(r.k);if(ni===null)return '<div class="inadr zero" id="cs-inadr-nulo-'+esc(r.k)+'">Inadimplentes no caminho: com a senha</div>';var lbl=nf.format(ni);return '<div class="inadr'+(ni?'':' zero')+'" data-inad="'+ni+'">'+(ni?'<b>'+lbl+(ni===1?' inadimplente':' inadimplentes')+' no caminho</b> · regularizar antes de vender':'Nenhum inadimplente no caminho')+'</div>';})()+
       '<div class="cids" role="group" aria-label="Cidades da '+esc(r.nome)+'">'+r.cidades.map(function(c,i){var k=r.cidades_k[i];var tem=CIDK.indexOf(k)>=0;return tem?chipBtn('cidade',k,c):'<span class="fc" aria-disabled="true" title="Sem cliente na carteira">'+esc(c)+'</span>';}).join('')+'</div>'+
-      '<div class="nums" data-ir="#cs-rotas"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
+      '<div class="nums" data-ir="#cs-rotas"><div><small>Negócios do Paulo</small><b>'+cn(r.n_negocios_paulo)+'</b></div><div><small>Em cadência</small><b>'+cn(ps.em_cadencia||0)+'</b></div><div><small>Tentativas acabaram</small><b>'+cn(ps.fim_cadencia||0)+'</b></div><div><small>Na fila</small><b>'+cn(ps.na_fila||0)+'</b></div><div><small>Passou ao representante</small><b>'+cn(ps.qualificado||0)+'</b></div>'+
       (ps.perdido?'<div><small>Perdidos</small><b>'+cn(ps.perdido)+'</b></div>':'')+(ps.outro?'<div><small>Outro estado</small><b>'+cn(ps.outro)+'</b></div>':'')+
       (r.n_ativos_representante!=null?'<div><small>Ativos (o representante atende)</small><b>'+cn(r.n_ativos_representante)+'</b></div>':'')+'</div>'+
       (r.listas_hoje&&r.listas_hoje.length?'<p class="listas">Lista(s) na Hoje: '+r.listas_hoje.map(esc).join(' · ')+'</p>':'')+(r.nota?'<p class="sub">'+esc(r.nota)+'</p>':'')+
@@ -1178,8 +1180,8 @@ function htmlCobertura(){
 var CIDBUSCA='';
 var CIDN={};CUBO.carteira.forEach(function(l){if(l[1]>=0)CIDN[CIDK[l[1]]]=(CIDN[CIDK[l[1]]]||0)+l[5];});
 function chipBtn(dim,val,txt,cls){return '<button type="button" class="fc'+(cls?' '+cls:'')+'" data-dim="'+dim+'" data-val="'+esc(val)+'" aria-pressed="'+(FILT[dim].indexOf(val)>=0)+'">'+esc(txt)+' <span class="ct" aria-hidden="true"></span></button>';}
-var ST_FILTRO=['na_fila','em_cadencia','qualificado','perdido','ativo_representante','segurado','segurado_inadimplente','com_felipe','sem_negocio_paulo','com_paulo_estado_nao_lido','pronto_para_subir'];
-var ST_CURTO={na_fila:'Na fila',em_cadencia:'Em cadência',qualificado:'Passou ao representante',perdido:'Perdido',ativo_representante:'Ativo no representante',segurado:'Segurado: não trabalhar agora',segurado_inadimplente:'Segurado por inadimplência',com_felipe:'Com o SDR',sem_negocio_paulo:'Sem negócio do Paulo',com_paulo_estado_nao_lido:'Com o Paulo',pronto_para_subir:'Pronto para subir'};
+var ST_FILTRO=['na_fila','em_cadencia','fim_cadencia','qualificado','perdido','ativo_representante','segurado','segurado_inadimplente','com_felipe','sem_negocio_paulo','com_paulo_estado_nao_lido','pronto_para_subir'];
+var ST_CURTO={na_fila:'Na fila',em_cadencia:'Em cadência',fim_cadencia:'Tentativas acabaram',qualificado:'Passou ao representante',perdido:'Perdido',ativo_representante:'Ativo no representante',segurado:'Segurado: não trabalhar agora',segurado_inadimplente:'Segurado por inadimplência',com_felipe:'Com o SDR',sem_negocio_paulo:'Sem negócio do Paulo',com_paulo_estado_nao_lido:'Com o Paulo',pronto_para_subir:'Pronto para subir'};
 function htmlFiltros(){
   var h='<div class="fl-head"><h2>Filtros</h2><p class="sub">Combine quantos quiser: a página inteira muda. O número em cada opção é quanto sobra se você marcar essa opção.</p></div><div class="fl-grid">';
   h+='<div class="fg" id="cs-f-lojas"><span class="fl">Por loja <small class="sub">(precisa da senha)</small></span><div class="fcs" role="group" aria-label="Filtros por loja">'+chipBtn('inad','1','Só inadimplentes','bad')+chipBtn('lista','1','Só a lista do Paulo')+'</div>'+
