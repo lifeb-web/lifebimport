@@ -197,7 +197,7 @@ button.recolher{background:transparent;color:var(--muted);border:0;min-height:0;
 textarea.recup-pend{border:2.5px solid var(--amber)!important;background:var(--amber-bg)}
 .link-falta{background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:12px 6px;margin:-12px -2px;min-height:44px;display:inline-block}
 .rodape-falta{margin:0 0 14px;font-size:14px}
-.selo-ana{font-size:13px;margin:0 0 4px;padding:3px 8px;border-radius:6px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center} .sa-q{background:#e8f6ee;color:#14532d} .sa-r{background:#fff4e0;color:#7c2d12} .sa-novo{background:#E92085;color:#fff;border-radius:10px;padding:0 7px;font-weight:700;font-size:13px}
+.selo-ana{font-size:13px;font-weight:800;padding:0 7px;border-radius:10px;letter-spacing:.02em} .sa-q{background:#e8f6ee;color:#14532d} .sa-r{background:#fff4e0;color:#7c2d12} .sa-wrap{display:inline-flex;gap:4px} .sa-novo{background:#E92085;color:#fff;border-radius:10px;padding:0 7px;font-weight:700;font-size:13px}
 .rodape-motivo{margin:0 0 12px;font-size:14px;font-weight:600} .rodape-motivo .link-falta{text-align:left;white-space:normal} /* 22/11: era 8 px; o alvo de toque do link "Observação do SDR" (44 px, margem negativa) invadia 4 px o botão Cancelar */
 #modalGanho .falta-topo{min-height:1.4em;margin:0 0 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .link-falta:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:4px}
@@ -873,7 +873,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-09.2';
+var PAGINA_VERSAO = '2026-12-09.3';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -1441,17 +1441,15 @@ function blocoDaAna(q, r) {
   todos.sort(function (x, y) { var mx = ms(x), my = ms(y); if (mx != null && my != null && mx !== my) return my - mx; if (mx != null && my == null) return -1; if (my != null && mx == null) return 1; if (x.tipoAna !== y.tipoAna) return x.tipoAna === 'repasse' ? -1 : 1; return y._ord - x._ord; });
   return { id: 'da_ana', titulo: 'Da Ana', dica: 'Tudo que a Ana passou. QUALIFICADO: confira o Serasa e atribua. REPASSE: veja a conversa e decida. O mais novo fica no topo.', total: todos.length, feitas: 0, pct: 0, itens: todos, progresso: false, naoCadencia: true };
 }
-function seloAna(it) {
-  if (!it.tipoAna) return null; var q = it.tipoAna === 'qualif'; var d = el('div', 'selo-ana ' + (q ? 'sa-q' : 'sa-r')); d.appendChild(el('b', null, q ? 'QUALIFICADO' : 'REPASSE'));
-  d.appendChild(document.createTextNode(q ? ' · confira o Serasa e atribua' : ' · veja a conversa e decida'));
-  var v = Date.parse(it.chegouEm || ''); if (isFinite(v)) { var min = Math.max(0, Math.round((Date.now() - v) / 60000)); if (min < 1440) d.appendChild(el('span', 'sa-novo', 'NOVO · chegou há ' + (min < 60 ? min + ' min' : Math.round(min / 60) + ' h'))); }
+function seloAna(it) { // 09/12 (#5278): etiqueta CURTA na mesma linha da origem (o que fazer já está na dica da raia)
+  if (!it.tipoAna) return null; var q = it.tipoAna === 'qualif'; var d = el('span', 'selo-ana ' + (q ? 'sa-q' : 'sa-r'), q ? 'QUALIFICADO' : 'REPASSE'); d.title = q ? 'Confira o Serasa e atribua' : 'Veja a conversa e decida';
+  var v = Date.parse(it.chegouEm || ''); if (isFinite(v)) { var min = Math.max(0, Math.round((Date.now() - v) / 60000)); if (min < 1440) { var w = el('span', 'sa-wrap'); w.appendChild(d); w.appendChild(el('span', 'sa-novo', 'NOVO · ' + (min < 60 ? min + ' min' : Math.round(min / 60) + ' h'))); return w; } }
   return d;
 }
 function cartao(it, opts) {
   var abriu = opts.sem_abriu ? null : lerAbriu()[it.dealId]; var feito = it.feito || it.estado === 'feito';
   var li = el('div', 'item' + (feito ? ' feito' : '') + (opts.atras ? ' atrasado' : '') + (opts.inb && !feito ? ' inbitem' : '') + (abriu && !feito ? ' aberto' : ''));
-  var lo = linhaOrigem(it); if (lo) li.appendChild(lo);
-  var sAna = seloAna(it); if (sAna) li.appendChild(sAna);
+  var lo = linhaOrigem(it); var sAna = seloAna(it); if (sAna) { if (!lo) lo = el('div', 'orgrow'); lo.appendChild(sAna); } if (lo) li.appendChild(lo);
   empClicavel(li, it.empresa, it.dealId, it); if (S.qualif[it.dealId]) li.appendChild(el('div', 'est andamento', 'Qualificando... (enviando ao time de vendas)')); else if (S.repPend[it.dealId]) li.appendChild(el('div', 'est andamento', 'Qualificado: falta escolher o representante')); linhaContato(li, it);
   var ga = S.atrasPorDeal && S.atrasPorDeal[String(it.dealId)]; if (ga && !opts.fim) li.appendChild(el('div', 'pas atras-aviso', '⚠ ' + ga.n + (ga.n === 1 ? ' tarefa atrasada' : ' tarefas atrasadas') + (ga.desde ? ' desde ' + ga.desde.slice(8, 10) + '/' + ga.desde.slice(5, 7) : '') + ' · abra o lead para concluir')); // 07/12 (#5003): a mesma empresa não aparece mais na raia Atrasadas
   if (it.subtitulo) li.appendChild(el('div', 'pas', it.subtitulo));
