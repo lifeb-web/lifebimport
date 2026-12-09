@@ -41,3 +41,23 @@ Antes de: `// A entrada NUNCA sai por tempo: só por confirmação observada ou 
 Antes de: `var SDR_SLUG = (function () { try { var m = /^\/hoje\/([a-z0-9][a-z0-9-]{1,29})\/?/.exec(location.pa`
 
 // 29/11 multi-SDR: cada SDR tem o próprio endereço /hoje/<slug>/ e as próprias chaves no navegador (sh_<slug>_...), para dois SDRs no mesmo aparelho nunca verem a fila, os rascunhos e a caixa de saída um do outro. O Felipe (padrão e qualquer caminho sem slug) mantém 'sh_' exatamente como sempre foi: nada migra.
+
+## Nota 12 (movida em 09/12/2026)
+Antes de: `function notaPendTira(L, id) { L.notasPend = (L.notasPend || []).filter(function (q) { return q.id !`
+
+// 01/12 Hoje RAPIDA fase 1: a NOTA limpa a caixa na hora e aparece como 'salvando…'; o envio vai pela caixa de saída (sobrevive a aba fechada/rede caída, x-idem, ordem por lead). O botão NÃO desliga. Recusa definitiva: o texto volta para a caixa (se ela estiver vazia) com aviso.
+
+## Nota 11 (movida em 09/12/2026)
+Antes de: `// 17/11 (.3): NUNCA recarrega a página aqui (antes: location.reload() com o lead aberto, em ciclo).`
+
+// 12/11 (Robert, lead 46964046): o cartão ATRASADA veio de um instantâneo (até alguns minutos de idade) e o Agendor já não tem a tarefa aberta (ex.: a automação fechou ao mudar de etapa). Em vez de deixar "2 tarefas atrasadas" sem tarefa nenhuma ao abrir, avisa e atualiza a lista na hora.
+
+## Nota 10 (movida em 09/12/2026)
+Antes de: `if (S.timerAux) clearInterval(S.timerAux); S.timerAux = setInterval(function () { if (!document.hidd`
+
+// 27/11 (OTIMIZACAO, provado em 30 min simulados: 0 chamadas): "leads esperando representante" e "perdas sem contexto" so atualizavam ao abrir a pagina, e a pagina fica aberta o dia todo. Agora a cada 5 min (2 leituras pequenas), em relogio proprio (o de 60 s nao muda).
+
+## Nota 9 (movida em 09/12/2026)
+Antes de: `// nota 6 em tools/hoje/NOTAS-DO-CODIGO.md`
+
+// 17.7 (19/11, Robert #3465/#3466: 'a raia Closer está PÉSSIMA, demorando pra abrir cada lead'). Causa provada: o servidor respondia 404 'fora do SDR' ao abrir negócio do Arena (o lead nunca abria). Agora: (1) a raia nasce MINIMIZADA (a escolha fica neste aparelho, sh_closer);

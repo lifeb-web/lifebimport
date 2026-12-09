@@ -1521,7 +1521,7 @@ function closerItens(d) {
   var c = d && d.closer; if (!c || !Array.isArray(c.itens) || c.donoId == null || c.donoId === '') return null;
   var eu = String(c.donoId); return c.itens.filter(function (i) { return i && i.dealId != null && i.donoId != null && String(i.donoId) === eu && !S.ocultos[i.dealId] && !(S.diaOrigem && origemDoItem(i) !== undefined && origemChave(i) !== S.diaOrigem); }).map(function (i) { closerMarca(i); return i; });
 }
-// 17.7 (19/11, Robert #3465/#3466: 'a raia Closer está PÉSSIMA, demorando pra abrir cada lead'). Causa provada: o servidor respondia 404 'fora do SDR' ao abrir negócio do Arena (o lead nunca abria). Agora: (1) a raia nasce MINIMIZADA (a escolha fica neste aparelho, sh_closer);
+// nota 9 em tools/hoje/NOTAS-DO-CODIGO.md
 // nota 6 em tools/hoje/NOTAS-DO-CODIGO.md
 function closerMarca(i) { try { i._closer = true; S.hint = S.hint || {}; S.hint[i.dealId] = { p: Number(i.pessoaId) || 0, o: Number(i.orgId) || 0 }; } catch (e) { logFalha('closerMarca: só dica de velocidade', e); } }
 function closerAbertaLer() { return lsGet((SH_P+'closer')) === 'e'; } // nunca escolheu (ou storage bloqueado) = minimizada
@@ -1793,7 +1793,7 @@ async function carregar(silencioso, modo) {
 function agendar() {
   if (S.timer) clearInterval(S.timer);
   S.timer = setInterval(function () { if (!document.hidden && S.token && (S.tem || !$('s-erro').classList.contains('hide'))) carregarAuto(false); }, 60000);
-  // 27/11 (OTIMIZACAO, provado em 30 min simulados: 0 chamadas): "leads esperando representante" e "perdas sem contexto" so atualizavam ao abrir a pagina, e a pagina fica aberta o dia todo. Agora a cada 5 min (2 leituras pequenas), em relogio proprio (o de 60 s nao muda).
+  // nota 10 em tools/hoje/NOTAS-DO-CODIGO.md
   if (S.timerAux) clearInterval(S.timerAux); S.timerAux = setInterval(function () { if (!document.hidden && S.token && S.tem) { carregarAguardando(true); carregarPerdasCtx(); } }, 300000);
   if (S.verTimer) clearInterval(S.verTimer); S.verTimer = setInterval(function () { if (!document.hidden) verificarVersao(); }, 300000);
   if (S.relogio) clearInterval(S.relogio);
@@ -2538,7 +2538,7 @@ async function carregarLead(L, silencioso) {
   if (silencioso && L.lead && !L.modalAberto) { var igual = false; try { igual = JSON.stringify(L.lead) === JSON.stringify(livroAplica(j.lead, L.dealId)); } catch (e0) { logFalha('comparar lead igual: na dúvida redesenha', e0); igual = false; } if (igual) { aplicarResposta(L, j, 'carregarLead'); reaplicarOtimista(L, j.lead); return; } } // 17/11 (.3): o dado do lead não mudou: não redesenha o painel (nada pisca nem atualiza de novo)
   aplicarResposta(L, j, 'carregarLead'); reaplicarOtimista(L, j.lead); limparEditsIguais(L); recomputarMostrar(L); redesenhar(L); if (L.h2) h2EstadoLead(L); if (L.rumAbrir) { rumAdd('abrir_lead', rumAgora() - L.rumAbrir); L.rumAbrir = 0; }
   avisoConferencia(L, j.lead);
-  // 12/11 (Robert, lead 46964046): o cartão ATRASADA veio de um instantâneo (até alguns minutos de idade) e o Agendor já não tem a tarefa aberta (ex.: a automação fechou ao mudar de etapa). Em vez de deixar "2 tarefas atrasadas" sem tarefa nenhuma ao abrir, avisa e atualiza a lista na hora.
+  // nota 11 em tools/hoje/NOTAS-DO-CODIGO.md
   // 17/11 (.3): NUNCA recarrega a página aqui (antes: location.reload() com o lead aberto, em ciclo). O grupo atrasado já resolvido sai da tela localmente, uma vez por lead; o servidor confirma ao fechar.
   try { var it = L.item; S.atrasFant = S.atrasFant || {}; if (it && typeof it.n === 'number' && it.n > 0 && Array.isArray(it.passos) && L.lead && L.lead.status === 'andamento' && !(L.lead.tarefas || []).some(function (t) { return !t.feita; }) && !S.atrasFant[L.dealId]) { S.atrasFant[L.dealId] = true; ocultaGrupoAtrasado(L.dealId); S.atualizaPendente = true; } } catch (e) { logFalha('l1226 grupo atrasado já resolvido: só tira da tela', e); }
 }
@@ -3473,7 +3473,7 @@ function secaoNota(L) {
   else s.appendChild(el('p', 'sub', 'Nenhuma nota ainda.'));
   return s;
 }
-// 01/12 Hoje RAPIDA fase 1: a NOTA limpa a caixa na hora e aparece como 'salvando…'; o envio vai pela caixa de saída (sobrevive a aba fechada/rede caída, x-idem, ordem por lead). O botão NÃO desliga. Recusa definitiva: o texto volta para a caixa (se ela estiver vazia) com aviso.
+// nota 12 em tools/hoje/NOTAS-DO-CODIGO.md
 function notaPendTira(L, id) { L.notasPend = (L.notasPend || []).filter(function (q) { return q.id !== id; }); }
 async function salvarNota(L) {
   var tx = String(L.notaTexto || '').trim();
@@ -3640,7 +3640,14 @@ function voltarCadencia(it, botao) {
   no.onclick = fechar;
   ok.onclick = async function () {
     if (!sel) return; ok.disabled = true; no.disabled = true; ok.textContent = 'Voltando...'; erro.classList.add('hide'); var j;
-    try { j = await api('/lead/' + it.dealId + '/retomar', { etapa: sel }, null, null, { idem: novaChave() }); } catch (e) { logFalha('l1991 catch', e);  j = { _status: 0, ok: false }; }
+    // 09/12 (#5211): trava ocupada ou rede = repete o MESMO pedido sozinha (o servidor responde "já voltou")
+    var idemR = novaChave(), t0R = Date.now(), nR = 0;
+    while (true) { nR++; try { j = await api('/lead/' + it.dealId + '/retomar', { etapa: sel }, null, null, { idem: idemR }); } catch (e) { logFalha('l1991 catch', e);  j = { _status: 0, ok: false }; }
+      var ocup = j && !j.ok && ((j._status === 409 && j.erro === 'ocupado') || j._status === 0 || j._status === 503 || j._status === 429);
+      if (!ocup || Date.now() - t0R > RETOMAR_ESPERA_MS || !document.body.contains(ov)) break;
+      ok.textContent = 'Salvando...'; erro.textContent = 'O Agendor está lento: a volta para a cadência está sendo salva. Não precisa clicar de novo, eu confiro sozinho.'; erro.style.color = 'var(--muted, #555)'; erro.classList.remove('hide');
+      await new Promise(function (r) { setTimeout(r, RETOMAR_INTERVALO_MS); }); }
+    erro.style.color = 'var(--red)';
     if (j && j._status === 401) { fechar(); sair('Senha não confere. Entre de novo.'); return; }
     if (j && j.ok) { fechar(); invalidaLead(it.dealId); msg(j.mensagem || 'Lead voltou para a cadência.', 'ok'); carregar(true); return; }
     ok.disabled = false; no.disabled = false; ok.textContent = 'Tentar de novo'; erro.textContent = semForn(j && j.mensagem) || 'Não consegui agora. O lead continua no Fim da cadência. Tente de novo.'; erro.classList.remove('hide');
@@ -3648,6 +3655,7 @@ function voltarCadencia(it, botao) {
   linha.appendChild(ok); linha.appendChild(no); cx.appendChild(linha); document.body.appendChild(ov); var p0 = grupo.querySelector('input'); if (p0) p0.focus();
 }
 // 04/11: ligação concluída fora da Hoje (Agendor direto) ficava sem resultado: o cartão avisa e o SDR registra com um toque
+var RETOMAR_ESPERA_MS = 150000, RETOMAR_INTERVALO_MS = 4000;
 function registrarResultadoLigacao(it, taskId, botao) {
   var abriu = botao || document.activeElement; var ov = el('div', 'lig-ov'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Resultado da ligação');
   var cx = el('div', 'lig-cx'); ov.appendChild(cx);
@@ -3861,7 +3869,7 @@ desenharTopo = seguro('desenharTopo', desenharTopo); desenharControle = seguro('
 cartao = seguro('cartao', cartao, function (it) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (it && it.empresa) || 'Item')); f.appendChild(el('div', 'pas', 'Não consegui mostrar os detalhes deste item.')); return f; });
 cartaoAtrasado = seguro('cartaoAtrasado', cartaoAtrasado, function (g) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (g && g.empresa) || 'Item')); return f; });
 window.__shTeste = { mascReais: mascReais, registrarVendaDireta: registrarVendaDireta, painelVendaDireta: painelVendaDireta, rotGanho: rotGanho, vdAtiva: vdAtiva, enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
-try { Object.assign(window.__shTeste, { blocoRepasseAna: blocoRepasseAna, partesResumo: partesResumo, resumoContem: resumoContem, limparObsAutoAna: limparObsAutoAna, atualizarGanhoBtn: atualizarGanhoBtn, motivoGanhoTexto: motivoGanhoTexto, GANHO_LENTO_MS: GANHO_LENTO_MS, REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
+try { Object.assign(window.__shTeste, { voltarCadencia: voltarCadencia, retomarEspera: function (a, b) { RETOMAR_ESPERA_MS = a; RETOMAR_INTERVALO_MS = b; }, blocoRepasseAna: blocoRepasseAna, partesResumo: partesResumo, resumoContem: resumoContem, limparObsAutoAna: limparObsAutoAna, atualizarGanhoBtn: atualizarGanhoBtn, motivoGanhoTexto: motivoGanhoTexto, GANHO_LENTO_MS: GANHO_LENTO_MS, REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
 (async function () {
   var t = lsGet((SH_P+'tok'));
   if (t) { var ok = await entrar(t, true); if (ok) return; }
