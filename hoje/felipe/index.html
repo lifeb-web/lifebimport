@@ -197,7 +197,7 @@ button.recolher{background:transparent;color:var(--muted);border:0;min-height:0;
 textarea.recup-pend{border:2.5px solid var(--amber)!important;background:var(--amber-bg)}
 .link-falta{background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:12px 6px;margin:-12px -2px;min-height:44px;display:inline-block}
 .rodape-falta{margin:0 0 14px;font-size:14px}
-.rodape-motivo{margin:0 0 12px;font-size:14px;font-weight:600} .rodape-motivo .link-falta{text-align:left;white-space:normal} /* 09/12 (Robert #5184): motivo do botão de Ganho desligado, sempre visível */ /* 22/11: era 8 px; o alvo de toque do link "Observação do SDR" (44 px, margem negativa) invadia 4 px o botão Cancelar */
+.rodape-motivo{margin:0 0 12px;font-size:14px;font-weight:600} .rodape-motivo .link-falta{text-align:left;white-space:normal} /* 22/11: era 8 px; o alvo de toque do link "Observação do SDR" (44 px, margem negativa) invadia 4 px o botão Cancelar */
 #modalGanho .falta-topo{min-height:1.4em;margin:0 0 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .link-falta:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:4px}
 .atual.velho{color:var(--muted);font-style:italic}
@@ -564,6 +564,7 @@ html{overflow-x:hidden}
 @media(min-width:1600px) and (max-width:1699px){ #cab.rec{gap:4px 4px;padding:4px 6px} #cab.rec .cab2 input[type=search]{min-width:70px;flex-basis:70px} #cab.rec .chips{gap:4px} }
 @media(max-width:700px){ #bTopo{order:1} }
 .obs-sdr-closer { border-left: 4px solid var(--accent, #564B99); background: var(--surface, #fff); } .obs-sdr-closer p { white-space: pre-wrap; margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
+.repasse-ana .ra-lista{display:flex;flex-direction:column;gap:3px} .repasse-ana .ra-li{line-height:1.35} .repasse-ana .ra-li b{font-weight:700} .repasse-ana .ra-li-rot{font-weight:700;margin-top:4px} .repasse-ana .ra-falas{margin:2px 0 0 18px;padding:0} .repasse-ana .ra-falas li{margin:1px 0}
 /* 20/11 (Robert #3789, caso Geanny): bloco 'Repasse da Ana' no TOPO do lead do SDR Inbound (observação de quem repassou, resumo da Ana, de onde veio). Sem nota = aviso vermelho visível. */
 #painelLead .secao.repasse-ana{border-left:5px solid var(--purple);background:var(--card)} #painelLead .secao.repasse-ana h3{margin:0 0 4px} #painelLead .secao.repasse-ana .ra-meta{color:var(--muted);font-size:13px;margin:0 0 8px}
 #painelLead .secao.repasse-ana .ra-rot{font-size:13px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:var(--purple);margin:8px 0 2px} #painelLead .secao.repasse-ana .ra-txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:15px;line-height:1.45}
@@ -725,7 +726,7 @@ function logFalha(ctx, e) {
     if (c.n === 1 && !(e && e.name === 'AbortError') && typeof reportarErro === 'function') reportarErro('falha tratada: ' + ctx + ': ' + c.ult, 'catch');
   } catch (e2) { /* último recurso: registrar a falha nunca pode gerar outra falha */ } finally { FALHAS_REENTRA = false; }
 }
-// 29/11 multi-SDR: cada SDR tem o próprio endereço /hoje/<slug>/ e as próprias chaves no navegador (sh_<slug>_...), para dois SDRs no mesmo aparelho nunca verem a fila, os rascunhos e a caixa de saída um do outro. O Felipe (padrão e qualquer caminho sem slug) mantém 'sh_' exatamente como sempre foi: nada migra.
+// nota 1 em tools/hoje/NOTAS-DO-CODIGO.md
 var SDR_SLUG = (function () { try { var m = /^\/hoje\/([a-z0-9][a-z0-9-]{1,29})\/?/.exec(location.pathname || ''); return m && m[1] !== 'felipe' ? m[1] : 'felipe'; } catch (e) { return 'felipe'; } })();
 var SH_P = SDR_SLUG === 'felipe' ? 'sh_' : 'sh_' + SDR_SLUG.replace(/-/g, '') + '_';
 function vdAtiva() { return SDR_SLUG === 'paulo' && !!(S && S.dados && S.dados.vendaDiretaAtiva === true); } // 06/12: o servidor manda `vendaDiretaAtiva` (chave SDR_HOJE_VENDA_DIRETA=live + slug paulo) em /dados. Só com true a página do Paulo troca a raia Closer pela Venda direta e renomeia o Ganho; com false/ausente fica EXATAMENTE como antes
@@ -959,8 +960,8 @@ function lerSaida() { var raw = lsGet(SAIDA_KEY); try { var a = JSON.parse(raw |
 function gravarSaida(a) { S.saidaMem = a; if (!a.length) lsDel(SAIDA_KEY); else lsSet(SAIDA_KEY, JSON.stringify(a)); atualizarSelo(); try { estadoRender(); } catch (e) { logFalha('estado: render', e); } try { if (S.canal) S.canal.postMessage({ t: 'saida' }); } catch (e) { logFalha('l190 aviso a outras abas é opcional; elas atualizam sozinhas', e); /* aviso a outras abas é opcional; elas atualizam sozinhas */ } }
 // ---------- 17.6B: LIVRO LOCAL DE AÇÕES (a Hoje é um sistema independente: toda ação vale na hora do nosso lado e a sincronização é em segundo plano; o usuário nunca vê o estado velho) ----------
 // Uma entrada por ação de tarefa (concluir, adiar, criar), guardada SÓ na memória da aba (nada novo no aparelho: a fila sh_saida já existia). Estados: 'fila' (na fila adiada de 5 s ou esperando rede), 'voo' (enviada, sem resposta),
-// 'confirmada' (o servidor aceitou) e 'falhou' (recusa definitiva: deixa de valer e a tarefa reabre SÓ ela). Toda resposta de lead (e o cartão do Hoje 2.0) passa por livroLead: primeiro OBSERVA (se o servidor já mostra o efeito, a entrada vira 'obs'), depois APLICA o livro por cima do que veio.
-// A entrada NUNCA sai por tempo: só por confirmação observada ou falha definitiva. Depois de observada, fica 90 s como lápide SÓ contra leituras INICIADAS antes da observação (fotos velhas em voo); leitura iniciada DEPOIS vale como verdade (o servidor já aplica sobreposição) e remove a entrada: se a tarefa foi reaberta no Agendor, a tela mostra aberta. Sem confirmação em 15 min do envio: faixa avisando (nunca reverte em silêncio).
+// nota 2 em tools/hoje/NOTAS-DO-CODIGO.md
+// nota 3 em tools/hoje/NOTAS-DO-CODIGO.md
 S.livro = Object.create(null); var LIVRO_TETO_MS = 15 * 60000, LIVRO_CAUDA_MS = 90000, LIVRO_PODA_MS = 60 * 60000, LIVRO_MAX = 300, LIVRO_FALHA_MS = 30 * 60000;
 S.livroTrilha = []; // os últimos 6 passos do livro (tipo + tempo), só para o relato de regressão: sem nome, sem telefone, sem texto
 function livroHash(x) { var h = 5381, q = String(x); for (var i = 0; i < q.length; i++) h = ((h * 33) ^ q.charCodeAt(i)) >>> 0; return ('000000' + h.toString(16)).slice(-6); }
@@ -1315,7 +1316,7 @@ function haAbertoSemConfirmar() {
   var feito = {}; itensVisiveis(S.dados).forEach(function (i) { if (i.feito || i.estado === 'feito') feito[i.dealId] = true; });
   return ids.some(function (id) { return !feito[id]; });
 }
-// 07/12 (espelho coordenado): quando o servidor manda `espelhoCoord === true` a página para de forçar o Agendor: só 'Atualizar', a volta à aba após mais de 2 min e o pós-ação pedem frescoTarefas=1; o poll com lead aberto passa de 10 s para 30 s e lê o espelho (/dados simples). Sem o sinal, tudo igual a antes.
+// nota 4 em tools/hoje/NOTAS-DO-CODIGO.md
 function espelhoCoord() { return !!(S && S.dados && S.dados.espelhoCoord === true); }
 function iniciarPoll() { if (S.pollTimer) return; var esp = espelhoCoord(); S.pollTimer = setInterval(function () { if (document.hidden || !S.token || !S.tem) return; if (!haAbertoSemConfirmar()) { clearInterval(S.pollTimer); S.pollTimer = null; return; } var esp2 = espelhoCoord(); var ult = Number(lsGet((SH_P+'ult_poll')) || 0); if (Date.now() - ult < (esp2 ? 25000 : 8000)) return; lsSet((SH_P+'ult_poll'), String(Date.now())); carregar(true, esp2 ? false : 'tarefas'); }, esp ? 30000 : 10000); } // 10 s, no máximo 3 min, compartilhado entre abas (uma aba por vez)
 
@@ -1513,7 +1514,7 @@ function topoLer() { var v = lsGet((SH_P+'topo')); return v === 'e' ? 'e' : 'r';
 function topoAplicar(rec) { var c = $('cab'), b = $('bTopo'); if (!c || !b) return; c.classList.toggle('rec', !!rec); b.textContent = rec ? 'Expandir' : 'Recolher'; b.setAttribute('aria-expanded', rec ? 'false' : 'true'); b.title = rec ? 'Mostrar o cabeçalho completo (todos os botões e números)' : 'Recolher o cabeçalho numa barra fina'; topoFiltros(); }
 function topoFiltros() { try { var o = $('ordem'), e = $('esconder'); if (o) o.classList.toggle('fx', o.value !== 'pend'); var lb = $('lbEsconder'); if (lb) lb.classList.toggle('fx', !!(e && e.checked)); } catch (e2) { logFalha('marca de filtro ativo no cabeçalho recolhido', e2); } } // filtro ligado nunca fica invisível na barra recolhida
 // ---------- 17.6A: raia Closer (negócios do Arena em que o Felipe é o DONO, por id) ----------
-// Contrato com o servidor (ainda não existe; ver PENDENCIA-CLOSER-SERVIDOR.md): d.closer = { donoId: <id do Felipe>, itens: [{ dealId, donoId, empresa, subtitulo, pessoa, fone, cidade, link, venceEm (ISO da tarefa aberta mais antiga), vencida (bool), ultimaAtividadeEm (ISO) }] }. Sem d.closer.donoId e d.closer.itens a raia fica OCULTA (nada é inventado nem varrido).
+// nota 5 em tools/hoje/NOTAS-DO-CODIGO.md
 var CLOSER_PARADA_MS = 3 * 86400000;
 function closerItens(d) {
   if (vdAtiva()) return null; // 06/12: sem raia Closer no Paulo (nem a coluna, nem a pré-carga, nem as chamadas dela)
@@ -1521,7 +1522,7 @@ function closerItens(d) {
   var eu = String(c.donoId); return c.itens.filter(function (i) { return i && i.dealId != null && i.donoId != null && String(i.donoId) === eu && !S.ocultos[i.dealId] && !(S.diaOrigem && origemDoItem(i) !== undefined && origemChave(i) !== S.diaOrigem); }).map(function (i) { closerMarca(i); return i; });
 }
 // 17.7 (19/11, Robert #3465/#3466: 'a raia Closer está PÉSSIMA, demorando pra abrir cada lead'). Causa provada: o servidor respondia 404 'fora do SDR' ao abrir negócio do Arena (o lead nunca abria). Agora: (1) a raia nasce MINIMIZADA (a escolha fica neste aparelho, sh_closer);
-// (2) o painel abre NA HORA com o que o /dados já tem (empresa, etapa, valor, última atividade, tarefa) e carrega o resto por trás (esqueleto, sem pulo); (3) dicas de pessoa/empresa na leitura (1 rodada no servidor) e pré-carga dos 3 primeiros quando a raia é aberta, e do lead ao passar o mouse.
+// nota 6 em tools/hoje/NOTAS-DO-CODIGO.md
 function closerMarca(i) { try { i._closer = true; S.hint = S.hint || {}; S.hint[i.dealId] = { p: Number(i.pessoaId) || 0, o: Number(i.orgId) || 0 }; } catch (e) { logFalha('closerMarca: só dica de velocidade', e); } }
 function closerAbertaLer() { return lsGet((SH_P+'closer')) === 'e'; } // nunca escolheu (ou storage bloqueado) = minimizada
 var CLOSER_PRE_N = 3, CLOSER_PRE_PAUSA = 700;
@@ -1560,7 +1561,7 @@ function desenharBlocos() {
   var cols = [];
   if (!contar(d).empresas && !(d.atrasadas && d.atrasadas.total) && !busca) { var vz = el('div', 'vazio-dia'); vz.appendChild(el('strong', null, 'Tudo em dia por aqui.')); vz.appendChild(el('div', null, 'Nenhuma empresa para atender agora. Para ter mais trabalho, abra "Começar leads novos" e inicie os próximos da lista.')); bl.appendChild(vz); }
   var porId = {}; (d.blocos || []).forEach(function (b) { porId[b.id] = b; });
-  // 07/12 (Robert #5003, Felipe): quem tem tarefa HOJE e também tarefa atrasada aparecia em DUAS raias (a do dia e a 'Atrasadas'). Agora a empresa fica só na raia do dia, com o aviso das atrasadas no próprio cartão; a raia 'Atrasadas' lista só quem não tem nada hoje. Nada some: as tarefas atrasadas continuam no lead.
+  // nota 7 em tools/hoje/NOTAS-DO-CODIGO.md
   // Só conta como "na raia do dia" quem ainda tem cartão PENDENTE hoje: se o de hoje já foi feito (cartão riscado, que o filtro 'esconder feitos' oculta), a empresa continua na raia Atrasadas, para a tarefa atrasada nunca sumir da vista.
   var pendenteHoje = function (it) { return !(it.feito || it.estado === 'feito'); };
   var emDia = {}; (d.blocos || []).forEach(function (b) { (b.itens || []).forEach(function (it) { if (pendenteHoje(it)) emDia[String(it.dealId)] = true; }); }); (d.liberadosHoje || []).forEach(function (it) { if (pendenteHoje(it)) emDia[String(it.dealId)] = true; });
@@ -2459,7 +2460,7 @@ function prefetchProximo(L) { // abriu um lead: deixa o próximo da mesma coluna
 }
 function marcaAtualiza(on) { var a = $('leadAtualiza'); if (!a) return; if (a.classList.contains('so-leitor')) { if (!on) return; a.classList.remove('so-leitor'); a.textContent = 'Atualizando...'; } a.classList.toggle('hide', !on); }
 function limpaTarefa(t) { return String(t || '').replace(/^\s*\[[^\]]*\]\s*/, '').replace(/\s*\|\s*[^|]*$/, ''); }
-// Hoje 2.0: cartão em 2 tempos. 1) /hoje2/lead/:id (um pedido só ao banco próprio) pinta pessoa, telefone, empresa e tarefas quase na hora; 2) /lead/:id completo continua em segundo plano e troca tudo (campos, notas, histórico). Qualquer problema no 1º tempo: segue só com o 2º (caminho normal), sem aviso de erro.
+// nota 8 em tools/hoje/NOTAS-DO-CODIGO.md
 function hoje2CartaoValido(j, id) { return !!(j && j.ok && j.fonte === 'espelho' && typeof j.idadeS === 'number' && j.idadeS <= HOJE2_IDADE_MAX_S && j.lead && j.lead.dealId === id && Array.isArray(j.lead.tarefas) && Array.isArray(j.lead.pessoas)); }
 async function hoje2Cartao(L) {
   var id = L.dealId, j = null;
@@ -2582,14 +2583,41 @@ function acoesDe(L) { if (L.lead && L.lead.status && L.lead.status !== 'andament
 function redesenhar(L) { if (L.modalAberto) renderGanho(L); else renderLead(); }
 function fmtQuandoRepasse(q) { var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(q || '')); return m ? (m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] + ':' + m[5] : '')) : ''; }
 // 20/11 (Robert #3789, caso Geanny 47179411): o lead repassado pela Ana abre com a OBSERVAÇÃO de quem repassou, o RESUMO da Ana e de onde veio, em destaque no topo. Tudo por textContent (nada de HTML). Sem nenhuma nota = aviso 'SEM nota de repasse'.
+// 09/12 (#5183): resumo da Ana organizado (só textContent)
+var RESUMO_ROTULOS = ['Lead', 'Segmento', 'CNPJ', 'Empresa', 'Cidade', 'UF', 'Lojas', 'Faturamento', 'Decisor', 'Horário combinado', 'Horário', 'Interesse', 'Origem', 'Falta', 'O que o lead disse (literal)', 'O que o lead disse'];
+function limparObsAutoAna(t) { return String(t || '').replace(/^\s*Ana\s*\(sem obs\. de [^)]{0,40}\)\s*:\s*/i, '').replace(/^\s*Resumo da Ana\s*:\s*/i, '').trim(); }
+function normResumo(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[…\.]+\s*$/, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function resumoContem(resumo, obs) { var r = normResumo(resumo), o = normResumo(obs); if (!o) return true; if (r.indexOf(o) >= 0) return true; return o.length >= 40 && r.indexOf(o.slice(0, Math.max(40, Math.floor(o.length * 0.8)))) >= 0; }
+function partesResumo(t) {
+  var txt = String(t || '').replace(/\s+/g, ' ').trim(); if (!txt) return null; var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+  var re = new RegExp('(?:^|\\s|·\\s*)(' + RESUMO_ROTULOS.slice().sort(function (a, b) { return b.length - a.length; }).map(esc).join('|') + ')\\s*:', 'g');
+  var achados = [], m; while ((m = re.exec(txt))) achados.push({ rot: m[1], ini: m.index + m[0].indexOf(m[1]), fimRot: re.lastIndex });
+  if (achados.length < 2) return null;
+  var out = []; var antes = txt.slice(0, achados[0].ini).trim(); if (antes) out.push({ rot: '', val: antes });
+  achados.forEach(function (a, i) { var fim = i + 1 < achados.length ? achados[i + 1].ini : txt.length; var v = txt.slice(a.fimRot, fim).replace(/^\s*[·|]\s*/, '').replace(/\s*[·|]\s*$/, '').trim(); out.push({ rot: a.rot, val: v }); });
+  return out;
+}
+function resumoAnaEl(t, cls) {
+  var partes = partesResumo(t); if (!partes) return el('p', cls, String(t || ''));
+  var box = el('div', cls + ' ra-lista'); box.setAttribute('data-organizado', '1');
+  partes.forEach(function (p) {
+    if (!p.val) return;
+    if (/^O que o lead disse/.test(p.rot)) { box.appendChild(el('div', 'ra-li-rot', 'O que o lead disse')); var ul = el('ul', 'ra-falas'); var falas = p.val.match(/«[^»]*»?/g) || [p.val]; falas.forEach(function (f) { var x = f.replace(/^«/, '').replace(/»$/, '').trim(); if (x) ul.appendChild(el('li', null, '“' + x + '”')); }); box.appendChild(ul); return; }
+    var lin = el('div', 'ra-li'); if (p.rot) { lin.appendChild(el('b', null, p.rot + ': ')); } lin.appendChild(document.createTextNode(p.val)); box.appendChild(lin);
+  });
+  return box;
+}
 function blocoRepasseAna(rp) {
   if (!rp || typeof rp !== 'object') return null; var bx = el('div', 'secao repasse-ana' + (rp.semNota ? ' sem-nota' : '')); bx.setAttribute('data-fk', 'repasse-ana');
   if (rp.semNota) { bx.appendChild(el('h3', null, 'SEM nota de repasse')); var pz = el('p', 'ra-txt', 'Este lead veio de um repasse da Ana, mas a observação e o resumo NÃO foram encontrados no negócio. O sistema já foi avisado e tenta reparar sozinho. Antes de ligar, abra a conversa no WhatsApp (Central) para ver o que foi dito.'); pz.setAttribute('data-fk', 'repasse-sem-nota'); bx.appendChild(pz); return bx; }
   bx.appendChild(el('h3', null, 'Repasse da Ana'));
   var meta = []; if (rp.origem) meta.push('De onde veio: ' + rp.origem); var qd = fmtQuandoRepasse(rp.quando); if (qd) meta.push(qd); if (rp.quem) meta.push('Repassado por ' + rp.quem); if (rp.motivo === 'handoff_manual') meta.push('repasse manual (sem qualificar)'); else if (rp.motivo) meta.push(String(rp.motivo).replace(/_/g, ' '));
   if (meta.length) bx.appendChild(el('p', 'ra-meta', meta.join(' · ')));
-  if (rp.observacao && rp.observacao.texto) { bx.appendChild(el('div', 'ra-rot', rp.observacao.auto ? 'Observação automática da Ana' : 'Observação de ' + (rp.observacao.quem || 'quem repassou'))); var po = el('p', 'ra-txt ra-obs', rp.observacao.texto); po.setAttribute('data-fk', 'repasse-obs'); bx.appendChild(po); }
-  if (rp.resumo) { bx.appendChild(el('div', 'ra-rot', 'Resumo da Ana')); var pr = el('p', 'ra-txt', rp.resumo); pr.setAttribute('data-fk', 'repasse-resumo'); bx.appendChild(pr); }
+  // 09/12 (#5183): obs. automática igual ao resumo não repete; resumo organizado em linhas
+  var obsTx = rp.observacao && rp.observacao.texto ? String(rp.observacao.texto) : ''; var obsAutoLimpa = rp.observacao && rp.observacao.auto ? limparObsAutoAna(obsTx) : obsTx;
+  var repetida = !!(rp.observacao && rp.observacao.auto && rp.resumo && resumoContem(rp.resumo, obsAutoLimpa));
+  if (obsTx && !repetida) { bx.appendChild(el('div', 'ra-rot', rp.observacao.auto ? 'Observação automática da Ana' : 'Observação de ' + (rp.observacao.quem || 'quem repassou'))); var po = rp.observacao.auto ? resumoAnaEl(obsAutoLimpa, 'ra-txt ra-obs') : el('p', 'ra-txt ra-obs', obsTx); po.setAttribute('data-fk', 'repasse-obs'); bx.appendChild(po); }
+  if (rp.resumo) { bx.appendChild(el('div', 'ra-rot', 'Resumo da Ana')); var pr = resumoAnaEl(rp.resumo, 'ra-txt'); pr.setAttribute('data-fk', 'repasse-resumo'); bx.appendChild(pr); }
   if (!rp.observacao && !rp.resumo && rp.campo) { bx.appendChild(el('div', 'ra-rot', 'Observação do negócio')); bx.appendChild(el('p', 'ra-txt', rp.campo)); }
   if (rp.tarefasNaoLidas) bx.appendChild(el('p', 'ra-aviso', 'Não consegui ler as notas agora; atualize para ver o resumo completo.'));
   return bx;
@@ -3120,7 +3148,7 @@ function renderGanho(L) {
   c.scrollTop = rol; var rd = $('gRodape'); rd.textContent = '';
   L.refs.estado = el('div', 'estado hide'); L.refs.estado.setAttribute('role', 'status'); L.refs.estado.setAttribute('aria-live', 'polite'); rd.appendChild(L.refs.estado);
   L.refs.gFaltaRod = el('p', 'pend rodape-falta hide'); rd.appendChild(L.refs.gFaltaRod); // sem role=status: o aviso do topo já é anunciado (evita ler duas vezes por tecla)
-  L.refs.gMotivo = el('p', 'pend rodape-motivo hide'); L.refs.gMotivo.id = 'gMotivo'; L.refs.gMotivo.setAttribute('role', 'status'); rd.appendChild(L.refs.gMotivo); // 09/12/2026 (Robert #5184): botão de Ganho NUNCA fica cinza sem dizer por quê
+  L.refs.gMotivo = el('p', 'pend rodape-motivo hide'); L.refs.gMotivo.id = 'gMotivo'; L.refs.gMotivo.setAttribute('role', 'status'); rd.appendChild(L.refs.gMotivo);
   var row = el('div', 'row'); L.refs.ganhoBtn = el('button', 'forte', 'Confirmar ganho'); L.refs.ganhoBtn.type = 'button'; L.refs.ganhoBtn.onclick = function () { confirmarGanho(L); };
   var cn = el('button', 'sec', 'Cancelar'); cn.type = 'button'; cn.onclick = fecharGanho; row.appendChild(L.refs.ganhoBtn); row.appendChild(cn); rd.appendChild(row);
   atualizarGanhoBtn(L);
@@ -3144,13 +3172,11 @@ function atualizarGanhoBtn(L) {
   if (L.refs.obsDica) { var tx = obsIgualAuto(L) ? 'A Observação do SDR precisa ser escrita por você, não vale o texto automático.' : 'Escreva você mesmo a Observação do SDR (até ' + OBS_MAX + ' letras): o representante lê esse campo.'; if (L.refs.obsDica.textContent !== tx) L.refs.obsDica.textContent = tx; }
   var dis = !!(falta.length || inval || L.ocupado); if (b.disabled !== dis) b.disabled = dis; motivoGanho(L, falta, suSem, dis); var ttl = falta.length ? 'Falta preencher: ' + falta.map(function (k) { return (campoDeK(L.lead, k) || {}).rot; }).join(', ') : inval ? (suSem ? 'Escolha quem fica com o cliente' : 'Corrija os campos em vermelho') : ''; if (b.title !== ttl) b.title = ttl;
 }
-// 09/12/2026 (Robert #5184: o Paulo preencheu tudo e o botão não deixava clicar, sem dizer por quê; às 08h o Agendor recusava chamadas e a página esperava até 39 s).
-// Regra: com o botão de Ganho desligado, SEMPRE aparece o motivo embaixo dele, e o motivo leva ao lugar. Ordem: esperando o Agendor > falta campo (já listado no aviso de falta) > quem fica com o cliente > contato principal > campos em vermelho.
-// Espera de mais de 30 s vira aviso de Agendor lento com o que fazer. Um relógio de 1 s (só com o pop-up aberto) mantém o motivo certo quando o 'ocupado' muda em outro lugar.
+// 09/12 (#5184): botão de Ganho desligado SEMPRE mostra o motivo (com link); espera > 30 s = aviso de Agendor lento; relógio de 1 s com o pop-up aberto
 var GANHO_LENTO_MS = 30000;
 function motivoGanhoTexto(L, falta, suSem) {
   if (L.ocupado) { var desde = L.ocupadoDesde || Date.now(); return Date.now() - desde >= GANHO_LENTO_MS ? { t: 'O Agendor está lento agora e a página ainda está esperando a resposta. Não precisa repetir: aguarde mais um pouco. Se passar de 1 minuto, clique em Cancelar e abra o lead de novo (o que já foi salvo continua salvo).', k: 'lento' } : { t: 'Aguarde: salvando no Agendor...', k: 'ocupado' }; }
-  if (falta && falta.length) return null; // o aviso de "Falta preencher" já mostra os campos, com link
+  if (falta && falta.length) return null;
   if (suSem) return { t: 'Falta confirmar quem fica com este cliente: escolha na lista lá em cima e clique em "Confirmar escolha".', k: 'destino', alvo: '[data-fk="destino-sucesso"]' };
   if (L.ganhoPessoa == null) return { t: 'Falta o contato principal (quem decide): cadastre o contato do lead antes de qualificar.', k: 'contato', alvo: '.secao.contato' };
   return { t: 'Corrija os campos em vermelho para liberar o botão.', k: 'invalido', alvo: '.campo-erro, .erro:not(.hide), [aria-invalid="true"]' };
@@ -3835,7 +3861,7 @@ desenharTopo = seguro('desenharTopo', desenharTopo); desenharControle = seguro('
 cartao = seguro('cartao', cartao, function (it) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (it && it.empresa) || 'Item')); f.appendChild(el('div', 'pas', 'Não consegui mostrar os detalhes deste item.')); return f; });
 cartaoAtrasado = seguro('cartaoAtrasado', cartaoAtrasado, function (g) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (g && g.empresa) || 'Item')); return f; });
 window.__shTeste = { mascReais: mascReais, registrarVendaDireta: registrarVendaDireta, painelVendaDireta: painelVendaDireta, rotGanho: rotGanho, vdAtiva: vdAtiva, enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
-try { Object.assign(window.__shTeste, { atualizarGanhoBtn: atualizarGanhoBtn, motivoGanhoTexto: motivoGanhoTexto, GANHO_LENTO_MS: GANHO_LENTO_MS, REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
+try { Object.assign(window.__shTeste, { blocoRepasseAna: blocoRepasseAna, partesResumo: partesResumo, resumoContem: resumoContem, limparObsAutoAna: limparObsAutoAna, atualizarGanhoBtn: atualizarGanhoBtn, motivoGanhoTexto: motivoGanhoTexto, GANHO_LENTO_MS: GANHO_LENTO_MS, REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
 (async function () {
   var t = lsGet((SH_P+'tok'));
   if (t) { var ok = await entrar(t, true); if (ok) return; }
