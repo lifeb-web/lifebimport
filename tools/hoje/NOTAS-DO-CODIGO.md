@@ -61,3 +61,23 @@ Antes de: `if (S.timerAux) clearInterval(S.timerAux); S.timerAux = setInterval(f
 Antes de: `// nota 6 em tools/hoje/NOTAS-DO-CODIGO.md`
 
 // 17.7 (19/11, Robert #3465/#3466: 'a raia Closer está PÉSSIMA, demorando pra abrir cada lead'). Causa provada: o servidor respondia 404 'fora do SDR' ao abrir negócio do Arena (o lead nunca abria). Agora: (1) a raia nasce MINIMIZADA (a escolha fica neste aparelho, sh_closer);
+
+## Nota 16 (movida em 09/12/2026)
+Antes de: `function marcarAbertoNaLista(dealId, feito) {`
+
+// 12/11 (Felipe/Robert): abrir o lead pela LATERAL da Hoje também marca "Você abriu às HH:MM" no cartão (antes só o clique no Agendor marcava, e quem abria pela lateral perdia o controle de quais já abriu). Fica verde sozinho quando o Agendor confirmar o resultado.
+
+## Nota 15 (movida em 09/12/2026)
+Antes de: `var BG_MAX = 80;`
+
+// ---- 19/11 (PESQUISA): motor de busca LOCAL (instantâneo, sem rede): normaliza (acento, caixa, pontuação), todas as palavras precisam casar, ranking e destaque. Entrada hostil (10 mil letras, emoji, símbolos de regex, HTML) é só texto: nada vira regex nem HTML.
+
+## Nota 14 (movida em 09/12/2026)
+Antes de: `var FONES_KEY = (SH_P+'fones'), FONES_TTL = 86400000, FONES_MAX = 3000;`
+
+// O sh_ultimo continua SEM telefone. Este mapa é a decisão EXPLÍCITA (dono, 18/11): validade de 24 h por entrada, teto de 3.000, ligado à senha (identificador aleatório do aparelho, nada derivado da senha), apagado no sair()/senha trocada. Nunca CPF/CNPJ/e-mail.
+
+## Nota 13 (movida em 09/12/2026)
+Antes de: `var EST_IDS = { rede: 1, agendor: 1, fila: 1, offline: 1 };`
+
+// Regra de 14/11 (a tela nunca cita o fornecedor): o texto diz 'Sistema lento', não 'Agendor lento' (semForn trocaria de qualquer jeito). Avisos de AÇÃO (desfazer, erro de um lead, versão, sessão) continuam faixas próprias: são transitórios, não estado.

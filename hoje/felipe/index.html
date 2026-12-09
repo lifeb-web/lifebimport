@@ -197,6 +197,7 @@ button.recolher{background:transparent;color:var(--muted);border:0;min-height:0;
 textarea.recup-pend{border:2.5px solid var(--amber)!important;background:var(--amber-bg)}
 .link-falta{background:none;border:0;color:inherit;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:12px 6px;margin:-12px -2px;min-height:44px;display:inline-block}
 .rodape-falta{margin:0 0 14px;font-size:14px}
+.selo-ana{font-size:13px;margin:0 0 4px;padding:3px 8px;border-radius:6px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center} .sa-q{background:#e8f6ee;color:#14532d} .sa-r{background:#fff4e0;color:#7c2d12} .sa-novo{background:#E92085;color:#fff;border-radius:10px;padding:0 7px;font-weight:700;font-size:13px}
 .rodape-motivo{margin:0 0 12px;font-size:14px;font-weight:600} .rodape-motivo .link-falta{text-align:left;white-space:normal} /* 22/11: era 8 px; o alvo de toque do link "Observação do SDR" (44 px, margem negativa) invadia 4 px o botão Cancelar */
 #modalGanho .falta-topo{min-height:1.4em;margin:0 0 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .link-falta:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:4px}
@@ -872,7 +873,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-09.1';
+var PAGINA_VERSAO = '2026-12-09.2';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -882,7 +883,7 @@ function faixasAltura() { try { var b = $('faixas'); document.documentElement.st
 // Hoje 2.0 (Robert 14/11): a tela nunca cita o fornecedor (Agendor); só o item discreto "Ver no CRM (Agendor)". Texto que vem do servidor passa por aqui antes de aparecer.
 function semForn(t) { return typeof t === 'string' ? t.replace(/O Agendor/g, 'O sistema').replace(/Agendor/g, 'sistema') : t; }
 // 07/12 (Robert, incidente do Felipe: 4 faixas empilhadas): os 4 estados de CONEXÃO (rede, agendor, fila, offline) viram UMA linha só ('estado'), com prioridade e texto honesto.
-// Regra de 14/11 (a tela nunca cita o fornecedor): o texto diz 'Sistema lento', não 'Agendor lento' (semForn trocaria de qualquer jeito). Avisos de AÇÃO (desfazer, erro de um lead, versão, sessão) continuam faixas próprias: são transitórios, não estado.
+// nota 13 em tools/hoje/NOTAS-DO-CODIGO.md
 var EST_IDS = { rede: 1, agendor: 1, fila: 1, offline: 1 };
 S.est = { rede: '', agendor: false, fila: false, offline: false }; S.estTxt = '';
 function estadoSet(id, texto) { S.est[id] = texto ? (id === 'rede' ? (REDE.motivo === 'rede' ? 'rede' : 'servidor') : true) : (id === 'rede' ? '' : false); estadoRender(); }
@@ -1432,16 +1433,31 @@ function acoesCartao(li, dealId, link, aoAbrirAgendor, item) {
   li.appendChild(ac);
 }
 function empClicavel(li, nome, dealId, item) { var e = el('div', 'emp' + (dealId != null ? ' clic' : ''), corta(nome, 120)); if (String(nome).length > 120) e.title = String(nome).slice(0, 400); if (dealId != null) { li.setAttribute('data-deal', String(dealId)); ligaPrefetch(e, dealId); e.onclick = function () { abrirLead(dealId, e, item); }; } li.appendChild(e); }
+// 09/12 (#5236/#5244): raia única 'Da Ana', selo por tipo, mais novo no topo
+function blocoDaAna(q, r) {
+  if (!q && !r) return null; var tag = function (b, t) { return ((b && b.itens) || []).map(function (it, i) { var x = Object.assign({}, it); x.tipoAna = t; x._ord = i; return x; }); };
+  var todos = tag(q, 'qualif').concat(tag(r, 'repasse'));
+  var ms = function (x) { var v = Date.parse(x.chegouEm || ''); return isFinite(v) ? v : null; };
+  todos.sort(function (x, y) { var mx = ms(x), my = ms(y); if (mx != null && my != null && mx !== my) return my - mx; if (mx != null && my == null) return -1; if (my != null && mx == null) return 1; if (x.tipoAna !== y.tipoAna) return x.tipoAna === 'repasse' ? -1 : 1; return y._ord - x._ord; });
+  return { id: 'da_ana', titulo: 'Da Ana', dica: 'Tudo que a Ana passou. QUALIFICADO: confira o Serasa e atribua. REPASSE: veja a conversa e decida. O mais novo fica no topo.', total: todos.length, feitas: 0, pct: 0, itens: todos, progresso: false, naoCadencia: true };
+}
+function seloAna(it) {
+  if (!it.tipoAna) return null; var q = it.tipoAna === 'qualif'; var d = el('div', 'selo-ana ' + (q ? 'sa-q' : 'sa-r')); d.appendChild(el('b', null, q ? 'QUALIFICADO' : 'REPASSE'));
+  d.appendChild(document.createTextNode(q ? ' · confira o Serasa e atribua' : ' · veja a conversa e decida'));
+  var v = Date.parse(it.chegouEm || ''); if (isFinite(v)) { var min = Math.max(0, Math.round((Date.now() - v) / 60000)); if (min < 1440) d.appendChild(el('span', 'sa-novo', 'NOVO · chegou há ' + (min < 60 ? min + ' min' : Math.round(min / 60) + ' h'))); }
+  return d;
+}
 function cartao(it, opts) {
   var abriu = opts.sem_abriu ? null : lerAbriu()[it.dealId]; var feito = it.feito || it.estado === 'feito';
   var li = el('div', 'item' + (feito ? ' feito' : '') + (opts.atras ? ' atrasado' : '') + (opts.inb && !feito ? ' inbitem' : '') + (abriu && !feito ? ' aberto' : ''));
   var lo = linhaOrigem(it); if (lo) li.appendChild(lo);
+  var sAna = seloAna(it); if (sAna) li.appendChild(sAna);
   empClicavel(li, it.empresa, it.dealId, it); if (S.qualif[it.dealId]) li.appendChild(el('div', 'est andamento', 'Qualificando... (enviando ao time de vendas)')); else if (S.repPend[it.dealId]) li.appendChild(el('div', 'est andamento', 'Qualificado: falta escolher o representante')); linhaContato(li, it);
   var ga = S.atrasPorDeal && S.atrasPorDeal[String(it.dealId)]; if (ga && !opts.fim) li.appendChild(el('div', 'pas atras-aviso', '⚠ ' + ga.n + (ga.n === 1 ? ' tarefa atrasada' : ' tarefas atrasadas') + (ga.desde ? ' desde ' + ga.desde.slice(8, 10) + '/' + ga.desde.slice(5, 7) : '') + ' · abra o lead para concluir')); // 07/12 (#5003): a mesma empresa não aparece mais na raia Atrasadas
   if (it.subtitulo) li.appendChild(el('div', 'pas', it.subtitulo));
   if (opts.estado) li.appendChild(el('div', 'est ' + it.estado, estadoTxt(it)));
   if (opts.passo && !it.nota && !it.fechaTxt) li.appendChild(el('div', 'pas', feito ? 'Tudo feito ✓' : (it.passoPendente ? 'Próximo: ' + it.passoPendente : '')));
-  if (it.nota) li.appendChild(el('div', 'nota', it.nota));
+  if (it.nota && !it.tipoAna) li.appendChild(el('div', 'nota', it.nota));
   if (it.contexto) li.appendChild(el('div', 'ctx', it.contexto));
   if (it.ligSemResultado && it.ligSemResultado.length) { var lr = el('div', 'lig-falta'); lr.appendChild(el('span', null, 'Falta o resultado da ligação')); var bl = el('button', 'sec', 'Registrar'); bl.type = 'button'; bl.onclick = function () { registrarResultadoLigacao(it, it.ligSemResultado[0], bl); }; lr.appendChild(bl); li.appendChild(lr); }
   if (it.fechaTxt) li.appendChild(el('div', 'est andamento', it.fechaTxt));
@@ -1569,18 +1585,18 @@ function desenharBlocos() {
   function colBloco(b) {
     if (!b) return;
     if (b.id === 'inbound_follow' && !b.total) return;
-    var inb = b.id.indexOf('inbound') === 0 || b.id === 'ana_qualificou' || b.id === 'repasse_ana'; // 15/11: fluxo novo da Ana (colunas sem cadência: o Felipe completa os dados e atribui)
+    var inb = b.id.indexOf('inbound') === 0 || b.id === 'ana_qualificou' || b.id === 'repasse_ana' || b.id === 'da_ana'; // 15/11: fluxo novo da Ana (colunas sem cadência: o Felipe completa os dados e atribui)
     if (S.funil === 'outbound' && inb) return; if (S.funil === 'inbound' && !inb && b.id !== 'fim') return;
     var itens = b.itens.filter(visivel); var feitas = itens.filter(function (i) { return i.feito; }).length;
     var conf = b.id === 'fim' ? d.negociosEm : d.tarefasEm;
     var k2 = coluna(b.id, b.titulo, b.dica, b.progresso ? (feitas + '/' + itens.length + ' feitos') : plural(itens.length, 'empresa', 'empresas'), inb ? 'inb' : '', conf);
-    var lista = ordenar(itens, modo === 'hora' ? 'pend' : modo).filter(function (it) { return passa(it) && !(esconder && it.feito); });
+    var lista = (b.id === 'da_ana' ? itens : ordenar(itens, modo === 'hora' ? 'pend' : modo)).filter(function (it) { return passa(it) && !(esconder && it.feito); });
     if (!itens.length) k2.l.appendChild(el('p', 'vazio', 'Nada para hoje aqui.'));
     else if (!lista.length) k2.l.appendChild(el('p', 'vazio', busca ? 'Nenhum resultado para essa busca aqui.' : 'Tudo certo por aqui.'));
-    anexarEmBlocos(k2.l, lista, function (it) { return cartao(it, { atras: atrasado && b.progresso && !it.feito && !it.semTarefas, inb: inb, ana: b.id === 'ana_qualificou' || b.id === 'repasse_ana', estado: b.progresso, passo: true, fim: b.id === 'fim' }); });
+    anexarEmBlocos(k2.l, lista, function (it) { return cartao(it, { atras: atrasado && b.progresso && !it.feito && !it.semTarefas, inb: inb, ana: b.id === 'ana_qualificou' || b.id === 'repasse_ana' || b.id === 'da_ana', estado: b.progresso, passo: true, fim: b.id === 'fim' }); });
     k2.vazio = itens.length === 0; k2.id = b.id; k2.titulo = b.titulo; k2.n = itens.length; cols.push(k2);
   }
-  colBloco(porId.ana_qualificou); colBloco(porId.repasse_ana); colBloco(porId.inbound_novo);
+  colBloco(blocoDaAna(porId.ana_qualificou, porId.repasse_ana)); colBloco(porId.inbound_novo);
   // CLOSER (17.6A): negócios do Arena em que o Felipe é o dono (por id). Só existe se o servidor mandar d.closer; fica entre Inbound novo e Atrasadas.
   var clr = closerItens(d);
   if (clr) {
@@ -1694,7 +1710,7 @@ function mesclar(j, manual) { // junta camada por camada, guardando a MAIS NOVA 
   return algo ? base : null;
 }
 // ---------- 17.6A: mapa de telefones sh_fones (dealId -> {f: só dígitos, p: nome do contato, t: quando}) só dos cartões já exibidos, para a pintura inicial mostrar o número na hora ----------
-// O sh_ultimo continua SEM telefone. Este mapa é a decisão EXPLÍCITA (dono, 18/11): validade de 24 h por entrada, teto de 3.000, ligado à senha (identificador aleatório do aparelho, nada derivado da senha), apagado no sair()/senha trocada. Nunca CPF/CNPJ/e-mail.
+// nota 14 em tools/hoje/NOTAS-DO-CODIGO.md
 var FONES_KEY = (SH_P+'fones'), FONES_TTL = 86400000, FONES_MAX = 3000;
 function fonesId() { var out = ''; try { var a = new Uint8Array(16); crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) out += (a[i] % 36).toString(36); } catch (e) { out = ''; } if (!out) out = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2); return out; } // identificador ALEATÓRIO deste aparelho/sessão (16 bytes); nada derivado da senha
 function fonesStore() { try { return S.lembrar === false ? window.sessionStorage : window.localStorage; } catch (e) { return null; } } // 'Lembrar neste aparelho' desmarcado: o mapa fica só na aba (sessionStorage), como o sh_tok que nem é gravado
@@ -2141,7 +2157,7 @@ atualizaRotuloLiberar();
 // ---------- busca geral (29/10): acha QUALQUER lead dos funis SDR (em andamento, perdido, ganho), não só o que está na tela ----------
 // O campo de busca do topo continua filtrando as colunas na hora (local). Com 2+ letras ou 4+ números, além disso, pergunta ao servidor (índice no KV, não varre o Agendor).
 S.bg = { seq: 0, ctrl: null, timer: null, funil: 'todos', status: 'todos', ultimo: null };
-// ---- 19/11 (PESQUISA): motor de busca LOCAL (instantâneo, sem rede): normaliza (acento, caixa, pontuação), todas as palavras precisam casar, ranking e destaque. Entrada hostil (10 mil letras, emoji, símbolos de regex, HTML) é só texto: nada vira regex nem HTML.
+// nota 15 em tools/hoje/NOTAS-DO-CODIGO.md
 var BG_MAX = 80;
 function bgNorm(t) { var s = String(t == null ? '' : t).slice(0, 400), o = ''; for (var i = 0; i < s.length; i++) { var n = s.charAt(i).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); o += /^[a-z0-9]$/.test(n) ? n : ' '; } return o; }   // 1 caractere de entrada = 1 de saída (as posições servem ao destaque)
 function bgTokens(q) { var seen = {}, out = []; bgNorm(String(q == null ? '' : q).slice(0, BG_MAX)).split(' ').forEach(function (w) { if (w && !seen[w] && out.length < 6) { seen[w] = 1; out.push(w.slice(0, 40)); } }); return out; }
@@ -2491,7 +2507,7 @@ function renderCardInfo(L) { // o que o cartão já sabe + esqueleto onde ainda 
   if (abertas && abertas.length) { var st = el('div', 'secao'); st.appendChild(el('h3', null, 'Tarefas')); abertas.forEach(function (t) { var li = el('div', 'sub', (t.atrasada ? 'Atrasada · ' : '') + t.texto + (t.venc ? ' · ' + t.venc.slice(8, 10) + '/' + t.venc.slice(5, 7) : '') + (t.pendenteOp ? ' · Sincronizando…' : '')); st.appendChild(li); }); corpo.appendChild(st); }
   [['Tarefas', 2], ['Empresa e qualificação', 3]].forEach(function (tt) { if (tt[0] === 'Tarefas' && abertas && abertas.length) return; var e = el('div', 'secao esqueleto'); e.setAttribute('aria-hidden', 'true'); e.appendChild(el('h3', null, tt[0])); for (var q = 0; q < tt[1]; q++) e.appendChild(el('div', 'esq-l')); corpo.appendChild(e); });
 }
-// 12/11 (Felipe/Robert): abrir o lead pela LATERAL da Hoje também marca "Você abriu às HH:MM" no cartão (antes só o clique no Agendor marcava, e quem abria pela lateral perdia o controle de quais já abriu). Fica verde sozinho quando o Agendor confirmar o resultado.
+// nota 16 em tools/hoje/NOTAS-DO-CODIGO.md
 function marcarAbertoNaLista(dealId, feito) {
   if (feito || !dealId) return;
   try {
@@ -3869,7 +3885,7 @@ desenharTopo = seguro('desenharTopo', desenharTopo); desenharControle = seguro('
 cartao = seguro('cartao', cartao, function (it) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (it && it.empresa) || 'Item')); f.appendChild(el('div', 'pas', 'Não consegui mostrar os detalhes deste item.')); return f; });
 cartaoAtrasado = seguro('cartaoAtrasado', cartaoAtrasado, function (g) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (g && g.empresa) || 'Item')); return f; });
 window.__shTeste = { mascReais: mascReais, registrarVendaDireta: registrarVendaDireta, painelVendaDireta: painelVendaDireta, rotGanho: rotGanho, vdAtiva: vdAtiva, enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
-try { Object.assign(window.__shTeste, { voltarCadencia: voltarCadencia, retomarEspera: function (a, b) { RETOMAR_ESPERA_MS = a; RETOMAR_INTERVALO_MS = b; }, blocoRepasseAna: blocoRepasseAna, partesResumo: partesResumo, resumoContem: resumoContem, limparObsAutoAna: limparObsAutoAna, atualizarGanhoBtn: atualizarGanhoBtn, motivoGanhoTexto: motivoGanhoTexto, GANHO_LENTO_MS: GANHO_LENTO_MS, REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
+try { Object.assign(window.__shTeste, { blocoDaAna: blocoDaAna, seloAna: seloAna, voltarCadencia: voltarCadencia, retomarEspera: function (a, b) { RETOMAR_ESPERA_MS = a; RETOMAR_INTERVALO_MS = b; }, blocoRepasseAna: blocoRepasseAna, partesResumo: partesResumo, resumoContem: resumoContem, limparObsAutoAna: limparObsAutoAna, atualizarGanhoBtn: atualizarGanhoBtn, motivoGanhoTexto: motivoGanhoTexto, GANHO_LENTO_MS: GANHO_LENTO_MS, REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
 (async function () {
   var t = lsGet((SH_P+'tok'));
   if (t) { var ok = await entrar(t, true); if (ok) return; }
