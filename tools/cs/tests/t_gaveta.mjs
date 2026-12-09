@@ -272,6 +272,12 @@ if (d.getElementById('cs-fn-total')) {
   t('cartao Resultados: "Vendas fechadas (N)" com R$ exato (com senha)', rv && new RegExp('Vendas fechadas \\(' + V.length + '\\)').test(rv.textContent) && rv.textContent.includes(V.reduce((a, c) => a + c.vendeu.valor, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })));
   const tr = d4.querySelector('#cs-res-tb tr[data-id="' + V[0].id + '"]');
   t('lista de resultados: loja, data dd/mm/aaaa, valor e quem fechou', tr && tr.textContent.includes(V[0].nome) && tr.textContent.includes(V[0].vendeu.data) && tr.textContent.includes(V[0].vendeu.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })) && tr.textContent.includes(V[0].vendeu.fechou.replace('representante ', '')) && !!tr.querySelector('.sit.vendeu'));
+  { // 08/12/2026 (Robert #5171): venda que o PRÓPRIO Paulo fechou não 'passou ao representante'
+    for (const c of V) { const r = d4.querySelector('#cs-res-tb tr[data-id="' + c.id + '"] td[data-l="Resultado"]'); const doPaulo = c.vendeu.direta || c.vendeu.fechou === 'Paulo';
+      t('resultado de ' + c.nome + ': ' + (doPaulo ? '"Vendeu (o Paulo fechou)" e SEM "Passou ao representante"' : '"Vendeu"'), r && (doPaulo ? /Vendeu \(o Paulo fechou\)/.test(r.textContent) && !/Passou ao representante/.test(r.textContent) : /Vendeu/.test(r.textContent)), r && r.textContent); }
+    const P = CLARO.clientes.filter(c => c.passou && !c.vendeu);
+    if (P.length) { const r = d4.querySelector('#cs-res-tb tr[data-id="' + P[0].id + '"] td[data-l="Resultado"]'); t('quem só passou continua "Passou ao representante"', r && /Passou ao representante/.test(r.textContent), r && r.textContent); }
+  }
   w4.CS.abrirGaveta({ id: V[0].id, t: 'x', s: '' }); await new Promise(r => setTimeout(r, 50));
   const fx = d4.querySelector('#cs-gv-lista li[data-id="' + V[0].id + '"] .gv-faixa[data-venda="vendeu"]');
   t('gaveta da loja: faixa verde "Vendeu · fechou: ... · data · R$"', fx && /fechou: /.test(fx.textContent) && fx.textContent.includes(V[0].vendeu.data) && /R\$ \d/.test(fx.textContent));
