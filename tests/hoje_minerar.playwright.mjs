@@ -476,6 +476,8 @@ if (BASE) {
   mn.contResp = null; await linha1.locator("button[data-min=contador]").click(); await c.pg.waitForTimeout(400);
   mn.desfResp = () => J({ ok: false, erro: "fone_fora_do_resultado", mensagem: "Esse número não está no resultado deste lead." }, 422); await c.pg.locator("#minBloco button[data-min=desfazer]").click(); await c.pg.waitForTimeout(400);
   t("V2 desfazer 422: mensagem do servidor e o botão Desfazer continua", /Esse número não está no resultado deste lead\./.test(await c.pg.locator("#minBloco .mincontado").innerText()) && await c.pg.locator("#minBloco button[data-min=desfazer]").count() === 1);
+  mn.desfResp = () => J({ ok: false, erro: "marcado_por_outro_lead", mensagem: "texto tecnico do servidor" }, 409); await c.pg.locator("#minBloco button[data-min=desfazer]").click(); await c.pg.waitForTimeout(400);
+  t("V2c desfazer 409 marcado_por_outro_lead: 'Esse número foi marcado como contador em outro lead; não desfaço por aqui.' e o botão volta ao normal", /Esse número foi marcado como contador em outro lead; não desfaço por aqui\./.test(await c.pg.locator("#minBloco .mincontado").innerText()) && await c.pg.locator("#minBloco button[data-min=desfazer]").count() === 1);
   t("V2b sem erro de JavaScript", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close();
   c = await abrirPronto(); const l0 = c.pg.locator("#minBloco .mincont").first();
   mn.usarResp = () => J({ ok: false, erro: "confianca_baixa", mensagem: "Esse número tem confiança baixa; não troco o que já está no cadastro. Adicione à mão se tiver certeza." }, 409); await l0.locator("button[data-min=usar]").click(); await c.pg.locator("#minBloco button[data-min=gravar]").click(); await c.pg.waitForTimeout(400);
@@ -490,6 +492,89 @@ if (BASE) {
   await c.pg.screenshot({ path: PRINTS + "/16_cadastro_mudou.png" }); await c.ctx.close();
   c = await abrirPronto(); mn.usarResp = () => J({ ok: true, restaurado: true }); await gravar(c.pg); await c.pg.waitForTimeout(400);
   tx = await bloco(c.pg).innerText(); t("V7 sucesso com restaurado:true: 'Gravado no sistema ✓' + linha pequena '(recoloquei um telefone que tinha sumido do cadastro)'", /Gravado no sistema ✓/.test(tx) && /\(recoloquei um telefone que tinha sumido do cadastro\)/.test(tx), tx);
+  await c.ctx.close(); c = await abrirPronto(); mn.usarResp = () => J({ ok: true, outroCampoMudou: ["email", "obs"] }); await gravar(c.pg); await c.pg.waitForTimeout(400);
+  tx = await bloco(c.pg).innerText(); t("V7b sucesso com outroCampoMudou: 'Gravado no sistema ✓' normal, sem mensagem extra e sem nomes de campo", /Gravado no sistema ✓/.test(tx) && !/outro|email|obs|mudou|recoloquei/i.test(tx.replace(/Gravado no sistema ✓/, "").replace(/outro/gi, (m, o, str) => /de: outro/i.test(str) ? "" : m)), tx);
   t("V8 sem erro em nenhum dos casos", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close();
+}
+
+// 17) Iniciar (liberar/continuar): mensagem com número ao vivo, some em 8 s, parada honesta, ×, sem lista dos iniciados (Robert #5492 e #5494)
+{
+  const lib = { liberar: null, continuar: [], iCont: 0, delay: 500 };
+  const novaPag = async () => {
+    Object.assign(lib, { iCont: 0 }); dados.controle.pendentes = 0;
+    const c = await abrir({ abrirFicha: false }); c.pg.removeAllListeners("dialog"); c.pg.on("dialog", (d) => d.accept());
+    await c.ctx.route("https://gs-agendor-worker.robert131196.workers.dev/**", async (r) => {
+      const pth = new URL(r.request().url()).pathname.replace(/^\/sdr-hoje/, "");
+      if (pth === "/liberar" && r.request().method() === "POST") { const x = typeof lib.liberar === "function" ? lib.liberar() : lib.liberar; return r.fulfill(J(x.corpo, x.st || 200)); }
+      if (pth === "/continuar" && r.request().method() === "POST") { await pausa(lib.delay); const q = lib.continuar[Math.min(lib.iCont++, lib.continuar.length - 1)]; if (q.antes) q.antes(); return r.fulfill(J(q.corpo)); }
+      return r.fallback();
+    });
+    return c;
+  };
+  const sete = () => { dados.controle.pendentes = 4; return { corpo: { ok: true, pedido: 11, liberadosAgora: 7, pendentes: 4, mensagem: "Iniciei 7 leads.", liberados: Array.from({ length: 7 }, (_, i) => ({ dealId: 3000 + i, empresa: "Loja " + i })), rejeitados: [] } }; };
+  const clicar = (pg) => pg.evaluate(() => document.getElementById("bLiberar").click());
+  const txt = (pg) => pg.evaluate(() => document.getElementById("msgAcao").textContent);
+  const lista = (pg) => pg.evaluate(() => { const d = document.getElementById("detLiberados"); return { oculto: d.classList.contains("hide") || getComputedStyle(d).display === "none", n: d.querySelectorAll("li").length }; });
+  const topos = (pg) => pg.evaluate(() => Array.from(document.querySelectorAll("#cab .cab1 *, #cab #chips *")).filter((e) => e.getBoundingClientRect().width > 0).slice(0, 12).map((e) => Math.round(e.getBoundingClientRect().top)).join(","));
+  // A) 7 de 11 -> 9 de 11 -> 11: texto a cada passo, some em 8 s
+  let c = await novaPag(); lib.liberar = () => { dados.controle.pendentes = 4; return sete(); };
+  lib.continuar = [{ corpo: { ok: true, pendentes: 2, liberadosAgora: 2 }, antes: () => { dados.controle.pendentes = 2; } }, { corpo: { ok: true, pendentes: 0, liberadosAgora: 2 }, antes: () => { dados.controle.pendentes = 0; } }];
+  const topos0 = await topos(c.pg); const vistos = new Set(); let lis = { oculto: true, n: 0 }; await clicar(c.pg);
+  const t0 = Date.now(); while (Date.now() - t0 < 6000) { const x = await txt(c.pg); if (x) vistos.add(x); const l = await lista(c.pg); if (!l.oculto || l.n) lis = l; if (/Todos os 11/.test(x)) break; await pausa(40); }
+  t("L1 passo 1: 'Iniciados 7 de 11. Faltam 4; a página continua sozinha.'", vistos.has("Iniciados 7 de 11. Faltam 4; a página continua sozinha."), [...vistos]);
+  t("L2 passo 2: 'Iniciados 9 de 11. Faltam 2; a página continua sozinha.'", vistos.has("Iniciados 9 de 11. Faltam 2; a página continua sozinha."), [...vistos]);
+  t("L3 fim: 'Todos os 11 foram iniciados ✓'", vistos.has("Todos os 11 foram iniciados ✓"), [...vistos]);
+  t("L4 a lista 'Quem foi iniciado agora' NÃO aparece em nenhum momento (os leads já estão na raia)", lis.oculto && lis.n === 0 && ![...vistos].some((x) => /Quem foi iniciado/.test(x)), lis);
+  t("L4b o texto 'Quem foi iniciado agora' não está visível na tela", !(await c.pg.evaluate(() => /Quem foi iniciado agora/.test(Array.from(document.querySelectorAll("body *")).filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden").map((e) => e.childNodes.length && e.firstChild.nodeType === 3 ? e.firstChild.textContent : "").join(" ")))));
+  await pausa(7000); t("L5 antes de 8 s a mensagem de fim ainda está lá", /Todos os 11 foram iniciados/.test(await txt(c.pg)), await txt(c.pg));
+  await c.pg.screenshot({ path: PRINTS + "/17_iniciados_fim.png" });
+  const topos1 = await topos(c.pg); await pausa(2200);
+  t("L6 depois de 8 s a mensagem some sozinha", (await txt(c.pg)) === "", await txt(c.pg));
+  t("L7 o resto do cabeçalho não pula de lugar quando a mensagem some", topos1 === await topos(c.pg), [topos1, await topos(c.pg)]);
+  t("L7b sem erro de JavaScript", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close();
+
+  // B) mensagem de sucesso simples (sem pendentes) some em 8 s; rejeitados: lista curta que fica e tem ×
+  c = await novaPag(); lib.liberar = { corpo: { ok: true, pedido: 10, liberadosAgora: 8, pendentes: 0, mensagem: "Iniciei 8 leads.", liberados: [{ dealId: 1, empresa: "Loja 1" }], rejeitados: [{ dealId: 5, empresa: "Empresa X", motivo: "sem telefone" }, { dealId: 6, empresa: "Empresa Y", motivo: "já tem tarefa" }] } };
+  await clicar(c.pg); await espera(c.pg, "#msgAcao", /Iniciei 8 leads/, 4000);
+  const det = () => c.pg.evaluate(() => { const d = document.getElementById("detLiberados"); return { oculto: d.classList.contains("hide"), aberto: d.open, resumo: document.getElementById("detResumo").textContent, itens: Array.from(d.querySelectorAll("li")).map((l) => l.textContent), x: !!d.querySelector(".msgx") }; });
+  let dt = await det(); t("L8 rejeitados: lista curta 'Não iniciados (2)' com empresa e motivo, só eles", !dt.oculto && dt.resumo === "Não iniciados (2)" && dt.itens.join("|") === "Empresa X (sem telefone)|Empresa Y (já tem tarefa)" && dt.x, dt);
+  await c.pg.screenshot({ path: PRINTS + "/18_nao_iniciados.png" });
+  await pausa(8500); t("L9 sucesso simples sem pendentes some em 8 s", (await txt(c.pg)) === "", await txt(c.pg));
+  dt = await det(); t("L10 a lista de não iniciados NÃO some sozinha (pede ação)", !dt.oculto && dt.itens.length === 2, dt);
+  await c.pg.evaluate(() => document.querySelector("#detLiberados .msgx").click()); dt = await det(); t("L11 o × da lista fecha na hora", dt.oculto, dt);
+  t("L11b sem erro de JavaScript", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close();
+
+  // C) × na mensagem fecha na hora e ela não volta nas próximas voltas
+  c = await novaPag(); lib.delay = 700; lib.liberar = () => sete(); lib.continuar = [{ corpo: { ok: true, pendentes: 2, liberadosAgora: 2 }, antes: () => { dados.controle.pendentes = 2; } }, { corpo: { ok: true, pendentes: 0, liberadosAgora: 2 } }];
+  await clicar(c.pg); await espera(c.pg, "#msgAcao", /Iniciados 7 de 11/, 4000);
+  const bx = c.pg.locator("#msgAcao .msgx"); const r1 = await c.pg.evaluate(() => { const m = document.getElementById("msgAcao").getBoundingClientRect(), x = document.querySelector("#msgAcao .msgx").getBoundingClientRect(); return x.left >= m.left && x.right <= m.right + 1 && x.width >= 20 && x.height >= 20; });
+  t("L12 o × existe, é clicável (tamanho) e está dentro da mensagem", await bx.count() === 1 && r1, r1);
+  await bx.click(); t("L13 clicar no × fecha a mensagem na hora", (await txt(c.pg)) === ""); await pausa(2600);
+  t("L14 depois do × a mensagem de andamento e o fim NÃO voltam", (await txt(c.pg)) === "", await txt(c.pg)); lib.delay = 500; await c.ctx.close();
+
+  // D) para por segurança: texto honesto, estável, sem 'continua sozinha', não some sozinho
+  c = await novaPag(); await c.pg.evaluate(() => { __shTeste.REDE.escala = 0.01; }); lib.liberar = () => sete(); lib.delay = 30;
+  lib.continuar = [{ corpo: { ok: true, pendentes: 2, liberadosAgora: 0, ocupado: true }, antes: () => { dados.controle.pendentes = 2; } }];
+  await clicar(c.pg); const okD = await espera(c.pg, "#msgAcao", /atualize em alguns minutos/, 15000); const tD = await txt(c.pg);
+  t("L15 parada por segurança: 'Iniciados 9 de 11. Os 2 que faltam a Bia termina sozinha; atualize em alguns minutos.'", okD && tD === "Iniciados 9 de 11. Os 2 que faltam a Bia termina sozinha; atualize em alguns minutos.", tD);
+  t("L16 parou: nunca fica escrito 'a página continua sozinha'", !/continua sozinha/.test(tD));
+  await c.pg.screenshot({ path: PRINTS + "/19_parou_seguranca.png" }); await pausa(8800); t("L17 o aviso de parada NÃO some sozinho (pede ação)", (await txt(c.pg)) === tD, await txt(c.pg));
+  await c.pg.reload(); await c.pg.waitForSelector("#blocos .col"); await pausa(500);
+  t("L18 ao recarregar a página nada disso reaparece velho", (await txt(c.pg)) === "" && (await lista(c.pg)).oculto, await txt(c.pg));
+  t("L18b sem erro de JavaScript", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close(); lib.delay = 500;
+
+  // E) fora do horário e outra aba
+  c = await novaPag(); lib.liberar = () => sete(); lib.continuar = [{ corpo: { ok: true, aguardando: true, pendentes: 4 } }];
+  await clicar(c.pg); t("L19 fora do horário: 'Fora do horário: os 4 que faltam começam no próximo horário de trabalho.'", await espera(c.pg, "#msgAcao", /^Fora do horário: os 4 que faltam começam no próximo horário de trabalho\.$/, 6000), await txt(c.pg)); await c.ctx.close();
+  c = await novaPag(); lib.liberar = () => sete(); lib.delay = 400;
+  lib.continuar = [{ corpo: { ok: true, pendentes: 2, liberadosAgora: 2 }, antes: () => { dados.controle.pendentes = 2; } }, { corpo: { ok: true, pendentes: 2, liberadosAgora: 2 } }];
+  await clicar(c.pg); await espera(c.pg, "#msgAcao", /Iniciados 7 de 11/, 4000); await c.pg.evaluate(() => { const k = Object.keys(localStorage).find((x) => /lider$/.test(x)); localStorage.setItem(k, JSON.stringify({ id: "outra-aba", ts: Date.now() })); });
+  t("L20 outra aba assumiu: 'Outra aba está iniciando os que faltam.'", await espera(c.pg, "#msgAcao", /^Outra aba está iniciando os que faltam\.$/, 6000), await txt(c.pg)); await c.ctx.close(); lib.delay = 500;
+
+  // F) erro: não some sozinho
+  c = await novaPag(); lib.liberar = { corpo: { ok: false, mensagem: "Não consegui iniciar agora." }, st: 400 };
+  await clicar(c.pg); await espera(c.pg, "#msgAcao", /Não consegui iniciar agora/, 4000); await pausa(8800);
+  t("L21 mensagem de erro NÃO some sozinha (e continua pedindo ação)", /Não consegui iniciar agora\..*Clique de novo/.test(await txt(c.pg)), await txt(c.pg));
+  t("L21b sem erro de JavaScript", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close(); dados.controle.pendentes = 0;
 }
 await browser.close(); console.log(`\n=== HOJE MINERAR: ${ok} passou / ${falhas} falhou. Prints em ${PRINTS} ===`); process.exit(falhas ? 1 : 0);

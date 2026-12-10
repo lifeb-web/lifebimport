@@ -119,6 +119,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .status-ctl b{color:var(--text)}
 .histo{font-size:13px;color:var(--muted);margin-top:6px}
 .msgacao{margin-top:6px;font-size:14px;font-weight:600;min-height:20px}
+.msgx{margin-left:8px;min-height:22px;min-width:24px;padding:0 6px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;font-size:15px;line-height:1;vertical-align:middle}.msgx::before{content:"\00d7"}
+#detLiberados{position:relative}#detLiberados .msgx.detx{position:absolute;top:2px;right:2px}
 .msgacao.ok{color:var(--green)} .msgacao.erro{color:var(--red)} .msgacao.aviso{color:var(--amber)}
 .painel{position:fixed;top:var(--faixas-h,0px);right:0;bottom:0;width:min(560px,100vw);background:var(--bg);border-left:2px solid var(--magenta);z-index:70;display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.3)}
 .painel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:var(--head);border-bottom:1px solid var(--border)}
@@ -307,10 +309,10 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 .minandando{color:var(--purple);font-weight:700}
 .minbarra{height:8px;border-radius:6px;background:var(--track);overflow:hidden;margin:6px 0}.minbarra-f{height:100%;background:var(--purple-bt);transition:width .6s ease}
 .minetapas{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:4px 0 2px}.minetapas li{color:var(--muted)}.minetapas li::before{content:"\25CB  "}.minetapas li.feita{color:var(--green);font-weight:700}.minetapas li.feita::before{content:"\2713  "}.minetapas li.atual{color:var(--purple);font-weight:800}.minetapas li.atual::before{content:"\25CF  "}
-.mincont{border-top:1px solid var(--border);padding:8px 0;display:flex;flex-direction:column;gap:4px}.mintopo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minfone{font-size:16px}
-.minsel{font-size:13px;font-weight:800;padding:1px 8px;border-radius:9px;border:1px solid var(--border)}.minsel.alta{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.minsel.media{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minsel.baixa{background:var(--track);color:var(--muted)}
 .mincont,.mincont *,.minbloco p,.minbloco .sub,.mincontado{min-width:0;overflow-wrap:anywhere}
 .mincontado{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:2px 0}
+.mincont{border-top:1px solid var(--border);padding:8px 0;display:flex;flex-direction:column;gap:4px}.mintopo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minfone{font-size:16px}
+.minsel{font-size:13px;font-weight:800;padding:1px 8px;border-radius:9px;border:1px solid var(--border)}.minsel.alta{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.minsel.media{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minsel.baixa{background:var(--track);color:var(--muted)}
 .mintipo{font-size:13px;color:var(--muted)}.minwa{font-size:13px;font-weight:700;color:var(--purple)}
 .minacoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minacoes button{min-height:30px;font-size:13px;padding:3px 12px}.minpergunta{font-size:13px;font-weight:700}.minok{font-size:13px;font-weight:800;color:var(--green)}
 .mindesc summary{cursor:pointer}
@@ -1603,7 +1605,7 @@ async function minContador(id, fone) {
 async function minDesfazer(id, fone) {
   var d = minD(id); var c = d.ctd[fone]; if (!c || c.fase !== 'ok') return; d.ctd[fone] = { fase: 'desf', msg: '' }; minAtualizaTela(id);
   var j; try { j = await api('/minerar/contador/desfazer', { fone: fone, dealId: id }, null, null, { uma: true, timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: desfazer', e); j = { _status: 0 }; }
-  if (j && j.ok) delete d.ctd[fone]; else d.ctd[fone] = { fase: 'ok', msg: minMsg(j) || 'Não consegui desfazer agora. Tente de novo.', erroDesf: true };
+  if (j && j.ok) delete d.ctd[fone]; else d.ctd[fone] = { fase: 'ok', msg: j && j.erro === 'marcado_por_outro_lead' ? 'Esse número foi marcado como contador em outro lead; não desfaço por aqui.' : (minMsg(j) || 'Não consegui desfazer agora. Tente de novo.'), erroDesf: true };
   minAtualizaTela(id);
 }
 var MIN_ETAPAS = [['conferindo', 'Conferindo o que já temos'], ['receita', 'Receita e sócios'], ['maps', 'Google Maps'], ['fotos', 'Fotos da fachada'], ['guias', 'Guias e listas'], ['web', 'Busca na web'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['socios', 'Outras empresas dos sócios'], ['pronto', 'Pronto']];   // mesma ordem do servidor (minerar_pedido.js)
@@ -1655,10 +1657,10 @@ function minDesfazLinhas(id, box, d) { // "Marcado como contador · Desfazer"
 function minBloco(id, box) { // conteúdo do bloco da ficha
   box.textContent = ''; if (MIN.off || !MIN.live) return; var d = minD(id); var r = d.resp || {}; var est = d.estado;
   var cab = el('div', 'mincab'); cab.appendChild(el('h3', null, 'Contatos achados'));
-  if (!minEmAndamento(id) && !minTravado(id)) cab.appendChild(minBtn(id, 'minficha'));
-  else if (!minEmAndamento(id)) cab.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id))));
   if (!d.lido && !d.estado && !minEmAndamento(id)) { box.appendChild(cab); box.appendChild(el('p', 'sub', 'Conferindo se este lead já foi minerado…')); return; } // tudo vem do servidor: nada de botão antes de saber
   if (d.leituraFalhou && !d.estado && !minEmAndamento(id)) { box.appendChild(cab); box.appendChild(el('p', 'minerro', 'Não consegui consultar a mineração deste lead agora. Tentando de novo sozinho.')); var cb = el('button', 'sec', 'Conferir de novo'); cb.type = 'button'; cb.setAttribute('data-min', 'conferir'); cb.onclick = function () { d.ini = Date.now(); minLer(id); }; box.appendChild(cb); return; }
+  if (!minEmAndamento(id) && !minTravado(id)) cab.appendChild(minBtn(id, 'minficha'));
+  else if (!minEmAndamento(id)) cab.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id))));
   box.appendChild(cab);
   if (d.msg) box.appendChild(el('p', 'minerro', d.msg));
   var pendente = minPrecisaConferir(id); var uPend = Object.keys(d.usar).map(function (f) { return d.usar[f]; }).filter(function (u) { return u.fase === 'pend'; })[0];
@@ -2117,11 +2119,18 @@ function sair(msg) { try { livroLimpa(); } catch (eL) { logFalha('livro: limpar 
 
 // ---------- iniciar ----------
 function novaChave() { var a = new Uint8Array(12); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.floor(Math.random() * 256); } return 'c' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
-function msg(t, tipo) { S.msgFixa = !!t; var m = $('msgAcao'); m.textContent = semForn(t) || ''; m.className = 'msgacao' + (tipo ? ' ' + tipo : ''); }
-function mostrarLiberados(lista) {
-  var ul = $('listaLiberados'); ul.textContent = '';
-  (Array.isArray(lista) ? lista : []).forEach(function (x) { x = x && typeof x === 'object' ? x : { dealId: x }; ul.appendChild(el('li', null, (x.empresa || ('Negócio ' + x.dealId)) + (x.motivo ? ' (' + x.motivo + ')' : ''))); });
-  $('detLiberados').classList.toggle('hide', !lista.length); $('detResumo').textContent = 'Quem foi iniciado agora (' + lista.length + ')'; if (lista.length) $('detLiberados').open = true;
+// 10/12 (Robert #5492): a mensagem do 'Iniciar' acompanha o número real, some sozinha 8 s depois de terminar (some = ms) e tem um × para fechar na hora. Erro e aviso que pedem ação NÃO somem sozinhos. O × é só desenho (CSS), então o textContent da mensagem continua sendo só o texto.
+function msg(t, tipo, some) {
+  S.msgFixa = !!t; var m = $('msgAcao'); if (S.msgTimer) { clearTimeout(S.msgTimer); S.msgTimer = null; } m.textContent = semForn(t) || ''; m.className = 'msgacao' + (tipo ? ' ' + tipo : '');
+  if (t) { var x = el('button', 'msgx'); x.type = 'button'; x.setAttribute('aria-label', 'Fechar a mensagem'); x.title = 'Fechar'; x.onclick = function () { S.msgFechada = true; msg(''); }; m.appendChild(x); if (some) S.msgTimer = setTimeout(function () { S.msgTimer = null; msg(''); }, some); }
+}
+function msgProg(t, tipo, some) { if (S.msgFechada) return; msg(t, tipo, some); } // andamento do Iniciar: não volta se o SDR fechou no ×
+var MSG_SOME_MS = 8000;
+function mostrarNaoIniciados(lista) { // 10/12 (#5494): a lista de quem foi iniciado saiu (os leads já aparecem na raia certa). Só aparece quem NÃO pôde ser iniciado, com o motivo; não some sozinha e tem ×
+  var arr = Array.isArray(lista) ? lista : []; var det = $('detLiberados'), ul = $('listaLiberados'); ul.textContent = '';
+  arr.forEach(function (x) { x = x && typeof x === 'object' ? x : { dealId: x }; ul.appendChild(el('li', null, (x.empresa || ('Negócio ' + x.dealId)) + (x.motivo ? ' (' + x.motivo + ')' : ''))); });
+  $('detResumo').textContent = 'Não iniciados (' + arr.length + ')'; det.open = arr.length > 0; det.classList.toggle('hide', !arr.length);
+  var bx = det.querySelector('.msgx'); if (!bx) { bx = el('button', 'msgx detx'); bx.type = 'button'; bx.setAttribute('aria-label', 'Fechar a lista'); bx.title = 'Fechar'; bx.onclick = function () { det.classList.add('hide'); det.open = false; }; det.appendChild(bx); }
 }
 function qtdEscolhida() { var v = $('qtd').value === 'outro' ? Number($('qtdOutro').value) : Number($('qtd').value); return Number.isInteger(v) && v >= 1 ? v : null; }
 function foraDoExpediente() { var b = partesBRT(); var fim = false; try { var w = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date(agoraMs())); fim = (w === 'Sat' || w === 'Sun'); } catch (e) { logFalha('fim de semana: sem Intl, vale só o horário', e); } return fim || b.h < 8 || b.h > 17 || (b.h === 17 && b.m >= 30); }
@@ -2131,7 +2140,7 @@ async function liberar(corpo) {
   if (S.ocupado) return; S.ocupado = true; if (S.dados) desenharControle(S.dados);
   if (!S.idem || JSON.stringify(S.idem.corpo) !== JSON.stringify(corpo)) S.idem = { chave: novaChave(), corpo: corpo };
   var MSG_INICIANDO = 'Estou iniciando, pode levar até 1 minuto. Não clique de novo.';
-  msg(MSG_INICIANDO, 'aviso');
+  S.msgFechada = false; mostrarNaoIniciados([]); msg(MSG_INICIANDO, 'aviso');
   try {
     var pedido = Object.assign({ idem: S.idem.chave }, corpo), j = null, t0 = Date.now();
     // Regra: NUNCA mostrar erro enquanto o servidor pode estar trabalhando. Sem resposta (timeout, rede, 'em andamento') repete com a MESMA chave
@@ -2152,10 +2161,10 @@ async function liberar(corpo) {
     }
     if (j.ok) {
       (Array.isArray(j.liberados) ? j.liberados : []).forEach(function (x) { var id = x && typeof x === 'object' ? x.dealId : x; if (id != null) S.filaIniciados[id] = Date.now(); }); (corpo.dealIds || []).forEach(function (id) { S.filaIniciados[id] = Date.now(); }); (Array.isArray(j.rejeitados) ? j.rejeitados : []).forEach(function (x) { var id = x && typeof x === 'object' ? x.dealId : x; if (id != null) delete S.filaIniciados[id]; }); S.sel = {};
-      S.idem = null; S.prog = { total: j.pedido || 0, dia: Date.now() }; mostrarLiberados(Array.isArray(j.liberados) ? j.liberados : []); await carregar(false, true); if (!$('painelFila').classList.contains('hide')) await carregarFila();
-      if (j.emFila) msg(j.mensagem, 'ok');
-      else if (podeContinuar()) { msg('Iniciados ' + (j.liberadosAgora || 0) + ' de ' + (j.pedido || 0) + '. A página continua sozinha: faltam ' + S.ctl.pendentes + '. Se você fechar a página, a Bia termina sozinha.', 'ok'); }
-      else msg(j.mensagem, 'ok');
+      S.idem = null; S.prog = { total: j.pedido || 0, dia: Date.now() }; mostrarNaoIniciados(j.rejeitados); await carregar(false, true); if (!$('painelFila').classList.contains('hide')) await carregarFila();
+      if (j.emFila) msg(j.mensagem, 'ok', MSG_SOME_MS);
+      else if (podeContinuar()) { msg('Iniciados ' + (j.liberadosAgora || 0) + ' de ' + (j.pedido || 0) + '. Faltam ' + S.ctl.pendentes + '; a página continua sozinha.', 'ok'); }
+      else msg(j.mensagem, 'ok', MSG_SOME_MS);
       iniciarContinuar(true);
     }
     else { msg((j.mensagem || 'Não consegui iniciar.') + ' Clique de novo para tentar outra vez.', 'erro'); if (j.erro && j.erro !== 'cadencia_ocupada' && j.erro !== 'ocupado' && j.erro !== 'kv_falhou') S.idem = null; }
@@ -2192,6 +2201,7 @@ async function continuarLaco() {
         progrediu = (j.liberadosAgora || 0) > 0 && !j.ocupado && !j.erroTemporario;
       }
       if (S.dados) desenharControle(S.dados);
+      if (j.ok !== false && typeof j.pendentes === 'number' && j.pendentes > 0 && S.prog && S.prog.total) msgProg('Iniciados ' + Math.max(0, S.prog.total - j.pendentes) + ' de ' + S.prog.total + '. Faltam ' + j.pendentes + '; a página continua sozinha.', 'ok'); // número real a cada volta
       if (progrediu) { semProgresso = 0; espera = 3000; if (++voltas % 5 === 0) carregar(true, 'tarefas'); continue; }
       semProgresso++; if (semProgresso >= 8) { C.parou = 'seguranca'; break; }
       await dormirRenovando(espera); espera = Math.min(15000, Math.round(espera * 1.5));
@@ -2199,7 +2209,13 @@ async function continuarLaco() {
   } finally {
     C.rodando = false; var fim = C.parou === 'fim'; if (fim) C.pendentes = null;
     if (C.parou === 'seguranca' || C.parou === 'aguardando') { C.paradoAte = Date.now() + 300000 * REDE.escala; C.paradoPend = C.pendentes; } // não recomeça a cada refresh
-    if (S.token) { if (fim) { await carregar(false, true); if (!$('painelFila').classList.contains('hide')) carregarFila(); msg('Todos os leads foram iniciados ✓', 'ok'); } else if (S.dados) desenharControle(S.dados); }
+    if (S.token) {
+      if (fim) { await carregar(false, true); if (!$('painelFila').classList.contains('hide')) carregarFila(); var tot = S.prog && S.prog.total; S.prog = null; msgProg(tot ? 'Todos os ' + tot + ' foram iniciados ✓' : 'Todos os leads foram iniciados ✓', 'ok', MSG_SOME_MS); }
+      else { if (S.dados) desenharControle(S.dados); var falta = typeof C.pendentes === 'number' ? C.pendentes : (S.ctl ? S.ctl.pendentes : 0); var tt = S.prog && S.prog.total; var feitos = tt && falta >= 0 ? 'Iniciados ' + Math.max(0, tt - falta) + ' de ' + tt + '. ' : ''; // parou sem terminar: texto honesto e estável (nunca "a página continua sozinha")
+        if (C.parou === 'seguranca') msgProg(feitos + (feitos ? 'Os ' : 'Os ') + falta + ' que faltam a Bia termina sozinha; atualize em alguns minutos.', 'aviso');
+        else if (C.parou === 'aguardando') msgProg('Fora do horário: os ' + falta + ' que faltam começam no próximo horário de trabalho.', 'aviso');
+        else if (C.parou === 'outra' && (S.prog || S.msgFixa)) msgProg('Outra aba está iniciando os que faltam.', 'aviso'); }
+    }
   }
 }
 $('qtd').onchange = function () { $('qtdOutro').classList.toggle('hide', $('qtd').value !== 'outro'); atualizaRotuloLiberar(); };
