@@ -497,6 +497,41 @@ if (BASE) {
   t("V8 sem erro em nenhum dos casos", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close();
 }
 
+// 16b) estado terminal sem_cidade e estado desconhecido
+{
+  const MSG = "Não achei a cidade desta loja no cadastro. Preencha a cidade ou o CNPJ da empresa no Agendor e peça de novo."; const MSGV = MSG.replace("Agendor", "sistema"); // a página nunca mostra a palavra Agendor ao SDR (troca por 'sistema')
+  const { ctx, pg, erros, cons } = await abrir(); mn.getResp = { ok: true, estado: "sem_cidade", mensagem: MSG, em: Date.now() };
+  await rele(pg); await pg.waitForTimeout(500); const g0 = mn.gets; await pg.waitForTimeout(900);
+  const r = await pg.evaluate(() => { const b = document.getElementById("minBloco"); return { tx: b.innerText, aviso: !!b.querySelector(".minaviso-box"), vermelho: !!b.querySelector(".minerro"), barra: b.querySelectorAll("[role=progressbar], .minprog, .minetapas").length, pedir: (b.querySelector("[data-min=pedir]") || {}).textContent || "", ls: Object.keys(localStorage).filter((k) => /min$/.test(k)).map((k) => localStorage.getItem(k)).join("|") }; });
+  t("SC1 sem_cidade: mensagem do servidor visível, em aviso (não vermelho)", r.tx.includes(MSGV) && r.aviso && !r.vermelho, r);
+  t("SC2 sem_cidade: sem barra, sem etapas, sem 'Ainda conferindo' nem 'Minerando'", r.barra === 0 && !/Ainda conferindo|Minerando/.test(r.tx), r);
+  t("SC3 sem_cidade: poll parado (nenhuma consulta nova em 900 ms)", mn.gets === g0, [g0, mn.gets]);
+  t("SC4 sem_cidade: botão 'Minerar de novo' disponível", /Minerar de novo/.test(r.pedir), r.pedir);
+  t("SC5 sem_cidade: guardado no registro local do aparelho", /"1001"/.test(r.ls), r.ls);
+  mn.getResp = { ok: true, estado: "fila", em: Date.now() + 1000, posicao: 1 };
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pg.waitForTimeout(500);
+  t("SC6 Minerar de novo: POST enviado e vai para a fila", mn.posts.length === 1 && /Minerando/.test(await bloco(pg).innerText()) && !/Não achei a cidade/.test(await bloco(pg).innerText()), [mn.posts, await bloco(pg).innerText()]);
+  t("SC7 sem erro de JavaScript", erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
+  // F5
+  const c2 = await abrir({ abrirFicha: false }); mn.getResp = { ok: true, estado: "sem_cidade", mensagem: MSG, em: Date.now() - 3600000 };
+  await c2.pg.reload(); await c2.pg.waitForSelector("#blocos .col"); await c2.pg.evaluate(() => { __shTeste.MIN.cadMs = 150; __shTeste.abrirLead(1001, null, null); });
+  await c2.pg.waitForSelector("#minBloco .minaviso-box", { timeout: 6000 }).catch(() => {}); const g1 = mn.gets; await c2.pg.waitForTimeout(700);
+  const tx2 = await bloco(c2.pg).innerText().catch(() => "");
+  t("SC8 sem_cidade depois de F5: mensagem, botão Minerar de novo, sem barra, poll parado", tx2.includes(MSGV) && /Minerar de novo/.test(await c2.pg.locator("#minBloco button[data-min=pedir]").innerText().catch(() => "")) && !/Minerando/.test(tx2) && mn.gets === g1, [tx2, g1, mn.gets]);
+  await c2.pg.screenshot({ path: PRINTS + "/16b_sem_cidade_1366.png" }); await c2.ctx.close();
+  // sem_cidade sem mensagem do servidor: frase padrão
+  const c3 = await abrir(); mn.getResp = { ok: true, estado: "sem_cidade", em: Date.now() }; await rele(c3.pg); await c3.pg.waitForTimeout(500);
+  t("SC9 sem_cidade sem mensagem: frase padrão", /Não achei a cidade desta loja/.test(await bloco(c3.pg).innerText()), await bloco(c3.pg).innerText()); await c3.ctx.close();
+  // desconhecido (também chegando no meio de uma fila)
+  for (const [nome, ini] of [["direto", null], ["no meio da fila", { ok: true, estado: "fila", em: Date.now() - 5000 }]]) {
+    const c = await abrir(); mn.getResp = ini || { ok: true, estado: "inventado_amanha", em: Date.now(), contatos: "lixo", mensagem: 42 };
+    await rele(c.pg); await c.pg.waitForTimeout(400); if (ini) { mn.getResp = { ok: true, estado: "inventado_amanha", em: Date.now() }; await c.pg.waitForTimeout(700); }
+    const g = mn.gets; await c.pg.waitForTimeout(700); const tx = await bloco(c.pg).innerText();
+    t("SD1 estado desconhecido (" + nome + "): texto neutro, botão Minerar de novo, poll parado, sem barra", /Não consegui mostrar o resultado agora\./.test(tx) && /Minerar de novo/.test(await c.pg.locator("#minBloco button[data-min=pedir]").innerText().catch(() => "")) && !/Minerando/.test(tx) && mn.gets === g, [tx, g, mn.gets]);
+    t("SD2 estado desconhecido (" + nome + "): sem erro de JavaScript", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close();
+  }
+}
+
 // 17) Iniciar (liberar/continuar): mensagem com número ao vivo, some em 8 s, parada honesta, ×, sem lista dos iniciados (Robert #5492 e #5494)
 {
   const lib = { liberar: null, continuar: [], iCont: 0, delay: 500 };
