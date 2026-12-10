@@ -301,6 +301,19 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 .mespop button{min-height:40px;margin-top:4px}
 /* (antiga faixa grande do mês, removida) */
 /* painel do lead */
+/* 10/12: mineração sob pedido */
+.minslot{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-right:auto}
+.item .acoes button.mincartao{min-height:26px;padding:1px 10px;font-size:13px;border-radius:7px}
+.minmarca{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.minmarca.andando{color:var(--purple);font-weight:700}.minmarca.erro,.minerro{color:var(--red);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+#painelLead .minbloco .mincab{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}#painelLead .minbloco .mincab h3{margin:0}
+.minandando{color:var(--purple);font-weight:700}
+.minbarra{height:8px;border-radius:6px;background:var(--track);overflow:hidden;margin:6px 0}.minbarra-f{height:100%;background:var(--purple-bt);transition:width .6s ease}
+.minetapas{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:4px 0 2px}.minetapas li{color:var(--muted)}.minetapas li::before{content:"\25CB  "}.minetapas li.feita{color:var(--green);font-weight:700}.minetapas li.feita::before{content:"\2713  "}.minetapas li.atual{color:var(--purple);font-weight:800}.minetapas li.atual::before{content:"\25CF  "}
+.mincont{border-top:1px solid var(--border);padding:8px 0;display:flex;flex-direction:column;gap:4px}.mintopo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minfone{font-size:16px}
+.minsel{font-size:12px;font-weight:800;padding:1px 8px;border-radius:9px;border:1px solid var(--border)}.minsel.alta{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.minsel.media{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minsel.baixa{background:var(--track);color:var(--muted)}
+.mintipo{font-size:13px;color:var(--muted)}.minwa{font-size:13px;font-weight:700;color:var(--purple)}
+.minacoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minacoes button{min-height:30px;font-size:13px;padding:3px 12px}.minpergunta{font-size:13px;font-weight:700}.minok{font-size:13px;font-weight:800;color:var(--green)}
+.mindesc summary{cursor:pointer}
 #painelLead{z-index:80}
 .hdr-bts{display:flex;gap:6px}
 #bFecharLead{position:relative} #bFecharLead.fila-nova::after{content:'';position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--magenta);border:2px solid var(--head)} /* 17.5 (#3047): ponto discreto = há atualização da fila retida */
@@ -1430,6 +1443,7 @@ function acoesCartao(li, dealId, link, aoAbrirAgendor, item) {
   var ac = el('div', 'acoes');
   if (dealId != null) { var ab = el('button', 'abrir', 'Abrir'); ab.type = 'button'; ab.setAttribute('aria-label', 'Abrir o lead completo'); ab.onclick = function () { abrirLead(dealId, ab, item); }; ligaPrefetch(ab, dealId); ac.appendChild(ab); }
   // Hoje 2.0: o cartão da lista NÃO tem mais atalho para o CRM (um único item discreto "Ver no CRM" no lead aberto); abrir pelo 'Abrir' já marca "Você abriu às".
+  if (dealId != null && !MIN.off) { try { var ms = el('span', 'minslot'); ms.setAttribute('data-min-deal', String(dealId)); minCartao(ms, dealId); ac.insertBefore(ms, ac.firstChild); } catch (eMc) { logFalha('min: cartão', eMc); } } // 10/12: mineração sob pedido
   li.appendChild(ac);
 }
 function empClicavel(li, nome, dealId, item) { var e = el('div', 'emp' + (dealId != null ? ' clic' : ''), corta(nome, 120)); if (String(nome).length > 120) e.title = String(nome).slice(0, 400); if (dealId != null) { li.setAttribute('data-deal', String(dealId)); ligaPrefetch(e, dealId); e.onclick = function () { abrirLead(dealId, e, item); }; } li.appendChild(e); }
@@ -1471,6 +1485,185 @@ function cartao(it, opts) {
   if (opts.fim && !feito && it.dealId != null) { var bv = el('button', 'sec voltar-cad', 'Voltar para a cadência'); bv.type = 'button'; bv.title = 'Escolher a etapa e recomeçar a cadência deste lead, sem sair da Hoje'; bv.onclick = function () { voltarCadencia(it, bv); }; li.appendChild(bv); }
   return li;
 }
+// ---------- 10/12/2026: MINERAÇÃO SOB PEDIDO (botão "Minerar" no cartão e na ficha; bloco "Contatos achados") ----------
+// O SDR pede uma busca mais funda de UM lead. POST /minerar {dealId} responde na hora; a Bia avisa no WhatsApp; a ficha consulta GET /minerar?dealId= a cada ~10 s (até 5 min, e só com a ficha aberta).
+// Tudo que o SDR faz vale na hora do nosso lado (estado em MIN.d, separado do que o servidor devolve): uma leitura atrasada nunca desfaz "gravado no sistema", "é contador" nem volta de 'pronto' para 'fila'.
+// Os textos dizem 'no sistema' (a página nunca mostra o nome do CRM: semForn).
+// Rota ainda não existe (404) ou chave desligada: o botão some em todo lugar, sem aviso de erro.
+var MIN = { off: false, d: {}, cadMs: 10000, maxMs: 300000, tmo: 20000, forca: String(window.__minForca || '') }; // tmo: teto de espera de cada pedido (nada fica 'girando' para sempre)
+try { MIN.mapa = JSON.parse(lsGet(SH_P + 'min') || '{}') || {}; } catch (e) { MIN.mapa = {}; }
+try { var moff = Number(lsGet(SH_P + 'min_off') || 0); if (moff && Date.now() - moff < 600000) MIN.off = true; } catch (e) { logFalha('min: chave off', e); }
+function minD(id) { return MIN.d[id] || (MIN.d[id] = { estado: '', em: 0, resp: null, pedindo: false, lendo: false, lido: false, ini: 0, timer: null, demora: false, msg: '', usar: {}, conf: '', ctd: {} }); }
+function minData(ms) { try { var p = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).formatToParts(new Date(Number(ms))); var d = '', m = ''; p.forEach(function (x) { if (x.type === 'day') d = x.value; if (x.type === 'month') m = x.value; }); return d + '/' + m; } catch (e) { return ''; } }
+function minFone(f) { var d = soDigitos(f); if (d.length >= 12 && d.indexOf('55') === 0) d = d.slice(2); if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7); if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6); return d ? '+' + d : ''; }
+function minInjeta(L) { // número gravado aparece em 'Pessoas e telefones' na hora e continua lá mesmo que uma leitura atrasada do lead não o traga ainda
+  var d = L && MIN.d[L.dealId]; if (!d || !d.gravados || !L.lead || !L.lead.pessoas || !L.lead.pessoas.length) return;
+  var pes = L.lead.pessoas.filter(function (x) { return x.principal; })[0] || L.lead.pessoas[0]; pes.telefones = pes.telefones || [];
+  Object.keys(d.gravados).forEach(function (f) { var fim = soDigitos(f).slice(-9); var tem = L.lead.pessoas.some(function (x) { return (x.telefones || []).some(function (t) { return soDigitos(t.e164 || t.bonito).slice(-9) === fim; }); }); if (!tem) pes.telefones.unshift({ e164: '+' + soDigitos(f), bonito: minFone(f), whatsapp: d.gravados[f].tipo === 'whatsapp', _min: true }); });
+}
+function minDesliga() { if (MIN.off) return; MIN.off = true; lsSet(SH_P + 'min_off', String(Date.now())); minParaTodos(); minAtualizaTudo(); }
+function minGuardaEm(id, em) { if (!em) return; MIN.mapa[id] = em; var ks = Object.keys(MIN.mapa); if (ks.length > 150) ks.sort(function (a, b) { return MIN.mapa[a] - MIN.mapa[b]; }).slice(0, ks.length - 150).forEach(function (k) { delete MIN.mapa[k]; }); lsSet(SH_P + 'min', JSON.stringify(MIN.mapa)); }
+function minEmDe(id) { var d = MIN.d[id]; return (d && d.em) || MIN.mapa[id] || 0; }
+function minRecente(id) { var em = minEmDe(id); return !!em && Date.now() - em < 30 * 86400000; }
+function minParaTodos() { Object.keys(MIN.d).forEach(function (k) { var d = MIN.d[k]; if (d.timer) { clearTimeout(d.timer); d.timer = null; } if (d.tick) { clearInterval(d.tick); d.tick = null; } }); }
+function minFichaAberta(id) { var p = $('painelLead'); return !!(S.L && String(S.L.dealId) === String(id) && p && !p.classList.contains('hide')); }
+function minLimpa(j) { // resposta torta nunca quebra a tela: só entram listas de texto simples
+  var tx = function (v) { return typeof v === 'string' || typeof v === 'number' ? String(v) : ''; }; var ar = function (v) { return Array.isArray(v) ? v : []; };
+  j.procurouEm = ar(j.procurouEm).map(tx).filter(Boolean); j.socios = ar(j.socios).map(tx).filter(Boolean); j.jaTinhamos = ar(j.jaTinhamos).map(tx).filter(Boolean);
+  j.contatos = ar(j.contatos).filter(function (c) { return c && typeof c === 'object' && soDigitos(c.fone).length >= 8; }).map(function (c) { return { fone: soDigitos(c.fone), tipo: tx(c.tipo), de: tx(c.de), fontes: ar(c.fontes).map(tx).filter(Boolean), confianca: tx(c.confianca) }; });
+  j.descartados = ar(j.descartados).filter(function (x) { return x && typeof x === 'object' && soDigitos(x.fone).length >= 8; }).map(function (x) { return { fone: soDigitos(x.fone), motivo: tx(x.motivo) }; });
+  j.falhas = ar(j.falhas).filter(function (x) { return x && typeof x === 'object' && tx(x.fonte); }).map(function (x) { return { fonte: tx(x.fonte), erro: tx(x.erro) }; });
+  j.posicao = typeof j.posicao === 'number' && isFinite(j.posicao) ? j.posicao : null; j.etapa = tx(j.etapa); j.etapasFeitas = ar(j.etapasFeitas).map(tx); return j;
+}
+function minAplica(id, j) { // junta a resposta do servidor ao estado local, sem nunca andar para trás
+  var d = minD(id); if (!j || typeof j !== 'object') return; j = minLimpa(j); var est = String(j.estado || '');
+  if (est === 'desligado') { minDesliga(); return; }
+  if (!/^(fila|rodando|pronto|nada_novo|erro)$/.test(est)) return; // vazio ou 'nenhum': o servidor não tem pedido para este lead
+  var rank = { fila: 1, rodando: 2, pronto: 3, nada_novo: 3, erro: 3 }; var em = Number(j.em) || 0;
+  if (d.estado && rank[est] < rank[d.estado] && em <= (d.em || 0)) return; // leitura atrasada: ignora
+  d.estado = est; if (em) d.em = em; d.resp = j; minGuardaEm(id, d.em || em);
+}
+async function minLer(id) {
+  var d = minD(id); if (d.lendo || MIN.off) return; d.lendo = true; var j;
+  try { j = await api('/minerar?dealId=' + encodeURIComponent(id), null, null, null, { timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: ler', e); j = { _status: 0 }; }
+  d.lendo = false; d.lido = true; if (MIN.off) return; var antes = d.estado;
+  if (j && (j._status === 404 || j._status === 405)) { minDesliga(); return; }
+  d.leituraFalhou = !(j && j.ok); // 'Não consegui atualizar agora' enquanto tenta de novo; some ao primeiro sucesso
+  if (j && j.ok) minAplica(id, j);
+  if (MIN.off) return;
+  if ((antes === 'fila' || antes === 'rodando') && (d.estado === 'pronto' || d.estado === 'nada_novo' || d.estado === 'erro') && minFichaAberta(id)) { d.fimAte = Date.now() + 900; setTimeout(function () { minAtualizaTela(id); }, 950); } // a barra completa antes de mostrar o resultado
+  minAtualizaTela(id);
+  if ((d.estado === 'fila' || d.estado === 'rodando') && minFichaAberta(id)) minAgenda(id);
+}
+function minAgenda(id) { var d = minD(id); if (d.timer || MIN.off) return; if (!d.ini) d.ini = Date.now();
+  d.timer = setTimeout(function () { d.timer = null;
+    if (!minFichaAberta(id) || MIN.off) return; // saiu da ficha: para de consultar (ao voltar, retoma)
+    if (Date.now() - d.ini > MIN.maxMs) { d.demora = true; minAtualizaTela(id); return; }
+    minLer(id); }, MIN.cadMs); }
+async function minPedir(id) {
+  var d = minD(id); if (d.pedindo || MIN.off) return; d.pedindo = true; d.msg = ''; d.demora = false; if (d.estado === 'erro') d.estado = ''; d.ini = Date.now(); minAtualizaTela(id); // otimista: já mostra "Minerando…"
+  var j; try { j = await api('/minerar', { dealId: id }, null, null, { uma: true, timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: pedir', e); j = { _status: 0 }; }
+  d.pedindo = false;
+  if (j && (j._status === 404 || j._status === 405)) { minDesliga(); return; }
+  if (j && j.ok) {
+    if (j.estado === 'desligado') { minDesliga(); return; }
+    d.estado = ''; minAplica(id, j);
+    if (!d.estado) { d.estado = 'fila'; d.em = Number(j.em) || Date.now(); minGuardaEm(id, d.em); }
+    if ((d.estado === 'fila' || d.estado === 'rodando') && minFichaAberta(id)) minAgenda(id);
+  } else { d.estado = ''; d.msg = j && j._status === 429 ? 'O sistema está ocupado agora. Tente de novo em instantes.' : 'Não consegui pedir a mineração agora. Tente de novo.'; }
+  minAtualizaTela(id);
+}
+async function minUsar(id, fone) {
+  var d = minD(id); var u = d.usar[fone]; if (u && (u.fase === 'env' || u.fase === 'ok')) return; d.usar[fone] = { fase: 'env', msg: '' }; d.conf = ''; minAtualizaTela(id); // otimista: "Gravando…" na hora
+  var j; try { j = await api('/minerar/usar', { dealId: id, fone: fone }, null, null, { uma: true, timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: usar', e); j = { _status: 0 }; }
+  if (j && j.ok === true) { d.usar[fone] = { fase: 'ok', msg: '' }; var cg = ((d.resp || {}).contatos || []).filter(function (x) { return x && x.fone === fone; })[0]; d.gravados = d.gravados || {}; d.gravados[fone] = { tipo: cg ? cg.tipo : '' }; try { if (minFichaAberta(id)) renderLead(); } catch (eR) { logFalha('min: ficha após gravar', eR); } }
+  else d.usar[fone] = { fase: 'erro', msg: j && j._status === 429 ? 'O sistema está ocupado agora. Tente de novo em instantes.' : 'Não consegui gravar no sistema. Nada foi alterado. Tente de novo.' };
+  minAtualizaTela(id);
+}
+async function minContador(id, fone) {
+  var d = minD(id); var c = d.ctd[fone]; if (c && (c.fase === 'env' || c.fase === 'ok')) return; d.ctd[fone] = { fase: 'env', msg: '' }; minAtualizaTela(id);
+  var j; try { j = await api('/minerar/contador', { fone: fone }, null, null, { uma: true, timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: contador', e); j = { _status: 0 }; }
+  if (j && j.ok) d.ctd[fone] = { fase: 'ok', msg: '' }; else d.ctd[fone] = { fase: 'erro', msg: 'Não consegui marcar agora. Tente de novo.' };
+  minAtualizaTela(id);
+}
+var MIN_ETAPAS = [['conferindo', 'Conferindo o que já temos'], ['receita', 'Receita e sócios'], ['maps', 'Google Maps'], ['fotos', 'Fotos da fachada'], ['pronto', 'Pronto']];
+function minProgresso(id) { // etapas que acendem conforme o servidor avança; sem `etapa` do servidor, barra por tempo (estimada, até 90% em ~2 min)
+  var d = minD(id); var r = d.resp || {}; var final = !minEmAndamento(id) && d.fimAte > Date.now(); var tem = !!(r.etapa && d.estado !== 'fila' || (r.etapasFeitas && r.etapasFeitas.length)); var idx, pct;
+  var ets = MIN_ETAPAS.slice(); if (r.etapa === 'instagram' || (r.etapasFeitas || []).indexOf('instagram') >= 0) ets.splice(4, 0, ['instagram', 'Instagram']);
+  if (final) { idx = ets.length - 1; pct = 100; }
+  else if (d.estado === 'fila' && !d.pedindo && r.posicao == null && !tem) { idx = -1; pct = 0; }
+  else if (tem) { var feitas = r.etapasFeitas || []; var ia = -1; ets.forEach(function (e, i) { if (e[0] === r.etapa) ia = i; }); if (ia < 0) { feitas.forEach(function (f) { ets.forEach(function (e, i) { if (e[0] === f && i + 1 > ia) ia = Math.min(i + 1, ets.length - 2); }); }); } idx = ia < 0 ? 0 : ia; pct = Math.min(90, Math.round((idx + 0.5) / (ets.length - 1) * 90)); if (r.etapa === 'pronto') pct = 95; var set = {}; feitas.forEach(function (f) { set[f] = 1; }); r._feitas = set; }
+  else { var seg = (Date.now() - (d.ini || Date.now())) / 120000; pct = Math.round(Math.min(0.9, Math.max(0.03, seg * 0.9)) * 100); idx = Math.min(ets.length - 2, Math.floor(pct / 90 * (ets.length - 1))); }
+  return { ets: ets, idx: idx, pct: pct, final: final, feitas: r._feitas || {}, medido: tem };
+}
+function minDesenhaProg(id, box) {
+  var d = minD(id); var r = d.resp || {}; var pg = minProgresso(id); box.textContent = '';
+  var tx = d.estado === 'fila' && r.posicao != null && !pg.final ? 'Na fila, posição ' + r.posicao : '';
+  if (tx) box.appendChild(el('p', 'minandando', tx));
+  var barra = el('div', 'minbarra'); barra.setAttribute('role', 'progressbar'); barra.setAttribute('aria-valuemin', '0'); barra.setAttribute('aria-valuemax', '100'); barra.setAttribute('aria-valuenow', String(pg.pct)); var f = el('div', 'minbarra-f'); f.style.width = pg.pct + '%'; barra.appendChild(f); box.appendChild(barra);
+  var ol = el('ol', 'minetapas'); pg.ets.forEach(function (e, i) { var feita = pg.final || (pg.medido ? (pg.feitas[e[0]] || i < pg.idx) : i < pg.idx); var atual = !pg.final && i === pg.idx; var li = el('li', (feita ? 'feita' : atual ? 'atual' : 'espera'), e[1]); if (atual) li.setAttribute('aria-current', 'step'); ol.appendChild(li); }); box.appendChild(ol);
+}
+function minTick(id) { var d = minD(id); if (d.tick) return; d.tick = setInterval(function () { var b = document.getElementById('minProg'); if (!minFichaAberta(id) || !minEmAndamento(id) || !b) { clearInterval(d.tick); d.tick = null; return; } if ((d.resp || {}).etapa) return; minDesenhaProg(id, b); }, 1000); }
+function minBtn(id, cls) { var d = minD(id); var b = el('button', 'sec minbtn ' + (cls || ''), d.msg ? 'Tentar de novo' : d.estado === 'erro' ? '🔎 Minerar de novo' : '🔎 Minerar'); b.type = 'button'; b.setAttribute('data-min', 'pedir'); b.title = 'Pede uma busca mais funda dos contatos deste lead. A Bia te responde no WhatsApp.'; b.onclick = function (ev) { if (ev) ev.stopPropagation(); minPedir(id); }; return b; }
+function minEmAndamento(id) { var d = minD(id); return d.pedindo || d.estado === 'fila' || d.estado === 'rodando'; }
+function minCartao(slot, id) { // pedaço do cartão da lista: botão, ou "Minerando…", ou "Minerado em dd/mm"
+  slot.textContent = ''; if (MIN.off) return; var d = minD(id);
+  if (minEmAndamento(id)) { slot.appendChild(el('span', 'minmarca andando', 'Minerando… a Bia te responde no WhatsApp')); return; }
+  if (minRecente(id) && d.estado !== 'erro') { slot.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id)))); return; }
+  slot.appendChild(minBtn(id, 'mincartao'));
+  if (d.msg) slot.appendChild(el('span', 'minmarca erro', d.msg));
+}
+function minLinhaContato(id, c, d) {
+  var li = el('div', 'mincont'); var conf = /^(alta|media|baixa)$/.test(c.confianca) ? c.confianca : 'baixa';
+  var topo = el('div', 'mintopo'); topo.appendChild(el('strong', 'minfone', minFone(c.fone)));
+  topo.appendChild(el('span', 'minsel ' + conf, 'confiança ' + (conf === 'media' ? 'média' : conf)));
+  if (c.tipo) topo.appendChild(el('span', 'mintipo', c.tipo === 'whatsapp' ? 'WhatsApp' : c.tipo === 'fixo' ? 'telefone fixo' : 'celular'));
+  if (c.tipo === 'whatsapp') { var a = el('a', 'minwa', 'Abrir no WhatsApp'); var dg = soDigitos(c.fone); a.href = 'https://wa.me/' + (dg.length <= 11 ? '55' + dg : dg); a.target = '_blank'; a.rel = 'noopener'; topo.appendChild(a); }
+  li.appendChild(topo);
+  var q = []; if (c.de) q.push('de: ' + c.de); if (c.fontes && c.fontes.length) q.push('achei em: ' + c.fontes.join(', ')); if (q.length) li.appendChild(el('div', 'sub minde', q.join(' · ')));
+  var u = d.usar[c.fone]; var ct = d.ctd[c.fone]; var ac = el('div', 'minacoes');
+  if (u && u.fase === 'ok') ac.appendChild(el('span', 'minok', 'Gravado no sistema ✓'));
+  else if (u && u.fase === 'env') ac.appendChild(el('span', 'minmarca andando', 'Gravando no sistema…'));
+  else if (d.conf === c.fone) { ac.appendChild(el('span', 'minpergunta', 'Gravar ' + minFone(c.fone) + ' neste lead no sistema?')); var sim = el('button', null, 'Gravar'); sim.type = 'button'; sim.setAttribute('data-min', 'gravar'); sim.onclick = function () { minUsar(id, c.fone); }; var nao = el('button', 'sec', 'Cancelar'); nao.type = 'button'; nao.setAttribute('data-min', 'cancelar'); nao.onclick = function () { d.conf = ''; minAtualizaTela(id); }; ac.appendChild(sim); ac.appendChild(nao); }
+  else if (u && u.fase === 'erro') { ac.appendChild(el('span', 'minerro', u.msg)); var tn = el('button', null, 'Tentar de novo'); tn.type = 'button'; tn.setAttribute('data-min', 'gravar'); tn.onclick = function () { minUsar(id, c.fone); }; ac.appendChild(tn); }
+  else { var us = el('button', 'sec', 'Usar este número'); us.type = 'button'; us.setAttribute('data-min', 'usar'); us.onclick = function () { d.conf = c.fone; minAtualizaTela(id); }; ac.appendChild(us); }
+  if (ct && ct.fase === 'env') ac.appendChild(el('span', 'minmarca andando', 'Marcando…')); else { var ec = el('button', 'sec', ct && ct.fase === 'erro' ? 'Tentar de novo' : 'É contador'); ec.type = 'button'; ec.setAttribute('data-min', 'contador'); ec.title = 'Este número é de escritório de contabilidade, não da loja'; ec.onclick = function () { minContador(id, c.fone); }; ac.appendChild(ec); }
+  if (ct && ct.fase === 'erro') ac.appendChild(el('span', 'minerro', ct.msg));
+  li.appendChild(ac); return li;
+}
+function minBloco(id, box) { // conteúdo do bloco da ficha
+  box.textContent = ''; if (MIN.off) return; var d = minD(id); var r = d.resp || {}; var est = d.estado;
+  var cab = el('div', 'mincab'); cab.appendChild(el('h3', null, 'Contatos achados'));
+  if (!minEmAndamento(id) && !(minRecente(id) && est !== 'erro')) cab.appendChild(minBtn(id, 'minficha'));
+  else if (!minEmAndamento(id)) cab.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id))));
+  box.appendChild(cab);
+  if (d.msg) box.appendChild(el('p', 'minerro', d.msg));
+  if (minEmAndamento(id) || d.fimAte > Date.now()) { if (d.leituraFalhou && minEmAndamento(id)) box.appendChild(el('p', 'minerro', 'Não consegui atualizar agora. Tentando de novo sozinho.')); var p0 = el('p', 'minandando', minEmAndamento(id) ? 'Minerando… a Bia te responde no WhatsApp em 1 a 3 minutos' : 'Pronto'); p0.setAttribute('role', 'status'); box.appendChild(p0); var pb = el('div', 'minprog'); pb.id = 'minProg'; minDesenhaProg(id, pb); box.appendChild(pb); if (minEmAndamento(id)) minTick(id); if (!minEmAndamento(id)) return; if (d.demora) { var dm = el('p', 'sub', 'Está demorando mais que o normal. A Bia ainda te avisa no WhatsApp. '); var cf = el('button', 'sec', 'Conferir agora'); cf.type = 'button'; cf.setAttribute('data-min', 'conferir'); cf.onclick = function () { d.demora = false; d.ini = Date.now(); minLer(id); }; dm.appendChild(cf); box.appendChild(dm); } return; }
+  if (!est) { box.appendChild(el('p', 'sub', 'Já tentou e não achou contato? Peça uma busca mais funda para este lead.')); return; }
+  var proc = (r.procurouEm || []).join(', '); var quando = minData(minEmDe(id));
+  if (est === 'erro') box.appendChild(el('p', 'minerro', 'Não consegui terminar a mineração' + (quando ? ' de ' + quando : '') + '. Tente de novo mais tarde.'));
+  var fal = (r.falhas || []).filter(function (x) { return x && x.fonte; });
+  if (fal.length) box.appendChild(el('p', 'minerro', 'Não consegui consultar: ' + fal.map(function (x) { return x.fonte + (x.erro ? ' (' + corta(x.erro, 60) + ')' : ''); }).join(', ') + '.'));
+  if (est === 'nada_novo') box.appendChild(el('p', 'sub minnada', 'Nada novo além do que você já tem' + (quando ? ' · minerado em ' + quando : '') + (proc ? ' · procurei em: ' + proc : '')));
+  if (est === 'pronto') {
+    var cs = (r.contatos || []).filter(function (c) { return c && c.fone && !(d.ctd[c.fone] && d.ctd[c.fone].fase === 'ok'); });
+    if (!cs.length) box.appendChild(el('p', 'sub minnada', 'Nenhum contato novo para mostrar' + (quando ? ' · minerado em ' + quando : '') + '.'));
+    cs.forEach(function (c) { box.appendChild(minLinhaContato(id, c, d)); });
+    if (cs.length && (quando || proc)) box.appendChild(el('p', 'sub', [quando ? 'Minerado em ' + quando : '', proc ? 'procurei em: ' + proc : ''].filter(Boolean).join(' · ')));
+  }
+  if (r.socios && r.socios.length) box.appendChild(el('p', 'sub', (r.socios.length === 1 ? 'Sócio: ' : 'Sócios: ') + r.socios.join(', ')));
+  if (r.jaTinhamos && r.jaTinhamos.length) box.appendChild(el('p', 'sub', 'Você já tinha: ' + r.jaTinhamos.map(minFone).join(', ')));
+  var ds = (r.descartados || []).filter(function (x) { return x && x.fone; });
+  Object.keys(d.ctd).forEach(function (k) { if (d.ctd[k].fase === 'ok' && !ds.some(function (x) { return x.fone === k; })) ds.push({ fone: k, motivo: 'você marcou como contador' }); });
+  if (ds.length) { var dt = el('details', 'mindesc'); dt.appendChild(el('summary', 'sub', 'Números descartados (' + ds.length + ')')); ds.forEach(function (x) { dt.appendChild(el('div', 'sub', minFone(x.fone) + (x.motivo ? ' · ' + x.motivo : ''))); }); box.appendChild(dt); }
+}
+function minSecao(L) { // chamado pela ficha a cada desenho; devolve o bloco ou nada
+  if (MIN.off || !L || !L.lead || L.lead.status !== 'andamento') return null; var id = L.dealId; var box = el('div', 'secao minbloco'); box.id = 'minBloco'; box.setAttribute('data-fk', 'minerar'); box.setAttribute('data-min-deal', String(id));
+  minBloco(id, box); var d = minD(id); if (!d.lido && !d.lendo) setTimeout(function () { minLer(id); }, 0); else if ((d.estado === 'fila' || d.estado === 'rodando') && !d.timer) minAgenda(id);
+  return box;
+}
+function minAtualizaTela(id) {
+  var b = document.getElementById('minBloco'); if (b && b.getAttribute('data-min-deal') === String(id)) minBloco(id, b);
+  var sl = document.querySelectorAll('.minslot[data-min-deal="' + String(id).replace(/"/g, '') + '"]'); for (var i = 0; i < sl.length; i++) minCartao(sl[i], id);
+}
+function minAtualizaTudo() { var b = document.getElementById('minBloco'); if (b && b.parentNode) b.parentNode.removeChild(b); var sl = document.querySelectorAll('.minslot'); for (var i = 0; i < sl.length; i++) sl[i].textContent = ''; }
+// ISOLAMENTO (10/12, exigência do dono #5443): qualquer erro do Minerar (exceção, resposta torta, HTML, JSON cortado, tempo esgotado) para AQUI. Nada sobe para a lista de leads nem para as outras ações; o que o SDR vê é uma frase clara e um 'Tentar de novo'.
+function minTry(nome, fn, aoFalhar) { return function () { var a = arguments; try { if (MIN.forca && MIN.forca.indexOf(nome) >= 0) throw new Error('injetado ' + nome); /* gancho só dos testes */ var r = fn.apply(this, a); if (r && typeof r.then === 'function') return r.then(null, function (e) { return minFalhou(nome, e, aoFalhar, a); }); return r; } catch (e) { return minFalhou(nome, e, aoFalhar, a); } }; }
+function minFalhou(nome, e, aoFalhar, a) { try { logFalha('min: ' + nome, e); } catch (e0) { /* o log nunca atrapalha */ } try { if (aoFalhar) return aoFalhar(a); } catch (e1) { /* sem mais nada a fazer */ } }
+function minErroBox(box) { try { box.textContent = ''; box.appendChild(el('p', 'minerro', 'Não consegui mostrar a mineração agora. Se continuar, recarregue a página.')); } catch (e) { /* ok */ } }
+(function () { // cada função do Minerar passa a rodar dentro do seu próprio try/catch (as chamadas internas usam estes nomes)
+  var vazio = function () { return ''; }; var tela = function (id) { try { minAtualizaTela(id); } catch (e) { /* ok */ } };
+  minGuardaEm = minTry('minGuardaEm', minGuardaEm); minDesliga = minTry('minDesliga', minDesliga); minParaTodos = minTry('minParaTodos', minParaTodos); minInjeta = minTry('minInjeta', minInjeta); minAplica = minTry('minAplica', minAplica); minAgenda = minTry('minAgenda', minAgenda); minTick = minTry('minTick', minTick); minDesenhaProg = minTry('minDesenhaProg', minDesenhaProg);
+  minData = minTry('minData', minData, vazio); minFone = minTry('minFone', minFone, vazio);
+  minLer = minTry('minLer', minLer, function (a) { var d = minD(a[0]); d.lendo = false; d.lido = true; d.leituraFalhou = true; tela(a[0]); });
+  minPedir = minTry('minPedir', minPedir, function (a) { var d = minD(a[0]); d.pedindo = false; d.estado = ''; d.msg = 'Não consegui pedir a mineração agora. Tente de novo.'; tela(a[0]); });
+  minUsar = minTry('minUsar', minUsar, function (a) { minD(a[0]).usar[a[1]] = { fase: 'erro', msg: 'Não consegui gravar no sistema. Nada foi alterado. Tente de novo.' }; tela(a[0]); });
+  minContador = minTry('minContador', minContador, function (a) { minD(a[0]).ctd[a[1]] = { fase: 'erro', msg: 'Não consegui marcar agora. Tente de novo.' }; tela(a[0]); });
+  minCartao = minTry('minCartao', minCartao, function (a) { try { a[0].textContent = ''; } catch (e) { /* ok */ } });
+  minBloco = minTry('minBloco', minBloco, function (a) { minErroBox(a[1]); });
+  minAtualizaTela = minTry('minAtualizaTela', minAtualizaTela);
+  var sec = minSecao; minSecao = function (L) { try { if (MIN.forca && MIN.forca.indexOf('minSecao') >= 0) throw new Error('injetado minSecao'); return sec(L); } catch (e) { minFalhou('minSecao', e); var b = el('div', 'secao minbloco'); minErroBox(b); return b; } };
+})();
 function cartaoAtrasado(g) {
   var li = el('div', 'item atrasado'); var lo = linhaOrigem(g); if (lo) li.appendChild(lo);
   empClicavel(li, g.empresa, g.dealId, g); linhaContato(li, g);
@@ -2584,7 +2777,7 @@ function reaplicarOtimista(L, lead) {
 function ocultaGrupoAtrasado(id) { var a = S.dados && S.dados.atrasadas; if (!a || !Array.isArray(a.grupos)) return; var ant = a.grupos.length; var tira = 0; a.grupos = a.grupos.filter(function (g) { if (String(g.dealId) === String(id)) { tira += Number(g.n) || 0; return false; } return true; }); if (a.grupos.length === ant) return; a.total = Math.max(0, (Number(a.total) || 0) - tira); desenharBlocos(); }
 function aplicarResposta(L, j, onde) { if (j.lead && j.lead.funil === 'closer') closerMarcaId(L.dealId); if (j.lead) L.lead = livroLead(j.lead, L.dealId, onde, j._t0); if (j.opcoes && typeof j.opcoes === 'object') { var op0 = Object.assign({}, L.opcoes); Object.keys(j.opcoes).forEach(function (k) { if (Array.isArray(j.opcoes[k]) && j.opcoes[k].length) op0[k] = j.opcoes[k]; }); L.opcoes = op0; } if (j.motivosPerda) L.motivos = j.motivosPerda; if (j.responsaveis) L.responsaveis = j.responsaveis; S.listas = { opcoes: L.opcoes, motivos: L.motivos, responsaveis: L.responsaveis }; if (Array.isArray(j.avisos)) L.avisos = j.avisos; } // guarda as listas do pop-up de Ganho: o próximo lead já abre com elas
 // 17.5 (Robert #2915): a função MINIMIZAR foi removida (a bandeja de pílulas ficava por cima do cartão no celular). Fechar o lead mantém o que foi digitado: S.L e o rascunho em sh_rasc_<id> continuam e voltam ao reabrir o mesmo lead.
-function fecharLead() { var L = S.L; $('painelLead').classList.add('hide'); try { if (/^#lead=/.test(location.hash)) { if (S.pushou) { S.pushou = false; S.ignoraPop = Date.now(); history.back(); } else history.replaceState(null, '', location.pathname + location.search); } } catch (e) { logFalha('l1255 histórico indisponível: o lead fecha do mesmo jeito', e); /* histórico indisponível: o lead fecha do mesmo jeito */ } if (L && L.opener) { try { L.opener.focus(); } catch (e) { logFalha('l1255 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } }  setTimeout(aplicaAtualizaPendente, 0); }
+function fecharLead() { var L = S.L; $('painelLead').classList.add('hide'); try { minParaTodos(); } catch (eMp) { logFalha('min: parar', eMp); } try { if (/^#lead=/.test(location.hash)) { if (S.pushou) { S.pushou = false; S.ignoraPop = Date.now(); history.back(); } else history.replaceState(null, '', location.pathname + location.search); } } catch (e) { logFalha('l1255 histórico indisponível: o lead fecha do mesmo jeito', e); /* histórico indisponível: o lead fecha do mesmo jeito */ } if (L && L.opener) { try { L.opener.focus(); } catch (e) { logFalha('l1255 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } }  setTimeout(aplicaAtualizaPendente, 0); }
 function aoMudarHash() {
   if (S.ignoraPop && Date.now() - S.ignoraPop < 800) return; // eco do history.back() que a própria página pediu ao fechar
   var m = /^#lead=(\d+)/.exec(location.hash);
@@ -2637,7 +2830,7 @@ function blocoRepasseAna(rp) {
   return bx;
 }
 function renderLead() {
-  var L = S.L; if (!L || !L.lead) return; livroTela(L, 'renderLead'); var lead = L.lead; var corpo = $('leadCorpo'); var rol = corpo.scrollTop;
+  var L = S.L; if (!L || !L.lead) return; livroTela(L, 'renderLead'); var lead = L.lead; try { minInjeta(L); } catch (eMi) { logFalha('min: injetar número', eMi); } var corpo = $('leadCorpo'); var rol = corpo.scrollTop;
   var af = document.activeElement, afSel = null, afKey = null; if (af && corpo.contains(af)) { afKey = af.getAttribute('data-fk') ? '[data-fk="' + af.getAttribute('data-fk') + '"]' : (af.id ? '#' + af.id : null); try { afSel = [af.selectionStart, af.selectionEnd]; } catch (e) { logFalha('l1268 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } } // guarda o foco para não perdê-lo quando o dado completo chega
   $('leadTitulo').textContent = corta(lead.titulo || 'Lead', 160); $('leadTitulo').title = String(lead.titulo || '').length > 160 ? String(lead.titulo).slice(0, 400) : '';
   var bar = $('leadBarra'); bar.textContent = '';
@@ -2667,6 +2860,7 @@ function renderLead() {
     if (p.principal && ac.campos && ac.contatos !== false && (lead.pessoas || []).length > 1) bx.appendChild(el('div', 'sub dica-principal', 'Contato principal: não pode ser retirado (o negócio sempre fica com ao menos 1 contato).'));
     s4.appendChild(bx);
   }); if (ac.campos && ac.contatos !== false) { var ba = el('button', 'sec trocar-contato', '+ Adicionar contato'); ba.type = 'button'; ba.setAttribute('data-fk', 'adicionar-contato'); ba.onclick = function () { adicionarContato(L, s4, ba); }; s4.appendChild(ba); } if (ac.campos && ac.contatos !== false) { var lc = el('div', 'linha-cnpj'); var cj = (lead.empresa || {}).cnpj; lc.appendChild(el('span', 'sub', cj ? 'CNPJ ' + fmtCnpj(cj) : 'Sem CNPJ cadastrado')); var bc = el('button', 'sec trocar-contato', cj ? 'Trocar CNPJ' : 'Adicionar CNPJ'); bc.type = 'button'; bc.setAttribute('data-fk', 'trocar-cnpj'); bc.onclick = function () { trocarCnpj(L); }; lc.appendChild(bc); lc.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px'; s4.appendChild(lc); } corpo.appendChild(s4);
+  var smin = null; try { smin = minSecao(L); } catch (eMs) { logFalha('min: bloco da ficha', eMs); } if (smin) corpo.appendChild(smin); // 10/12: Minerar + Contatos achados
   var pxa = proximaAcaoEl(L); if (pxa) corpo.appendChild(pxa);
   var ob = secaoOrigem(L); if (ob) corpo.appendChild(ob);
   corpo.appendChild(secaoTarefas(L)); // o que fazer agora vem logo depois de quem ligar
@@ -3883,6 +4077,7 @@ desenharTopo = seguro('desenharTopo', desenharTopo); desenharControle = seguro('
 cartao = seguro('cartao', cartao, function (it) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (it && it.empresa) || 'Item')); f.appendChild(el('div', 'pas', 'Não consegui mostrar os detalhes deste item.')); return f; });
 cartaoAtrasado = seguro('cartaoAtrasado', cartaoAtrasado, function (g) { var f = el('div', 'item'); f.appendChild(el('div', 'emp', (g && g.empresa) || 'Item')); return f; });
 window.__shTeste = { mascReais: mascReais, registrarVendaDireta: registrarVendaDireta, painelVendaDireta: painelVendaDireta, rotGanho: rotGanho, vdAtiva: vdAtiva, enviarCampos: enviarCampos, carregarLead: carregarLead, prefetchLead: prefetchLead, SDR_SLUG: SDR_SLUG, SH_P: SH_P, lsSet: lsSet, enviarAcao: enviarAcao, lerSaida: lerSaida, bgPontuar: bgPontuar, bgTokens: bgTokens, bgNorm: bgNorm, bgDestacar: bgDestacar, bgLocalItens: bgLocalItens, bgDist1: bgDist1, desenharBlocos: desenharBlocos, sair: sair, entrar: entrar, livroPoda: livroPoda, renderCardInfo: renderCardInfo, renderLead: renderLead, livroVarre: livroVarre, livroAplica: livroAplica, livroLead: livroLead, livroObserva: livroObserva, livroDoLead: livroDoLead, livroAdd: livroAdd, livroDel: livroDel, aplicarResposta: aplicarResposta, aplicarStatus: aplicarStatus, estado: function () { return S; }, planoColunas: planoColunas, closerOrdenar: closerOrdenar, closerItens: closerItens, topoAplicar: topoAplicar, topoLer: topoLer, parseVersao: parseVersao, versaoMaisNova: versaoMaisNova, reajustaColunas: reajustaColunas, fixaColuna: fixaColuna, agOc: agOc, atrasConcluida: atrasConcluida, aplicaAtrasOcultos: aplicaAtrasOcultos, atribuirAguardando: atribuirAguardando, carregarAguardando: carregarAguardando, desenharAguardando: desenharAguardando, carregar: carregar, calcDiff: calcDiff, normVal: normVal, mostrarConflitos: mostrarConflitos, enviarCampos: enviarCampos, tetoAtualiza: tetoAtualiza, leadAberto: leadAberto, aplicaAtualizaPendente: aplicaAtualizaPendente, carregarAuto: carregarAuto, aplicaAtualizaPendente: aplicaAtualizaPendente, contextoAuto: contextoAuto, mesAtualSP: mesAtualSP, nomeMes: nomeMes, decideVersao: decideVersao, verificarVersaoPagina: verificarVersaoPagina, salvarVista: salvarVista, aplicarVista: aplicarVista, ociosoMs: ociosoMs, retentaParte: retentaParte, logFalha: logFalha, falhas: function () { return FALHAS; }, estadoSync: estadoSync, desfazerSaida: desfazerSaida, atualizarSelo: atualizarSelo, semForn: semForn, hoje2Valido: hoje2Valido, hoje2Cartao: hoje2Cartao, processarSaida: processarSaida, tentarAgora: tentarAgora, buscarGeral: buscarGeral, bgValida: bgValida, opcoesAdiar: opcoesAdiar, enviarAcao: enviarAcao, versaoMaisNova: versaoMaisNova, iniciarContinuar: iniciarContinuar, continuarLaco: continuarLaco, fmtCampo: fmtCampo, fadeChips: fadeChips, REDE: REDE, lerSaida: lerSaida, processarSaida: processarSaida, reportarErro: reportarErro, aplicarStatus: aplicarStatus, hooks: { recarregar: null }, falhaDePagina: falhaDePagina, verificarVersao: verificarVersao, agoraMs: agoraMs, PAGINA_VERSAO: PAGINA_VERSAO, carregarAguardando: carregarAguardando, S: S, desenhar: desenhar, carregar: carregar, casaBusca: casaBusca, foneFmt: foneFmt, aceitar: aceitar, abrirLead: abrirLead, abrirGanho: abrirGanho, cnpjValido: cnpjValido, desenharFila: desenharFila, carregarFila: carregarFila, origemClasse: origemClasse, mascCnpj: mascCnpj, renderLead: renderLead, carregarLead: carregarLead, contextoAuto: contextoAuto, tipoContexto: tipoContexto, secaoOrigem: secaoOrigem, obsSdrPronta: obsSdrPronta, validarCampo: validarCampo, valorOrig: valorOrig, valorAtual: valorAtual, faltaAinda: faltaAinda, atualizarGanhoBtn: atualizarGanhoBtn };
+try { Object.assign(window.__shTeste, { MIN: MIN }); } catch (e) { logFalha('teste: ganchos da mineração', e); }
 try { Object.assign(window.__shTeste, { blocoDaAna: blocoDaAna, seloAna: seloAna, voltarCadencia: voltarCadencia, retomarEspera: function (a, b) { RETOMAR_ESPERA_MS = a; RETOMAR_INTERVALO_MS = b; }, blocoRepasseAna: blocoRepasseAna, partesResumo: partesResumo, resumoContem: resumoContem, limparObsAutoAna: limparObsAutoAna, atualizarGanhoBtn: atualizarGanhoBtn, motivoGanhoTexto: motivoGanhoTexto, GANHO_LENTO_MS: GANHO_LENTO_MS, REDE: REDE, faixa: faixa, gravarSaida: gravarSaida, iniciarPoll: iniciarPoll, agendar: agendar, estadoRender: estadoRender, espelhoCoord: espelhoCoord }); } catch (e) { logFalha('teste: ganchos extras', e); } // só ganchos de teste (07/12)
 (async function () {
   var t = lsGet((SH_P+'tok'));
