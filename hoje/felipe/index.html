@@ -1566,10 +1566,10 @@ async function minContador(id, fone) {
   if (j && j.ok) d.ctd[fone] = { fase: 'ok', msg: '' }; else d.ctd[fone] = { fase: 'erro', msg: 'Não consegui marcar agora. Tente de novo.' };
   minAtualizaTela(id);
 }
-var MIN_ETAPAS = [['conferindo', 'Conferindo o que já temos'], ['receita', 'Receita e sócios'], ['maps', 'Google Maps'], ['fotos', 'Fotos da fachada'], ['pronto', 'Pronto']];
+var MIN_ETAPAS = [['conferindo', 'Conferindo o que já temos'], ['receita', 'Receita e sócios'], ['maps', 'Google Maps'], ['fotos', 'Fotos da fachada'], ['guias', 'Guias e listas'], ['web', 'Busca na web'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['socios', 'Outras empresas dos sócios'], ['pronto', 'Pronto']];   // mesma ordem do servidor (minerar_pedido.js)
 function minProgresso(id) { // etapas que acendem conforme o servidor avança; sem `etapa` do servidor, barra por tempo (estimada, até 90% em ~2 min)
   var d = minD(id); var r = d.resp || {}; var final = !minEmAndamento(id) && d.fimAte > Date.now(); var tem = !!(r.etapa && d.estado !== 'fila' || (r.etapasFeitas && r.etapasFeitas.length)); var idx, pct;
-  var ets = MIN_ETAPAS.slice(); if (r.etapa === 'instagram' || (r.etapasFeitas || []).indexOf('instagram') >= 0) ets.splice(4, 0, ['instagram', 'Instagram']);
+  var ets = MIN_ETAPAS.slice();
   if (final) { idx = ets.length - 1; pct = 100; }
   else if (d.estado === 'fila' && !d.pedindo && r.posicao == null && !tem) { idx = -1; pct = 0; }
   else if (tem) { var feitas = r.etapasFeitas || []; var ia = -1; ets.forEach(function (e, i) { if (e[0] === r.etapa) ia = i; }); if (ia < 0) { feitas.forEach(function (f) { ets.forEach(function (e, i) { if (e[0] === f && i + 1 > ia) ia = Math.min(i + 1, ets.length - 2); }); }); } idx = ia < 0 ? 0 : ia; pct = Math.min(90, Math.round((idx + 0.5) / (ets.length - 1) * 90)); if (r.etapa === 'pronto') pct = 95; var set = {}; feitas.forEach(function (f) { set[f] = 1; }); r._feitas = set; }
