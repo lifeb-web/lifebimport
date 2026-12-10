@@ -10,7 +10,7 @@ const CHROME = process.env.CHROME || achaChrome();
 if (!fs.existsSync(CHROME)) { console.log("=== MINERAR (página): chromium não encontrado, teste pulado ==="); process.exit(0); }
 const { chromium } = createRequire(PW_DIR + "/")("playwright-core");
 let ok = 0, falhas = 0; const t = (n, c, x = "") => { if (c) ok++; else { falhas++; console.log("  FALHOU:", n, typeof x === "string" ? x : JSON.stringify(x).slice(0, 400)); } };
-const html = fs.readFileSync(PAGINA, "utf8");
+const html = fs.readFileSync(PAGINA, "utf8"); let htmlServ = html; const BASE = process.env.PAGINA_BASE || ""; // PAGINA_BASE: a página de antes do Minerar (commit c262b10), para provar que o cartão é idêntico
 const itens = (n, base) => Array.from({ length: n }, (_, i) => ({ dealId: base + i, funil: "outbound", empresa: "Farma Alfa " + (base + i), link: "https://beta.agendor.com.br/funnels/916712?dealId=" + (base + i), feito: false, estado: "nao_iniciado", ultimoPasso: null, dia: 1 }));
 const dados = { ok: true, dia: "2026-11-10", cota: 24, usadosHoje: 4, fila: 20, totalDia: 3, feitasDia: 0, truncado: false, liberadosHoje: [], atrasadas: { total: 0, itens: [] }, blocos: [{ id: "aberturas", titulo: "Aberturas novas", dica: "", total: 3, feitas: 0, pct: 0, itens: itens(3, 1001), progresso: true }], controle: { ligada: true, auto: 0, extras: 24, efetiva: 24, teto: null, semTeto: true, salaTeto: null, usados: 4, vagas: 20, pendentes: 0, janelaAberta: true, janelaMsg: "", cadenciaLive: true, atrasoAviso: 20 }, historico: [], filaFunis: { outbound: 20, inbound: 0 } };
 const lead = { dealId: 1001, funil: "outbound", funilNome: "SDR · Outbound", etapa: "D1 · Abertura", status: "andamento", titulo: "Farma Alfa 1001", link: "https://beta.agendor.com.br/funnels/916712?dealId=1001", origemDeal: { id: 1, nome: "Outbound" }, empresa: { id: 500, nome: "Farma Alfa", razaoSocial: "", cnpj: "", segmento: "Drogaria", campos: {}, cnpjsLojas: {}, endereco: {} }, pessoas: [{ id: 700, nome: "Marcos", cargo: "Comprador", principal: true, telefones: [{ e164: "+5562999991111", bonito: "(62) 99999-1111", whatsapp: true }] }], tarefas: [], notas: [], faltando: { empresa: [], negocio: [] }, faltandoChaves: [], completo: true, acoes: { campos: true, perdido: true, ganho: true, representante: false, tarefas: true, reabrir: false, nota: true } };
@@ -22,7 +22,7 @@ const RES_PRONTO = { ok: true, estado: "pronto", completo: true, em: Date.now(),
   { fone: "556233111234", tipo: "fixo", de: "sócio Carlos", fontes: ["Receita"], confianca: "media" },
   { fone: "5562988880000", tipo: "celular", de: "escritório", fontes: ["Instagram"], confianca: "baixa" }], socios: ["Carlos Lima"], jaTinhamos: ["5562999991111"], descartados: [{ fone: "556232220000", motivo: "número de contador" }], procurouEm: ["Receita", "Google Maps", "Fotos da fachada"], falhas: [] };
 async function servidor(ctx) {
-  await ctx.route("https://projetojlbv.com.br/**", (r) => r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html.replace('src="/logo-lifeb.png"', 'src="data:,"') }));
+  await ctx.route("https://projetojlbv.com.br/**", (r) => r.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: htmlServ.replace('src="/logo-lifeb.png"', 'src="data:,"') }));
   await ctx.route("https://gs-agendor-worker.robert131196.workers.dev/**", async (r) => {
     const rq = r.request(); const u = new URL(rq.url()); const p = u.pathname.replace(/^\/sdr-hoje/, ""); const m = rq.method();
     if (m === "OPTIONS") return r.fulfill(J({}, 204));
@@ -34,7 +34,7 @@ async function servidor(ctx) {
       const b = rq.postData() ? JSON.parse(rq.postData()) : {};
       if (p === "/minerar" && m === "POST") { mn.posts.push(b); if (mn.atrasoPost) await new Promise((x) => setTimeout(x, mn.atrasoPost)); const pr = mn.postResp; return r.fulfill(typeof pr === "function" ? pr() : JM(pr || { ok: true, estado: "fila", em: Date.now() })); }
       if (p === "/minerar" && m === "GET" && u.searchParams.get("dealId") === "0") { mn.desc = (mn.desc || 0) + 1; if (mn.descAtraso) await new Promise((x) => setTimeout(x, mn.descAtraso)); const dr = mn.descResp; return r.fulfill(typeof dr === "function" ? dr() : JM(dr || { ok: true, estado: "nenhum" })); }
-      if (p === "/minerar" && m === "GET") { mn.gets++; const g = mn.getResp; return r.fulfill(typeof g === "function" ? g() : JM(g || { ok: true, estado: "nenhum" })); }
+      if (p === "/minerar" && m === "GET") { mn.gets++; const g = mn.getResp; return r.fulfill(typeof g === "function" ? await g() : JM(g || { ok: true, estado: "nenhum" })); }
       if (p === "/minerar/usar") { mn.usarPosts.push(b); const x = mn.usarResp; return r.fulfill(typeof x === "function" ? await x() : JM(x || { ok: true })); }
       if (p === "/minerar/contador/desfazer") { mn.desfPosts.push(b); const x = mn.desfResp; return r.fulfill(typeof x === "function" ? x() : JM(x || { ok: true })); }
       if (p === "/minerar/contador") { mn.contPosts.push(b); const x = mn.contResp; return r.fulfill(typeof x === "function" ? x() : JM(x || { ok: true })); }
@@ -53,9 +53,8 @@ async function abrir({ slug = "felipe", w = 1366, h = 768, abrirFicha = true, ca
   await ctx.addInitScript((f) => { window.__minForca = f; }, forca);
   const pg = await ctx.newPage(); const erros = [], cons = []; pg.on("pageerror", (e) => erros.push(String(e && e.message || e))); pg.on("console", (c) => { if (c.type() === "error" && !/Failed to load resource/.test(c.text())) cons.push(c.text()); }); pg.on("dialog", (d) => { erros.push("dialog:" + d.message()); d.accept(); });
   await pg.goto("https://projetojlbv.com.br/hoje/" + slug + "/"); await pg.waitForSelector("#blocos .col", { timeout: 8000 });
-  await pg.evaluate((c) => { __shTeste.MIN.cadMs = c; }, cad);
-  await pg.waitForFunction(() => __shTeste.MIN.live || __shTeste.MIN.off, null, { timeout: 4000 }).catch(() => {});
-  if (abrirFicha) { await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#painelLead .secao-tarefas", { timeout: 8000 }); }
+  await pg.evaluate((c) => { if (__shTeste.MIN) __shTeste.MIN.cadMs = c; }, cad);
+  if (abrirFicha) { await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#painelLead .secao-tarefas", { timeout: 8000 }); await pg.waitForFunction(() => __shTeste.MIN.live || __shTeste.MIN.off, null, { timeout: 4000 }).catch(() => {}); await pg.waitForTimeout(150); }
   return { ctx, pg, erros, cons };
 }
 const espera = async (pg, sel, re, ms = 6000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const tx = await pg.locator(sel).first().innerText().catch(() => ""); if (re.test(tx)) return true; await new Promise((x) => setTimeout(x, 40)); } return false; };
@@ -67,7 +66,7 @@ const bloco = (pg) => pg.locator("#minBloco");
 for (const slug of ["felipe", "paulo"]) {
   const { ctx, pg, erros, cons } = await abrir({ slug });
   t(`M1 ${slug}: botão Minerar na ficha`, await pg.locator("#minBloco button[data-min=pedir]").count() === 1);
-  t(`M2 ${slug}: botão Minerar no cartão da lista`, await pg.locator(".item[data-deal='1001'] button[data-min=pedir]").count() === 1);
+  t(`M2 ${slug}: o cartão da lista NÃO tem botão (Minerar só na ficha)`, await pg.locator(".item[data-deal='1001'] button[data-min=pedir]").count() === 0 && await pg.locator("#blocos [data-min=pedir]").count() === 0);
   t(`M3 ${slug}: nenhum erro de JavaScript`, erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
 }
 // 2) clique dispara 1 POST (duplo clique não duplica); mostra "Minerando…" na hora; ao vivo: etapas, resultado sozinho
@@ -77,7 +76,7 @@ for (const slug of ["felipe", "paulo"]) {
   t("M4 'Minerando… a Bia te responde no WhatsApp em 1 a 3 minutos' aparece na hora (antes do servidor)", await espera(pg, "#minBloco", /Minerando… a Bia te responde no WhatsApp em 1 a 3 minutos/, 400));
   t("M5 o botão some enquanto minera", await pg.locator("#minBloco button[data-min=pedir]").count() === 0);
   await pausa(1200); t("M6 duplo clique = UM POST", mn.posts.length === 1 && mn.posts[0].dealId === 1001, mn.posts);
-  t("M7 cartão da lista mostra 'Minerando…' também", /Minerando/.test(await pg.locator(".item[data-deal='1001'] .minslot").innerText()));
+  t("M7 cartão da lista continua sem nada do Minerar enquanto minera", !/Minera/.test(await pg.locator(".item[data-deal='1001']").innerText()));
   t("M8 'Na fila, posição 2' quando o servidor manda posicao", /Na fila, posição 2/.test(await bloco(pg).innerText()));
   t("M9 barra de progresso e as 10 etapas do servidor na tela", await pg.locator("#minBloco .minetapas li").count() === 10 && /Conferindo o que já temos/.test(await bloco(pg).innerText()) && await pg.locator("#minBloco [role=progressbar]").count() === 1);
   await pg.screenshot({ path: PRINTS + "/01_fila_1366.png" });
@@ -100,7 +99,7 @@ for (const slug of ["felipe", "paulo"]) {
   t("M15 de quem é e fontes", /de: loja/.test(tx) && /achei em: Google Maps, fachada \(foto\)/.test(tx) && /de: sócio Carlos/.test(tx), tx);
   t("M16 link wa.me só no WhatsApp", await pg.locator("#minBloco a.minwa").count() === 1 && (await pg.locator("#minBloco a.minwa").getAttribute("href")) === "https://wa.me/556233481722");
   t("M17 sócios, já tinha, descartados, procurei em", /Sócio: Carlos Lima/.test(tx) && /Você já tinha: \(62\) 99999-1111/.test(tx) && /Números descartados \(1\)/.test(tx) && /procurei em: Receita, Google Maps, Fotos da fachada/.test(tx), tx);
-  t("M18 cartão passa a mostrar 'Minerado em dd/mm'", /^Minerado em \d\d\/\d\d$/.test((await pg.locator(".item[data-deal='1001'] .minslot").innerText()).trim()));
+  t("M18 a ficha mostra 'Minerado em dd/mm' e o cartão segue limpo", /Minerado em \d\d\/\d\d/.test(await bloco(pg).innerText()) && !/Minera/.test(await pg.locator(".item[data-deal='1001']").innerText()));
   t("M19 sem travessão nem 'Ana' no bloco", !/[—–]/.test(tx) && !/\bAna\b/.test(tx));
   await pg.screenshot({ path: PRINTS + "/03_pronto_1366.png" });
   t("M20 nenhum erro", erros.length === 0, erros); await ctx.close();
@@ -118,7 +117,7 @@ for (const slug of ["felipe", "paulo"]) {
   const { ctx, pg } = await abrir(); mn.getResp = { ok: true, estado: "nada_novo", completo: true, em: Date.now() - 2 * 86400000, procurouEm: ["Receita", "Google Maps"], falhas: [] };
   await rele(pg); await pg.waitForTimeout(600);
   const tx = await bloco(pg).innerText(); t("M23 nada_novo: texto pedido", /Nada novo além do que você já tem · minerado em \d\d\/\d\d · procurei em: Receita, Google Maps/.test(tx), tx);
-  t("M24 já minerado: não oferece pedir de novo (30 dias)", await pg.locator("#minBloco button[data-min=pedir]").count() === 0 && /Minerado em \d\d\/\d\d/.test(await pg.locator(".item[data-deal='1001'] .minslot").innerText()));
+  t("M24 já minerado: não oferece pedir de novo (30 dias)", await pg.locator("#minBloco button[data-min=pedir]").count() === 0 && /Minerado em \d\d\/\d\d/.test(await bloco(pg).innerText()));
   await pg.screenshot({ path: PRINTS + "/04_nada_novo_1366.png" }); await ctx.close();
 }
 {
@@ -130,19 +129,18 @@ for (const slug of ["felipe", "paulo"]) {
 {
   const { ctx, pg, erros, cons } = await abrir(); mn.getResp = { ok: true, estado: "desligado" };
   await rele(pg); await pg.waitForTimeout(600);
-  t("M27 desligado: esconde o botão na ficha e no cartão", await pg.locator("[data-min=pedir]").count() === 0 && await pg.locator("#minBloco").count() === 0 && await pg.locator(".minslot").count() === 0 || (await pg.locator(".minslot").evaluateAll((l) => l.every((x) => x.textContent === ""))));
+  t("M27 desligado: esconde o botão e o bloco da ficha", await pg.locator("[data-min=pedir]").count() === 0 && await pg.locator("#minBloco").count() === 0);
   t("M28 desligado sem erro", erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
 }
 // 5) rota ainda não existe: 404 esconde tudo, sem erro
 {
-  const { ctx, pg, erros, cons } = await abrir({ abrirFicha: false }); mn.rotaExiste = false;
-  t("M29 antes: botão no cartão", await pg.locator("[data-min=pedir]").count() >= 1);
-  await pg.locator(".item[data-deal='1001'] button[data-min=pedir]").click(); await pg.waitForTimeout(500);
-  t("M30 404 no POST: botões somem", await pg.locator("[data-min=pedir]").count() === 0 && (await pg.locator(".minslot").allInnerTexts()).every((x) => x === ""));
+  const { ctx, pg, erros, cons } = await abrir(); mn.rotaExiste = false;
+  t("M29 antes: botão na ficha", await pg.locator("#minBloco button[data-min=pedir]").count() === 1);
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pg.waitForTimeout(500);
+  t("M30 404 no POST: bloco e botão somem", await pg.locator("[data-min=pedir]").count() === 0 && await pg.locator("#minBloco").count() === 0);
   await rele(pg); await pg.waitForSelector("#painelLead .secao-tarefas"); await pg.waitForTimeout(300);
   t("M31 ficha sem o bloco", await pg.locator("#minBloco").count() === 0);
   t("M32 404 sem erro de JavaScript nem console.error da página", erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
-  const c2 = await abrir({ abrirFicha: false }); await c2.ctx.close();
 }
 { // 404 já na leitura ao abrir a ficha
   const { ctx, pg, erros, cons } = await abrir({ abrirFicha: false }); mn.rotaExiste = false;
@@ -238,9 +236,9 @@ for (const [nome, resp] of Object.entries(corpos)) {
   await pg.evaluate(() => { __shTeste.MIN.forca = "minPedir,minUsar,minContador,minAtualizaTela,minDesenhaProg"; });
   await hojeSegueOk(pg, "X", erros, cons); await ctx.close();
 }
-{ // exceção ao desenhar os cartões da lista (já no primeiro desenho da página)
-  const { ctx, pg, erros, cons } = await abrir({ abrirFicha: false, forca: "minCartao" });
-  t("X3 exceção no cartão: lista desenhada inteira, sem botão Minerar, sem erro", await pg.locator("#blocos .item").count() >= 3 && await pg.locator("[data-min=pedir]").count() === 0);
+{ // exceção na descoberta do modo ao abrir a ficha
+  const { ctx, pg, erros, cons } = await abrir({ forca: "minDescobre,minMostraTudo" });
+  t("X3 exceção na descoberta: ficha abre inteira, sem bloco, lista intacta, sem erro", await pg.locator("#painelLead .secao-tarefas").count() === 1 && await pg.locator("#minBloco").count() === 0 && await pg.locator("#blocos .item").count() >= 3);
   await hojeSegueOk(pg, "X3", erros, cons); await ctx.close();
 }
 // 11) gravar: número aparece na ficha na hora e resiste a leitura atrasada do lead; falha tem Tentar de novo
@@ -266,19 +264,21 @@ const FONE1 = "556233481722"; const lerFicha = (pg) => pg.locator("#painelLead .
   const pg = await ctx.newPage(); const erros = []; pg.on("pageerror", (e) => erros.push(String(e.message)));
   await pg.goto("https://projetojlbv.com.br/hoje/felipe/"); await pg.waitForSelector("#blocos .item", { timeout: 8000 });
   t("S1 antes de saber o modo, nenhum botão Minerar (nada pisca)", await pg.locator("[data-min=pedir]").count() === 0);
-  await pg.waitForSelector("[data-min=pedir]", { timeout: 4000 }); t("S2 modo live: o botão aparece no cartão e sem recarregar", await pg.locator(".item [data-min=pedir]").count() >= 3);
+  await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#painelLead .secao-tarefas"); await pg.waitForTimeout(150);
+  t("S1b ficha aberta antes de saber o modo: sem botão e sem bloco", await pg.locator("[data-min=pedir]").count() === 0 && await pg.locator("#minBloco").count() === 0);
+  await pg.waitForSelector("#minBloco [data-min=pedir]", { timeout: 4000 }); t("S2 modo live: o botão aparece na ficha sozinho, sem recarregar", await pg.locator("#minBloco [data-min=pedir]").count() === 1 && await pg.locator("#blocos [data-min=pedir]").count() === 0);
   await pg.waitForTimeout(400); t("S3 UMA só chamada leve de descoberta", mn.desc === 1, mn.desc); t("S3b sem erro", erros.length === 0, erros); await ctx.close(); mn.descAtraso = 0;
 }
 for (const modo of ["sombra", "off"]) {
   const { ctx, pg, erros, cons } = await abrir({ modo, abrirFicha: false }); await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#painelLead .secao-tarefas"); await pg.waitForTimeout(400);
-  t(`S4 modo ${modo}: esconde botão e bloco (cartão e ficha)`, await pg.locator("[data-min=pedir]").count() === 0 && await pg.locator("#minBloco").count() === 0 && (await pg.locator(".minslot").allInnerTexts()).every((x) => x === ""));
+  t(`S4 modo ${modo}: esconde botão e bloco (cartão e ficha)`, await pg.locator("[data-min=pedir]").count() === 0 && await pg.locator("#minBloco").count() === 0 );
   t(`S5 modo ${modo}: nenhuma chamada além da descoberta, e lembra por 10 min`, mn.posts.length === 0 && mn.gets === 0 && mn.desc === 1 && await pg.evaluate(() => !!localStorage.getItem("sh_min_off")), [mn.posts, mn.gets, mn.desc]);
   if (modo === "sombra") await pg.screenshot({ path: PRINTS + "/11_sombra_escondido.png" });
-  await pg.reload(); await pg.waitForSelector("#blocos .item"); await pg.waitForTimeout(400); t(`S6 modo ${modo}: depois de recarregar, sem nova chamada (lembrou)`, mn.desc === 1 && await pg.locator("[data-min=pedir]").count() === 0, mn.desc);
+  await pg.reload(); await pg.waitForSelector("#blocos .item"); await rele(pg); await pg.waitForSelector("#painelLead .secao-tarefas"); await pg.waitForTimeout(400); t(`S6 modo ${modo}: depois de recarregar, sem nova chamada (lembrou)`, mn.desc === 1 && await pg.locator("[data-min=pedir]").count() === 0, mn.desc);
   t(`S7 modo ${modo}: zero erro`, erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
 }
 { // 404 na descoberta
-  const { ctx, pg, erros, cons } = await abrir({ rota: false, abrirFicha: false }); t("S8 rota inexistente: tudo escondido, sem erro", await pg.locator("[data-min=pedir]").count() === 0 && erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
+  const { ctx, pg, erros, cons } = await abrir({ rota: false }); t("S8 rota inexistente: tudo escondido, sem erro", await pg.locator("[data-min=pedir]").count() === 0 && await pg.locator("#minBloco").count() === 0 && erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
 }
 { // sombra aparece só depois (resposta do pedido) -> some
   const { ctx, pg, erros } = await abrir(); mn.postResp = { ok: true, estado: "fila", em: Date.now(), emTeste: true, modo: "sombra" }; await pg.locator("#minBloco button[data-min=pedir]").click(); await pg.waitForTimeout(500);
@@ -335,12 +335,12 @@ const temTentar = (pg) => pg.locator("#minBloco .mincont").first().getByRole("bu
 }
 // I4 completo / forcar
 {
-  let c = await abrirPronto({ completo: false }); t("K1 completo:false: não trava; mostra 'Minerar de novo'", await c.pg.locator("#minBloco button[data-min=pedir]").count() === 1 && /Minerar de novo/.test(await bloco(c.pg).innerText()) && /Minerar de novo/.test(await c.pg.locator(".item[data-deal='1001'] .minslot").innerText()));
+  let c = await abrirPronto({ completo: false }); t("K1 completo:false: não trava; mostra 'Minerar de novo'", await c.pg.locator("#minBloco button[data-min=pedir]").count() === 1 && /Minerar de novo/.test(await bloco(c.pg).innerText()));
   await c.pg.locator("#minBloco button[data-min=pedir]").click(); await c.pg.waitForTimeout(300); t("K2 o pedido de novo envia forcar:true", mn.posts.length === 1 && mn.posts[0].forcar === true, mn.posts); await c.ctx.close();
   c = await abrirPronto({ completo: true }); t("K3 completo:true: trava (sem botão, 'Minerado em dd/mm')", await c.pg.locator("#minBloco button[data-min=pedir]").count() === 0); await c.ctx.close();
   c = await abrir(); await c.pg.locator("#minBloco button[data-min=pedir]").click(); await c.pg.waitForTimeout(200); t("K4 primeira mineração: sem forcar", mn.posts[0].forcar === undefined, mn.posts); await c.ctx.close();
-  { // cartão depois de recarregar usa o que ficou no aparelho: só trava se foi completo
-    for (const [comp, esp] of [[true, 0], [false, 1]]) { c = await abrirPronto({ completo: comp }); await c.pg.reload(); await c.pg.waitForSelector("#blocos .item"); await c.pg.waitForSelector(".minslot [data-min=pedir], .minslot .minmarca", { timeout: 4000 }); const n = await c.pg.locator(".item[data-deal='1001'] [data-min=pedir]").count(); t(`K5 cartão após recarregar (completo=${comp}): ${esp ? "oferece de novo" : "trava"}`, n === esp, n); await c.ctx.close(); }
+  { // depois de recarregar, a ficha usa o que ficou no aparelho enquanto o servidor ainda não respondeu: só trava se foi completo
+    for (const [comp, esp] of [[true, 0], [false, 1]]) { c = await abrirPronto({ completo: comp }); await c.pg.reload(); await c.pg.waitForSelector("#blocos .item"); mn.getResp = async () => { await pausa(1500); return JM({ ...RES_PRONTO, completo: comp }); }; await rele(c.pg); await c.pg.waitForSelector("#minBloco"); await c.pg.waitForTimeout(300); const n = await c.pg.locator("#minBloco [data-min=pedir]").count(); t(`K5 ficha após recarregar, antes da resposta (completo=${comp}): ${esp ? "oferece de novo" : "trava"}`, n === esp, n); await c.ctx.close(); }
   }
 }
 // I5 contatos aparecem enquanto ainda confere
@@ -353,5 +353,32 @@ const temTentar = (pg) => pg.locator("#minBloco .mincont").first().getByRole("bu
   const { ctx, pg } = await abrirPronto({ avisoErro: "whatsapp 131049", falhas: [{ fonte: "Receita", erro: "login_required" }, { fonte: "Instagram", erro: "bloqueado_429" }, { fonte: "Maps", erro: "so_busca_web" }, { fonte: "Web", erro: "TypeError: x is undefined" }, { fonte: "Guias", erro: "fetch timeout" }] });
   const tx = await bloco(pg).innerText(); t("F1 avisoErro discreto, sem texto técnico", /Não consegui te avisar no WhatsApp; o resultado está aqui\./.test(tx) && !/131049/.test(tx));
   t("F2 falhas em texto humano", /Receita pediu login/.test(tx) && /Instagram bloqueou a consulta/.test(tx) && /Google Maps não abriu/.test(tx) && /Web não respondeu/.test(tx) && /Guias demorou demais/.test(tx) && !/so_busca_web|TypeError|bloqueado_429|login_required/.test(tx), tx); await ctx.close();
+}
+
+// 13) CARTÃO LIMPO (decisão #5461): o Minerar vive só na ficha; o cartão da lista não tem nada dele em nenhum estado
+{
+  const estados = [["nenhum", { ok: true, estado: "nenhum" }], ["fila", { ok: true, estado: "fila", em: Date.now(), posicao: 1 }], ["rodando", { ok: true, estado: "rodando", em: Date.now(), etapa: "maps", etapasFeitas: ["conferindo", "receita"] }], ["pronto", RES_PRONTO], ["nada_novo", { ok: true, estado: "nada_novo", completo: true, em: Date.now() }], ["erro", { ok: true, estado: "erro", em: Date.now(), falhas: [{ fonte: "Receita", erro: "timeout" }] }]];
+  const cards = (pg) => pg.evaluate(() => [...document.querySelectorAll("#blocos .item")].filter((c) => c.getAttribute("data-deal") !== "1001").map((c) => c.outerHTML));
+  const limpo = (pg) => pg.evaluate(() => { const b = document.getElementById("blocos"); return !/minera|minslot|mincartao|data-min/i.test(b.innerHTML); });
+  let refBase = null;
+  if (BASE) { htmlServ = fs.readFileSync(BASE, "utf8"); const c = await abrir({ abrirFicha: false }); refBase = await cards(c.pg); await c.ctx.close(); htmlServ = html; }
+  const { ctx, pg, erros, cons } = await abrir(); let ok1 = true, ok2 = true, ok3 = true; const refNova = await cards(pg);
+  if (refBase) t("N0 os cartões são IDÊNTICOS aos da página de antes do Minerar", JSON.stringify(refBase) === JSON.stringify(refNova), [refBase.length, refNova.length]);
+  for (const [nome, resp] of estados) { mn.getResp = resp; await rele(pg); await pg.waitForTimeout(450); ok1 = ok1 && await limpo(pg); ok2 = ok2 && JSON.stringify(await cards(pg)) === JSON.stringify(refNova); ok3 = ok3 && !/Minera/.test(await pg.locator(".item[data-deal='1001']").innerText()); if (!ok1 || !ok2 || !ok3) console.log("  cartão sujo no estado", nome); }
+  t("N1 cartões sem nenhum traço do Minerar em todos os estados (nenhum, fila, rodando, pronto, nada_novo, erro)", ok1 && ok2 && ok3, [ok1, ok2, ok3]);
+  mn.postResp = null; mn.getResp = null; await pg.evaluate(() => { document.getElementById("painelLead").classList.add("hide"); }); t("N2 ficha fechada: lista segue sem Minerar", await limpo(pg));
+  await ctx.close();
+  for (const modo of ["sombra", "off"]) { const c = await abrir({ modo }); t(`N3 modo ${modo}: cartões limpos`, await limpo(c.pg) && c.erros.length === 0, c.erros); await c.ctx.close(); }
+  const c = await abrir({ rota: false }); t("N4 rota inexistente: cartões limpos", await limpo(c.pg)); await c.ctx.close();
+}
+// 14) prints finais da ficha (pronto, rodando, usado, contador, nada novo) em 1366
+{
+  const sh = async (nome, resp, acao) => { const { ctx, pg } = await abrir(); mn.getResp = resp; await rele(pg); await espera(pg, "#minBloco", /Contatos achados/, 3000); await pg.waitForTimeout(500); if (acao) await acao(pg); await pg.locator("#minBloco").scrollIntoViewIfNeeded(); await pg.screenshot({ path: `${PRINTS}/ficha_${nome}.png` }); await ctx.close(); };
+  await sh("pronto", RES_PRONTO);
+  await sh("rodando", { ok: true, estado: "rodando", em: Date.now(), etapa: "web", etapasFeitas: ["conferindo", "receita", "maps", "fotos", "guias"], contatos: RES_PRONTO.contatos.slice(0, 1) });
+  await sh("usado", { ...RES_PRONTO, usado: { fone: FONE1, campo: "celular", em: Date.now() } });
+  await sh("contador", RES_PRONTO, async (pg) => { await pg.locator("#minBloco .mincont").nth(1).locator("button[data-min=contador]").click(); await pg.waitForTimeout(400); });
+  await sh("nada_novo", { ok: true, estado: "nada_novo", completo: true, em: Date.now() - 2 * 86400000, procurouEm: ["Receita", "Google Maps", "Guias e listas"] });
+  await sh("erro", { ok: true, estado: "erro", em: Date.now(), falhas: [{ fonte: "Receita", erro: "login_required" }, { fonte: "Maps", erro: "so_busca_web" }] });
 }
 await browser.close(); console.log(`\n=== HOJE MINERAR: ${ok} passou / ${falhas} falhou. Prints em ${PRINTS} ===`); process.exit(falhas ? 1 : 0);

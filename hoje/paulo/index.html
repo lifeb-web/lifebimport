@@ -302,15 +302,13 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 /* (antiga faixa grande do mês, removida) */
 /* painel do lead */
 /* 10/12: mineração sob pedido */
-.minslot{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-right:auto}
-.item .acoes button.mincartao{min-height:26px;padding:1px 10px;font-size:13px;border-radius:7px}
 .minmarca{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.minmarca.andando{color:var(--purple);font-weight:700}.minmarca.erro,.minerro{color:var(--red);font-size:13px;font-weight:600;overflow-wrap:anywhere}
 #painelLead .minbloco .mincab{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}#painelLead .minbloco .mincab h3{margin:0}
 .minandando{color:var(--purple);font-weight:700}
 .minbarra{height:8px;border-radius:6px;background:var(--track);overflow:hidden;margin:6px 0}.minbarra-f{height:100%;background:var(--purple-bt);transition:width .6s ease}
 .minetapas{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:4px 0 2px}.minetapas li{color:var(--muted)}.minetapas li::before{content:"\25CB  "}.minetapas li.feita{color:var(--green);font-weight:700}.minetapas li.feita::before{content:"\2713  "}.minetapas li.atual{color:var(--purple);font-weight:800}.minetapas li.atual::before{content:"\25CF  "}
 .mincont{border-top:1px solid var(--border);padding:8px 0;display:flex;flex-direction:column;gap:4px}.mintopo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minfone{font-size:16px}
-.minsel{font-size:12px;font-weight:800;padding:1px 8px;border-radius:9px;border:1px solid var(--border)}.minsel.alta{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.minsel.media{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minsel.baixa{background:var(--track);color:var(--muted)}
+.minsel{font-size:13px;font-weight:800;padding:1px 8px;border-radius:9px;border:1px solid var(--border)}.minsel.alta{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.minsel.media{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minsel.baixa{background:var(--track);color:var(--muted)}
 .mintipo{font-size:13px;color:var(--muted)}.minwa{font-size:13px;font-weight:700;color:var(--purple)}
 .minacoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minacoes button{min-height:30px;font-size:13px;padding:3px 12px}.minpergunta{font-size:13px;font-weight:700}.minok{font-size:13px;font-weight:800;color:var(--green)}
 .mindesc summary{cursor:pointer}
@@ -1443,7 +1441,6 @@ function acoesCartao(li, dealId, link, aoAbrirAgendor, item) {
   var ac = el('div', 'acoes');
   if (dealId != null) { var ab = el('button', 'abrir', 'Abrir'); ab.type = 'button'; ab.setAttribute('aria-label', 'Abrir o lead completo'); ab.onclick = function () { abrirLead(dealId, ab, item); }; ligaPrefetch(ab, dealId); ac.appendChild(ab); }
   // Hoje 2.0: o cartão da lista NÃO tem mais atalho para o CRM (um único item discreto "Ver no CRM" no lead aberto); abrir pelo 'Abrir' já marca "Você abriu às".
-  if (dealId != null && !MIN.off) { try { if (!MIN.live) setTimeout(minDescobre, 0); var ms = el('span', 'minslot'); ms.setAttribute('data-min-deal', String(dealId)); minCartao(ms, dealId); ac.insertBefore(ms, ac.firstChild); } catch (eMc) { logFalha('min: cartão', eMc); } } // 10/12: mineração sob pedido
   li.appendChild(ac);
 }
 function empClicavel(li, nome, dealId, item) { var e = el('div', 'emp' + (dealId != null ? ' clic' : ''), corta(nome, 120)); if (String(nome).length > 120) e.title = String(nome).slice(0, 400); if (dealId != null) { li.setAttribute('data-deal', String(dealId)); ligaPrefetch(e, dealId); e.onclick = function () { abrirLead(dealId, e, item); }; } li.appendChild(e); }
@@ -1486,7 +1483,7 @@ function cartao(it, opts) {
   return li;
 }
 // ---------- 10/12/2026: MINERAÇÃO SOB PEDIDO (botão "Minerar" no cartão e na ficha; bloco "Contatos achados") ----------
-// O SDR pede uma busca mais funda de UM lead. POST /minerar {dealId} responde na hora; a Bia avisa no WhatsApp; a ficha consulta GET /minerar?dealId= a cada ~10 s (até 5 min, e só com a ficha aberta).
+// SÓ NA FICHA do lead (decisão do dono #5461: o cartão da lista não tem espaço e não mostra nada do Minerar). O SDR pede uma busca mais funda de UM lead. POST /minerar {dealId} responde na hora; a Bia avisa no WhatsApp; a ficha consulta GET /minerar?dealId= a cada ~10 s (até 5 min, e só com a ficha aberta).
 // Tudo que o SDR faz vale na hora do nosso lado (estado em MIN.d, separado do que o servidor devolve): uma leitura atrasada nunca desfaz "gravado no sistema", "é contador" nem volta de 'pronto' para 'fila'.
 // Os textos dizem 'no sistema' (a página nunca mostra o nome do CRM: semForn).
 // Rota ainda não existe (404) ou chave desligada: o botão some em todo lugar, sem aviso de erro.
@@ -1511,7 +1508,7 @@ async function minDescobre() { // UMA chamada leve no carregamento: o servidor d
   if (!j || !j.ok) return; // sem resposta boa: segue escondido e tenta de novo daqui a 30 s
   if (j.modo === 'live' && j.emTeste !== true && j.estado !== 'desligado') { MIN.live = true; lsSet(SH_P + 'min_live', String(Date.now())); minMostraTudo(); } else minDesliga();
 }
-function minMostraTudo() { var sl = document.querySelectorAll('.minslot'); for (var i = 0; i < sl.length; i++) { var id = sl[i].getAttribute('data-min-deal'); if (id) minCartao(sl[i], id); } try { if (S.L && S.L.lead && !$('painelLead').classList.contains('hide')) renderLead(); } catch (e) { logFalha('min: mostrar ficha', e); } }
+function minMostraTudo() { try { if (S.L && S.L.lead && !$('painelLead').classList.contains('hide')) renderLead(); } catch (e) { logFalha('min: mostrar ficha', e); } }
 function minGuardaEm(id, em, completo) { if (!em) return; MIN.mapa[id] = { e: em, c: completo === true ? 1 : 0 }; var ks = Object.keys(MIN.mapa); if (ks.length > 150) ks.sort(function (a, b) { return (MIN.mapa[a].e || 0) - (MIN.mapa[b].e || 0); }).slice(0, ks.length - 150).forEach(function (k) { delete MIN.mapa[k]; }); lsSet(SH_P + 'min', JSON.stringify(MIN.mapa)); }
 function minEmDe(id) { var d = MIN.d[id]; var m = MIN.mapa[id]; return (d && d.em) || (m && typeof m === 'object' ? m.e : 0) || 0; }
 function minRecente(id) { var em = minEmDe(id); return !!em && Date.now() - em < 30 * 86400000; }
@@ -1625,13 +1622,6 @@ function minDesenhaProg(id, box) {
 function minTick(id) { var d = minD(id); if (d.tick) return; d.tick = setInterval(function () { var b = document.getElementById('minProg'); if (!minFichaAberta(id) || !minEmAndamento(id) || !b) { clearInterval(d.tick); d.tick = null; return; } if ((d.resp || {}).etapa) return; minDesenhaProg(id, b); }, 1000); }
 function minBtn(id, cls) { var d = minD(id); var nova = minEmDe(id) > 0 && !d.msg; var b = el('button', 'sec minbtn ' + (cls || ''), d.msg ? 'Tentar de novo' : (d.estado === 'erro' || nova) ? '🔎 Minerar de novo' : '🔎 Minerar'); b.type = 'button'; b.setAttribute('data-min', 'pedir'); b.title = 'Pede uma busca mais funda dos contatos deste lead. A Bia te responde no WhatsApp.'; b.onclick = function (ev) { if (ev) ev.stopPropagation(); minPedir(id); }; return b; }
 function minEmAndamento(id) { var d = minD(id); return d.pedindo || d.estado === 'fila' || d.estado === 'rodando'; }
-function minCartao(slot, id) { // pedaço do cartão da lista: botão, ou "Minerando…", ou "Minerado em dd/mm"
-  slot.textContent = ''; if (MIN.off || !MIN.live) return; var d = minD(id);
-  if (minEmAndamento(id)) { slot.appendChild(el('span', 'minmarca andando', 'Minerando… a Bia te responde no WhatsApp')); return; }
-  if (minTravado(id)) { slot.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id)))); return; }
-  slot.appendChild(minBtn(id, 'mincartao'));
-  if (d.msg) slot.appendChild(el('span', 'minmarca erro', d.msg));
-}
 function minLinhaContato(id, c, d) {
   var li = el('div', 'mincont'); var conf = /^(alta|media|baixa)$/.test(c.confianca) ? c.confianca : 'baixa';
   var topo = el('div', 'mintopo'); topo.appendChild(el('strong', 'minfone', minFone(c.fone)));
@@ -1703,9 +1693,8 @@ function minSecao(L) { // chamado pela ficha a cada desenho; devolve o bloco ou 
 }
 function minAtualizaTela(id) {
   var b = document.getElementById('minBloco'); if (b && b.getAttribute('data-min-deal') === String(id)) minBloco(id, b);
-  var sl = document.querySelectorAll('.minslot[data-min-deal="' + String(id).replace(/"/g, '') + '"]'); for (var i = 0; i < sl.length; i++) minCartao(sl[i], id);
 }
-function minAtualizaTudo() { var b = document.getElementById('minBloco'); if (b && b.parentNode) b.parentNode.removeChild(b); var sl = document.querySelectorAll('.minslot'); for (var i = 0; i < sl.length; i++) sl[i].textContent = ''; }
+function minAtualizaTudo() { var b = document.getElementById('minBloco'); if (b && b.parentNode) b.parentNode.removeChild(b); }
 // ISOLAMENTO (10/12, exigência do dono #5443): qualquer erro do Minerar (exceção, resposta torta, HTML, JSON cortado, tempo esgotado) para AQUI. Nada sobe para a lista de leads nem para as outras ações; o que o SDR vê é uma frase clara e um 'Tentar de novo'.
 function minTry(nome, fn, aoFalhar) { return function () { var a = arguments; try { if (MIN.forca && MIN.forca.indexOf(nome) >= 0) throw new Error('injetado ' + nome); /* gancho só dos testes */ var r = fn.apply(this, a); if (r && typeof r.then === 'function') return r.then(null, function (e) { return minFalhou(nome, e, aoFalhar, a); }); return r; } catch (e) { return minFalhou(nome, e, aoFalhar, a); } }; }
 function minFalhou(nome, e, aoFalhar, a) { try { logFalha('min: ' + nome, e); } catch (e0) { /* o log nunca atrapalha */ } try { if (aoFalhar) return aoFalhar(a); } catch (e1) { /* sem mais nada a fazer */ } }
@@ -1719,7 +1708,6 @@ function minErroBox(box) { try { box.textContent = ''; box.appendChild(el('p', '
   minUsar = minTry('minUsar', minUsar, function (a) { minD(a[0]).usar[a[1]] = { fase: 'erro', msg: 'Não consegui gravar no sistema. Confira o telefone do lead antes de tentar de novo.', retenta: true }; tela(a[0]); });
   minContador = minTry('minContador', minContador, function (a) { minD(a[0]).ctd[a[1]] = { fase: 'erro', msg: 'Não consegui marcar agora. Tente de novo.' }; tela(a[0]); });
   minDesfazer = minTry('minDesfazer', minDesfazer, function (a) { var c = minD(a[0]).ctd[a[1]]; if (c) { c.fase = 'ok'; c.erroDesf = true; c.msg = 'Não consegui desfazer agora. Tente de novo.'; } tela(a[0]); });
-  minCartao = minTry('minCartao', minCartao, function (a) { try { a[0].textContent = ''; } catch (e) { /* ok */ } });
   minBloco = minTry('minBloco', minBloco, function (a) { minErroBox(a[1]); });
   minAtualizaTela = minTry('minAtualizaTela', minAtualizaTela);
   var sec = minSecao; minSecao = function (L) { try { if (MIN.forca && MIN.forca.indexOf('minSecao') >= 0) throw new Error('injetado minSecao'); return sec(L); } catch (e) { minFalhou('minSecao', e); var b = el('div', 'secao minbloco'); minErroBox(b); return b; } };
