@@ -309,6 +309,8 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 .minetapas{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:4px 0 2px}.minetapas li{color:var(--muted)}.minetapas li::before{content:"\25CB  "}.minetapas li.feita{color:var(--green);font-weight:700}.minetapas li.feita::before{content:"\2713  "}.minetapas li.atual{color:var(--purple);font-weight:800}.minetapas li.atual::before{content:"\25CF  "}
 .mincont{border-top:1px solid var(--border);padding:8px 0;display:flex;flex-direction:column;gap:4px}.mintopo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minfone{font-size:16px}
 .minsel{font-size:13px;font-weight:800;padding:1px 8px;border-radius:9px;border:1px solid var(--border)}.minsel.alta{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.minsel.media{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minsel.baixa{background:var(--track);color:var(--muted)}
+.mincont,.mincont *,.minbloco p,.minbloco .sub,.mincontado{min-width:0;overflow-wrap:anywhere}
+.mincontado{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:2px 0}
 .mintipo{font-size:13px;color:var(--muted)}.minwa{font-size:13px;font-weight:700;color:var(--purple)}
 .minacoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minacoes button{min-height:30px;font-size:13px;padding:3px 12px}.minpergunta{font-size:13px;font-weight:700}.minok{font-size:13px;font-weight:800;color:var(--green)}
 .mindesc summary{cursor:pointer}
@@ -1487,7 +1489,7 @@ function cartao(it, opts) {
 // Tudo que o SDR faz vale na hora do nosso lado (estado em MIN.d, separado do que o servidor devolve): uma leitura atrasada nunca desfaz "gravado no sistema", "é contador" nem volta de 'pronto' para 'fila'.
 // Os textos dizem 'no sistema' (a página nunca mostra o nome do CRM: semForn).
 // Rota ainda não existe (404) ou chave desligada: o botão some em todo lugar, sem aviso de erro.
-var MIN = { off: false, live: false, desc: 0, d: {}, cadMs: 10000, maxMs: 300000, tmo: 20000, forca: String(window.__minForca || '') }; // tmo: teto de espera de cada pedido (nada fica 'girando' para sempre)
+var MIN = { off: false, live: false, desc: 0, d: {}, cadMs: Number(window.__minCad) || 10000, maxMs: 300000, tmo: 20000, forca: String(window.__minForca || '') }; // tmo: teto de espera de cada pedido (nada fica 'girando' para sempre)
 try { MIN.mapa = JSON.parse(lsGet(SH_P + 'min') || '{}') || {}; } catch (e) { MIN.mapa = {}; }
 try { var moff = Number(lsGet(SH_P + 'min_off') || 0); if (moff && Date.now() - moff < 600000) MIN.off = true; var mlv = Number(lsGet(SH_P + 'min_live') || 0); if (!MIN.off && mlv && Date.now() - mlv < 600000) MIN.live = true; } catch (e) { logFalha('min: chave off', e); }
 function minD(id) { return MIN.d[id] || (MIN.d[id] = { estado: '', em: 0, resp: null, pedindo: false, lendo: false, lido: false, ini: 0, timer: null, demora: false, msg: '', usar: {}, conf: '', ctd: {}, conferindo: false }); }
@@ -1533,7 +1535,7 @@ function minAplica(id, j) { // junta a resposta do servidor ao estado local, sem
   if (!/^(fila|rodando|pronto|nada_novo|erro)$/.test(est)) return; // vazio ou 'nenhum': o servidor não tem pedido para este lead
   var rank = { fila: 1, rodando: 2, pronto: 3, nada_novo: 3, erro: 3 }; var em = Number(j.em) || 0;
   if (d.estado && rank[est] < rank[d.estado] && em <= (d.em || 0)) return; // leitura atrasada: ignora
-  d.estado = est; if (em) d.em = em; d.resp = j; minGuardaEm(id, d.em || em, j.completo); minReconcilia(id, j);
+  d.estado = est; if (em) d.em = em; d.resp = j; if ((est === 'fila' || est === 'rodando') && em && !d.ini) d.ini = Math.min(em, Date.now()); minGuardaEm(id, d.em || em, j.completo); minReconcilia(id, j);
 }
 function minReconcilia(id, j) { // o que o servidor confirma sobre a gravação de um número (nunca desfaz um 'gravado')
   var d = minD(id);
@@ -1542,13 +1544,13 @@ function minReconcilia(id, j) { // o que o servidor confirma sobre a gravação 
   if (!j.usarPendente) { var pend = Object.keys(d.usar).some(function (f) { return d.usar[f].fase === 'pend'; }); if (!pend) d.conferindo = false; }
 }
 function minPrecisaConferir(id) { var d = minD(id); return d.conferindo || !!(d.resp && d.resp.usarPendente); }
-function minPoll(id) { var d = minD(id); return d.estado === 'fila' || d.estado === 'rodando' || minPrecisaConferir(id); }
+function minPoll(id) { var d = minD(id); return d.estado === 'fila' || d.estado === 'rodando' || minPrecisaConferir(id) || (d.leituraFalhou && !d.estado); }
 async function minLer(id) {
   var d = minD(id); if (d.lendo || MIN.off) return; d.lendo = true; var j;
   try { j = await api('/minerar?dealId=' + encodeURIComponent(id), null, null, null, { timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: ler', e); j = { _status: 0 }; }
   d.lendo = false; d.lido = true; if (MIN.off) return; var antes = d.estado;
   if (j && (j._status === 404 || j._status === 405)) { minDesliga(); return; }
-  d.leituraFalhou = !(j && j.ok); // 'Não consegui atualizar agora' enquanto tenta de novo; some ao primeiro sucesso
+  d.leituraFalhou = !(j && j.ok); if (d.leituraFalhou && !d.ini) d.ini = Date.now(); // 'Não consegui atualizar agora' enquanto tenta de novo; some ao primeiro sucesso
   if (j && j.ok) minAplica(id, j);
   if (MIN.off) return;
   if ((antes === 'fila' || antes === 'rodando') && (d.estado === 'pronto' || d.estado === 'nada_novo' || d.estado === 'erro') && minFichaAberta(id)) { d.fimAte = Date.now() + 900; setTimeout(function () { minAtualizaTela(id); }, 950); } // a barra completa antes de mostrar o resultado
@@ -1580,12 +1582,14 @@ async function minUsar(id, fone) {
   var j; try { j = await api('/minerar/usar', { dealId: id, fone: fone }, null, null, { uma: true, timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: usar', e); j = { _status: 0 }; }
   j = j && typeof j === 'object' ? j : { _status: 0 }; var st = j._status || 0; var msg = minMsg(j); var er = typeof j.erro === 'string' ? j.erro : '';
   var pend = function (m) { d.usar[fone] = { fase: 'pend', msg: m }; d.conferindo = true; d.ini = Date.now(); };
-  if (j.ok === true && !j.agendado) { d.usar[fone] = { fase: 'ok', msg: '' }; var cg = ((d.resp || {}).contatos || []).filter(function (x) { return x && x.fone === fone; })[0]; d.gravados = d.gravados || {}; d.gravados[fone] = { tipo: cg ? cg.tipo : '' }; try { if (minFichaAberta(id)) renderLead(); } catch (eR) { logFalha('min: ficha após gravar', eR); } }
+  if (j.ok === true && !j.agendado) { d.usar[fone] = { fase: 'ok', msg: '', restaurado: j.restaurado === true }; var cg = ((d.resp || {}).contatos || []).filter(function (x) { return x && x.fone === fone; })[0]; d.gravados = d.gravados || {}; d.gravados[fone] = { tipo: cg ? cg.tipo : '' }; try { if (minFichaAberta(id)) renderLead(); } catch (eR) { logFalha('min: ficha após gravar', eR); } }
+  else if (er === 'kv_indisponivel' || (st === 503 && er !== 'ocupado')) pend(msg || 'O sistema está ocupado; a Bia tenta de novo sozinha e avisa aqui.'); // 503: retentável, quem tenta de novo é a Bia
+  else if (j.agendado === true && er === 'agendor_ocupado') pend(msg || 'O sistema está ocupado; a Bia tenta de novo sozinha e avisa aqui.');
   else if (j.agendado === true || er === 'nao_confirmou') pend(msg || 'Vou conferir sozinha; atualizo aqui.');
   else if (st === 0 || j._quebrado || (st >= 500 && !msg)) pend('Não tive confirmação. Vou conferir sozinha; atualizo aqui.');
   else {
-    var sem = er === 'numero_de_contador' || er === 'em_teste' || er === 'cadastro_mudou'; var antes = sem || er === 'ocupado' || er === 'agendor_ocupado' || st === 429;
-    var fb = er === 'numero_de_contador' ? 'Esse número foi marcado como contador.' : er === 'em_teste' ? 'Em teste: ainda não grava no sistema.' : er === 'cadastro_mudou' ? 'O cadastro do lead mudou. Abra a ficha de novo e confira.' : (er === 'ocupado' || er === 'agendor_ocupado' || st === 429) ? 'O sistema está ocupado agora. Nada foi gravado; tente de novo em instantes.' : 'Não consegui gravar no sistema. Confira o telefone do lead antes de tentar de novo.';
+    var sem = er === 'numero_de_contador' || er === 'em_teste' || er === 'cadastro_mudou' || er === 'confianca_baixa'; var antes = sem || er === 'ocupado' || er === 'agendor_ocupado' || st === 429;
+    var fb = er === 'numero_de_contador' ? 'Esse número foi marcado como contador.' : er === 'em_teste' ? 'Em teste: ainda não grava no sistema.' : er === 'cadastro_mudou' ? 'O cadastro mudou enquanto eu gravava. Confira os telefones do lead; o Robert foi avisado.' : er === 'confianca_baixa' ? 'Esse número tem confiança baixa; não troco o que já está no cadastro. Adicione à mão se tiver certeza.' : (er === 'ocupado' || er === 'agendor_ocupado' || st === 429) ? 'O sistema está ocupado agora. Nada foi gravado; tente de novo em instantes.' : 'Não consegui gravar no sistema. Confira o telefone do lead antes de tentar de novo.';
     d.usar[fone] = { fase: 'erro', msg: msg || fb, retenta: !sem && j.retentavel !== false }; void antes;
   }
   minAtualizaTela(id); if (minPoll(id) && minFichaAberta(id)) minAgenda(id);
@@ -1593,7 +1597,7 @@ async function minUsar(id, fone) {
 async function minContador(id, fone) {
   var d = minD(id); var c = d.ctd[fone]; if (c && (c.fase === 'env' || c.fase === 'ok')) return; d.ctd[fone] = { fase: 'env', msg: '' }; minAtualizaTela(id);
   var j; try { j = await api('/minerar/contador', { fone: fone, dealId: id }, null, null, { uma: true, timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: contador', e); j = { _status: 0 }; }
-  if (j && j.ok) d.ctd[fone] = { fase: 'ok', msg: '' }; else d.ctd[fone] = { fase: 'erro', msg: minMsg(j) || 'Não consegui marcar agora. Tente de novo.' };
+  if (j && j.ok) d.ctd[fone] = { fase: 'ok', msg: '' }; else d.ctd[fone] = { fase: 'erro', msg: minMsg(j) || 'Não consegui marcar agora. Tente de novo.', codigo: typeof j.erro === 'string' ? j.erro : '' };
   minAtualizaTela(id);
 }
 async function minDesfazer(id, fone) {
@@ -1631,13 +1635,13 @@ function minLinhaContato(id, c, d) {
   li.appendChild(topo);
   var q = []; if (c.de) q.push('de: ' + c.de); if (c.fontes && c.fontes.length) q.push('achei em: ' + c.fontes.join(', ')); if (q.length) li.appendChild(el('div', 'sub minde', q.join(' · ')));
   var u = d.usar[c.fone]; var ct = d.ctd[c.fone]; var ac = el('div', 'minacoes');
-  if (u && u.fase === 'ok') ac.appendChild(el('span', 'minok', 'Gravado no sistema ✓'));
+  if (u && u.fase === 'ok') { ac.appendChild(el('span', 'minok', 'Gravado no sistema ✓')); if (u.restaurado) ac.appendChild(el('span', 'minmarca', '(recoloquei um telefone que tinha sumido do cadastro)')); }
   else if (u && u.fase === 'env') ac.appendChild(el('span', 'minmarca andando', 'Gravando no sistema…'));
   else if (u && u.fase === 'pend') ac.appendChild(el('span', 'minmarca andando', 'Gravando… conferindo. ' + (u.msg || '')));
   else if (d.conf === c.fone) { ac.appendChild(el('span', 'minpergunta', 'Gravar ' + minFone(c.fone) + ' neste lead no sistema?')); var sim = el('button', null, 'Gravar'); sim.type = 'button'; sim.setAttribute('data-min', 'gravar'); sim.onclick = function () { minUsar(id, c.fone); }; var nao = el('button', 'sec', 'Cancelar'); nao.type = 'button'; nao.setAttribute('data-min', 'cancelar'); nao.onclick = function () { d.conf = ''; minAtualizaTela(id); }; ac.appendChild(sim); ac.appendChild(nao); }
   else if (u && u.fase === 'erro') { ac.appendChild(el('span', 'minerro', u.msg)); if (u.retenta !== false) { var tn = el('button', null, 'Tentar de novo'); tn.type = 'button'; tn.setAttribute('data-min', 'gravar'); tn.onclick = function () { minUsar(id, c.fone); }; ac.appendChild(tn); } }
   else { var us = el('button', 'sec', 'Usar este número'); us.type = 'button'; us.setAttribute('data-min', 'usar'); us.onclick = function () { d.conf = c.fone; minAtualizaTela(id); }; ac.appendChild(us); }
-  if (u && (u.fase === 'ok' || u.fase === 'pend' || u.fase === 'env')) { /* já gravado ou gravando: sem 'É contador' */ } else if (ct && ct.fase === 'env') ac.appendChild(el('span', 'minmarca andando', 'Marcando…')); else { var ec = el('button', 'sec', ct && ct.fase === 'erro' ? 'Tentar de novo' : 'É contador'); ec.type = 'button'; ec.setAttribute('data-min', 'contador'); ec.title = 'Este número é de escritório de contabilidade, não da loja'; ec.onclick = function () { minContador(id, c.fone); }; ac.appendChild(ec); }
+  if (u && (u.fase === 'ok' || u.fase === 'pend' || u.fase === 'env')) { /* já gravado ou gravando: sem 'É contador' */ } else if (ct && ct.fase === 'env') ac.appendChild(el('span', 'minmarca andando', 'Marcando…')); else { var ec = el('button', 'sec', ct && ct.fase === 'erro' && ct.codigo !== 'fone_fora_do_resultado' ? 'Tentar de novo' : 'É contador'); ec.type = 'button'; ec.setAttribute('data-min', 'contador'); ec.title = 'Este número é de escritório de contabilidade, não da loja'; ec.onclick = function () { minContador(id, c.fone); }; ac.appendChild(ec); }
   if (ct && ct.fase === 'erro') ac.appendChild(el('span', 'minerro', ct.msg));
   li.appendChild(ac); return li;
 }
@@ -1653,6 +1657,8 @@ function minBloco(id, box) { // conteúdo do bloco da ficha
   var cab = el('div', 'mincab'); cab.appendChild(el('h3', null, 'Contatos achados'));
   if (!minEmAndamento(id) && !minTravado(id)) cab.appendChild(minBtn(id, 'minficha'));
   else if (!minEmAndamento(id)) cab.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id))));
+  if (!d.lido && !d.estado && !minEmAndamento(id)) { box.appendChild(cab); box.appendChild(el('p', 'sub', 'Conferindo se este lead já foi minerado…')); return; } // tudo vem do servidor: nada de botão antes de saber
+  if (d.leituraFalhou && !d.estado && !minEmAndamento(id)) { box.appendChild(cab); box.appendChild(el('p', 'minerro', 'Não consegui consultar a mineração deste lead agora. Tentando de novo sozinho.')); var cb = el('button', 'sec', 'Conferir de novo'); cb.type = 'button'; cb.setAttribute('data-min', 'conferir'); cb.onclick = function () { d.ini = Date.now(); minLer(id); }; box.appendChild(cb); return; }
   box.appendChild(cab);
   if (d.msg) box.appendChild(el('p', 'minerro', d.msg));
   var pendente = minPrecisaConferir(id); var uPend = Object.keys(d.usar).map(function (f) { return d.usar[f]; }).filter(function (u) { return u.fase === 'pend'; })[0];
