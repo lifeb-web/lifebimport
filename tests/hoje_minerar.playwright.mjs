@@ -17,7 +17,7 @@ const lead = { dealId: 1001, funil: "outbound", funilNome: "SDR · Outbound", et
 const J = (o, st = 200) => ({ status: st, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" }, contentType: "application/json", body: JSON.stringify(o) });
 const mn = { rotaExiste: true, posts: [], gets: 0, atrasoPost: 0, postResp: null, getResp: null, usarResp: null, contResp: null, usarPosts: [], contPosts: [] };
 const RES_PRONTO = { ok: true, estado: "pronto", em: Date.now(), contatos: [
-  { fone: "5562933481722", tipo: "whatsapp", de: "loja", fontes: ["Google Maps", "fachada (foto)"], confianca: "alta" },
+  { fone: "556233481722", tipo: "whatsapp", de: "loja", fontes: ["Google Maps", "fachada (foto)"], confianca: "alta" },
   { fone: "556233111234", tipo: "fixo", de: "sócio Carlos", fontes: ["Receita"], confianca: "media" },
   { fone: "5562988880000", tipo: "celular", de: "escritório", fontes: ["Instagram"], confianca: "baixa" }], socios: ["Carlos Lima"], jaTinhamos: ["5562999991111"], descartados: [{ fone: "556232220000", motivo: "número de contador" }], procurouEm: ["Receita", "Google Maps", "Fotos da fachada"], falhas: [] };
 async function servidor(ctx) {
@@ -84,12 +84,12 @@ for (const slug of ["felipe", "paulo"]) {
   t("M11 consulta a cada ~10 s (aqui 150 ms): vários GET", mn.gets > g0, [mn.gets, g0]);
   await pg.screenshot({ path: PRINTS + "/02_rodando_maps_1366.png" });
   mn.getResp = RES_PRONTO;
-  t("M12 resultado aparece sozinho na ficha (Contatos achados)", await espera(pg, "#minBloco", /\(62\) 93348-1722/, 3000));
+  t("M12 resultado aparece sozinho na ficha (Contatos achados)", await espera(pg, "#minBloco", /\(62\) 3348-1722/, 3000));
   const tx = await bloco(pg).innerText();
-  t("M13 formata (62) 93348-1722 e (62) 3311-1234", /\(62\) 93348-1722/.test(tx) && /\(62\) 3311-1234/.test(tx), tx);
+  t("M13 formata (62) 3348-1722 e (62) 3311-1234", /\(62\) 3348-1722/.test(tx) && /\(62\) 3311-1234/.test(tx), tx);
   t("M14 selos alta/média/baixa", await pg.locator("#minBloco .minsel.alta").count() === 1 && await pg.locator("#minBloco .minsel.media").count() === 1 && await pg.locator("#minBloco .minsel.baixa").count() === 1 && /confiança média/.test(tx));
   t("M15 de quem é e fontes", /de: loja/.test(tx) && /achei em: Google Maps, fachada \(foto\)/.test(tx) && /de: sócio Carlos/.test(tx), tx);
-  t("M16 link wa.me só no WhatsApp", await pg.locator("#minBloco a.minwa").count() === 1 && (await pg.locator("#minBloco a.minwa").getAttribute("href")) === "https://wa.me/5562933481722");
+  t("M16 link wa.me só no WhatsApp", await pg.locator("#minBloco a.minwa").count() === 1 && (await pg.locator("#minBloco a.minwa").getAttribute("href")) === "https://wa.me/556233481722");
   t("M17 sócios, já tinha, descartados, procurei em", /Sócio: Carlos Lima/.test(tx) && /Você já tinha: \(62\) 99999-1111/.test(tx) && /Números descartados \(1\)/.test(tx) && /procurei em: Receita, Google Maps, Fotos da fachada/.test(tx), tx);
   t("M18 cartão passa a mostrar 'Minerado em dd/mm'", /^Minerado em \d\d\/\d\d$/.test((await pg.locator(".item[data-deal='1001'] .minslot").innerText()).trim()));
   t("M19 sem travessão nem 'Ana' no bloco", !/[—–]/.test(tx) && !/\bAna\b/.test(tx));
@@ -101,7 +101,7 @@ for (const slug of ["felipe", "paulo"]) {
   const { ctx, pg } = await abrir(); mn.getResp = { ok: true, estado: "rodando", em: Date.now() };
   await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(1500);
   const v = Number(await pg.locator("#minBloco [role=progressbar]").getAttribute("aria-valuenow")); t("M21 sem etapa do servidor: barra estimada entre 0 e 90%", v >= 1 && v <= 90, v);
-  mn.getResp = RES_PRONTO; await espera(pg, "#minBloco", /Contatos achados[\s\S]*\(62\) 93348/, 3000); t("M22 estado final: resultado no lugar da barra", await pg.locator("#minBloco [role=progressbar]").count() === 0);
+  mn.getResp = RES_PRONTO; await espera(pg, "#minBloco", /Contatos achados[\s\S]*\(62\) 3348/, 3000); t("M22 estado final: resultado no lugar da barra", await pg.locator("#minBloco [role=progressbar]").count() === 0);
   await ctx.close();
 }
 // 4) estados nada_novo, erro, desligado
@@ -142,9 +142,9 @@ for (const slug of ["felipe", "paulo"]) {
 }
 // 6) usar número: confirmação na página, sucesso, falha, 429, sem reverter por leitura atrasada
 {
-  const { ctx, pg, erros } = await abrir(); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /93348-1722/, 3000);
+  const { ctx, pg, erros } = await abrir(); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /3348-1722/, 3000);
   const usar = pg.locator("#minBloco .mincont").first().locator("button[data-min=usar]"); await usar.click();
-  t("M34 confirmação dentro da página (sem confirm/alert)", /Gravar \(62\) 93348-1722 neste lead no sistema\?/.test(await bloco(pg).innerText()) && mn.usarPosts.length === 0 && !erros.some((e) => /^dialog/.test(e)));
+  t("M34 confirmação dentro da página (sem confirm/alert)", /Gravar \(62\) 3348-1722 neste lead no sistema\?/.test(await bloco(pg).innerText()) && mn.usarPosts.length === 0 && !erros.some((e) => /^dialog/.test(e)));
   await pg.locator("#minBloco button[data-min=cancelar]").click(); t("M35 cancelar não envia nada", mn.usarPosts.length === 0 && await pg.locator("#minBloco button[data-min=gravar]").count() === 0);
   // falha
   mn.usarResp = () => J({ ok: false, erro: "agendor_falhou" }, 502); await usar.click(); await pg.locator("#minBloco button[data-min=gravar]").click(); await pg.waitForTimeout(400);
@@ -155,7 +155,7 @@ for (const slug of ["felipe", "paulo"]) {
   // sucesso lento, com duplo clique em Gravar; "Gravando…" na hora
   mn.usarPosts.length = 0; mn.usarResp = async () => { await pausa(500); return J({ ok: true }); }; await pg.locator("#minBloco .mincont").first().getByRole("button", { name: "Tentar de novo" }).dblclick({ delay: 10 }).catch(() => {});
   t("M38 'Gravando no sistema…' na hora", await espera(pg, "#minBloco", /Gravando no sistema…/, 300));
-  t("M39 'Gravado no sistema' só quando o servidor responde ok", await espera(pg, "#minBloco", /Gravado no sistema/, 3000) && mn.usarPosts.length === 1 && mn.usarPosts[0].fone === "5562933481722" && mn.usarPosts[0].dealId === 1001, mn.usarPosts);
+  t("M39 'Gravado no sistema' só quando o servidor responde ok", await espera(pg, "#minBloco", /Gravado no sistema/, 3000) && mn.usarPosts.length === 1 && mn.usarPosts[0].fone === "556233481722" && mn.usarPosts[0].dealId === 1001, mn.usarPosts);
   // leitura atrasada (servidor devolve 'fila' velho) não desfaz
   mn.getResp = { ok: true, estado: "fila", em: Date.now() - 600000 }; await pg.evaluate(() => { __shTeste.MIN.d[1001].lido = false; __shTeste.abrirLead(1001, null, null); }); await pg.waitForTimeout(700);
   tx = await bloco(pg).innerText(); t("M40 leitura atrasada não reverte 'Gravado' nem volta para 'Minerando'", /Gravado no sistema/.test(tx) && !/Minerando/.test(tx), tx);
@@ -163,7 +163,7 @@ for (const slug of ["felipe", "paulo"]) {
 }
 // 7) é contador
 {
-  const { ctx, pg, erros } = await abrir(); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /93348-1722/, 3000);
+  const { ctx, pg, erros } = await abrir(); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /3348-1722/, 3000);
   mn.contResp = () => J({ ok: false }, 500); await pg.locator("#minBloco .mincont").nth(1).locator("button[data-min=contador]").click(); await pg.waitForTimeout(300);
   t("M42 contador com falha: número continua e avisa", /Não consegui marcar agora/.test(await bloco(pg).innerText()) && /3311-1234/.test(await bloco(pg).innerText()));
   mn.contResp = null; await pg.locator("#minBloco .mincont").nth(1).locator("button[data-min=contador]").click(); await pg.waitForTimeout(400);
@@ -183,7 +183,7 @@ for (const slug of ["felipe", "paulo"]) {
 }
 // 9) larguras de computador, sem rolagem lateral e sem sobreposição
 for (const [w, h] of [[1366, 768], [1920, 1080]]) {
-  const { ctx, pg } = await abrir({ w, h, slug: w === 1920 ? "paulo" : "felipe" }); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /93348-1722/, 3000);
+  const { ctx, pg } = await abrir({ w, h, slug: w === 1920 ? "paulo" : "felipe" }); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /3348-1722/, 3000);
   const aud = await pg.evaluate(() => { const p = []; const b = document.getElementById("minBloco"); if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) p.push("rolagem horizontal"); const br = b.getBoundingClientRect(); for (const e of b.querySelectorAll("*")) { const r = e.getBoundingClientRect(); if (r.width && r.right > br.right + 2) p.push("sai do bloco: " + e.className + " " + Math.round(r.right - br.right)); } return p; });
   t(`M48 ${w}px: bloco sem estouro`, aud.length === 0, aud); await bloco(pg).scrollIntoViewIfNeeded(); await pg.screenshot({ path: `${PRINTS}/07_ficha_${w}.png` });
   await pg.evaluate(() => { document.getElementById("painelLead").classList.add("hide"); }); await pg.screenshot({ path: `${PRINTS}/08_lista_${w}.png` }); await ctx.close();
@@ -236,15 +236,15 @@ for (const [nome, resp] of Object.entries(corpos)) {
 }
 // 11) gravar: número aparece na ficha na hora e resiste a leitura atrasada do lead; falha tem Tentar de novo
 {
-  const { ctx, pg, erros, cons } = await abrir(); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /93348-1722/, 3000);
-  t("G0 antes de gravar o número NÃO está em 'Pessoas e telefones'", !/93348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()));
+  const { ctx, pg, erros, cons } = await abrir(); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /3348-1722/, 3000);
+  t("G0 antes de gravar o número NÃO está em 'Pessoas e telefones'", !/3348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()));
   mn.usarResp = () => J({ ok: false }, 500); await pg.locator("#minBloco .mincont").first().locator("button[data-min=usar]").click(); await pg.locator("#minBloco button[data-min=gravar]").click(); await pg.waitForTimeout(400);
-  t("G1 falha: frase clara e botão 'Tentar de novo'; número não aparece na ficha", /Nada foi alterado/.test(await bloco(pg).innerText()) && await pg.locator("#minBloco .mincont").first().getByRole("button", { name: "Tentar de novo" }).count() === 1 && !/93348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()));
+  t("G1 falha: frase clara e botão 'Tentar de novo'; número não aparece na ficha", /Nada foi alterado/.test(await bloco(pg).innerText()) && await pg.locator("#minBloco .mincont").first().getByRole("button", { name: "Tentar de novo" }).count() === 1 && !/3348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()));
   mn.usarResp = null; await pg.locator("#minBloco .mincont").first().getByRole("button", { name: "Tentar de novo" }).click(); await pg.waitForTimeout(500);
   t("G2 Tentar de novo com ok do servidor: 'Gravado no sistema'", /Gravado no sistema/.test(await bloco(pg).innerText()));
-  t("G3 o número aparece NA FICHA (Pessoas e telefones) na hora", /93348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()), await pg.locator("#painelLead .pessoa").first().textContent());
+  t("G3 o número aparece NA FICHA (Pessoas e telefones) na hora", /3348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()), await pg.locator("#painelLead .pessoa").first().textContent());
   await pg.evaluate(() => { const d = __shTeste.MIN.d[1001]; d.lido = false; __shTeste.abrirLead(1001, null, null); }); await pg.waitForTimeout(500);
-  t("G4 releitura do lead (sem o número ainda) não remove o número da ficha", /93348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()));
+  t("G4 releitura do lead (sem o número ainda) não remove o número da ficha", /3348-1722/.test(await pg.locator("#painelLead .pessoa").first().textContent()));
   await pg.screenshot({ path: PRINTS + "/10_numero_na_ficha.png" }); t("G5 sem erros", erros.length === 0 && cons.length === 0, [erros, cons]); await ctx.close();
 }
 await browser.close(); console.log(`\n=== HOJE MINERAR: ${ok} passou / ${falhas} falhou. Prints em ${PRINTS} ===`); process.exit(falhas ? 1 : 0);
