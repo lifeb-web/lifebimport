@@ -29,7 +29,7 @@ async function rodar(vp, tema, nome) {
   S.ok(r.itens === 24, nome + ": 24 conversas desenhadas (veio " + r.itens + ")");
   S.ok(r.n > 100, nome + ": conferiu mais de 100 textos da lista (" + r.n + ")");
   S.ok(r.cortados.length === 0, nome + ": NENHUM texto cortado com reticências na lista", r.cortados.slice(0, 4));
-  S.ok(true, ""); S.ok(r.emp.some((t) => t === "Drogaria e Perfumaria Avenida Central Comércio de Cosméticos"), nome + ": empresa com o nome inteiro na lista", r.emp.slice(0, 2)); S.ok(r.rep.length > 0 && r.rep.some((t) => /QUALIFICADA PELA ANA · AO FELIPE/.test(t)), nome + ": selo de repasse com o nome inteiro", r.rep.slice(0, 2));
+  S.ok(r.emp.some((t) => t === "Drogaria e Perfumaria Avenida Central Comércio de Cosméticos"), nome + ": empresa com o nome inteiro na lista", r.emp.slice(0, 2)); S.ok(r.rep.length > 0 && r.rep.some((t) => /QUALIFICADA PELA ANA · AO FELIPE/.test(t)), nome + ": selo de repasse com o nome inteiro", r.rep.slice(0, 2));
   S.ok(r.sw <= r.cw + 1, nome + ": sem rolagem lateral (" + r.sw + " x " + r.cw + ")");
   await b.close(); }
 (async () => {
