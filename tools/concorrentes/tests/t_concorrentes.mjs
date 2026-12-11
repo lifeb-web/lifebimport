@@ -13,6 +13,7 @@ for (const [w, h, nome] of [[390, 844, "celular"], [1366, 900, "pc"]]) {
   ok(!/Deuk Soo|Drogamarys|Resumo executivo|O que fazer<\/h1>/.test(bruto), nome + ": sem senha, nada do dossiê no HTML");
   await p.fill("#s", "senha-errada-123"); await p.click("#b"); await p.waitForFunction(() => /Senha errada/.test(document.getElementById("m").textContent), null, { timeout: 20000 });
   ok(!(await p.$("nav.abas")), nome + ": senha errada não abre");
+  { const at = await p.$eval("#s", (i) => ({ type: i.type, ac: i.getAttribute("autocomplete"), name: i.name, form: i.form && i.form.getAttribute("autocomplete") })); ok(at.type === "text" && at.ac === "off" && at.form === "off" && !/pass/i.test(at.name), nome + ": campo de senha não puxa senha salva de outra página (text + bolinhas, autocomplete off) " + JSON.stringify(at)); }
   await p.fill("#s", SENHA); ok(await p.isChecked("#lem"), nome + ": lembrar vem marcado"); await p.click("#b"); await p.waitForSelector("nav.abas", { timeout: 30000 });
   const abas = await p.$$eval("nav.abas a", (x) => x.map((a) => a.textContent)); ok(abas.join("|") === "Visão geral|O que fazer|Make One|Marco Boni|Belliz", nome + ": 5 abas " + abas.join("|"));
   for (const [hash, h1] of [["#belliz", /Belliz/], ["#bz-resumo", /Belliz/], ["#makeone", /Make One/], ["#mb-resumo", /Marco Boni/], ["#estrategia", /O que fazer/]]) {
