@@ -612,4 +612,50 @@ if (BASE) {
   t("L21 mensagem de erro NÃO some sozinha (e continua pedindo ação)", /Não consegui iniciar agora\..*Clique de novo/.test(await txt(c.pg)), await txt(c.pg));
   t("L21b sem erro de JavaScript", c.erros.length === 0 && c.cons.length === 0, [c.erros, c.cons]); await c.ctx.close(); dados.controle.pendentes = 0;
 }
+// 2b) botão "Copiar" em cada número (novos, já tinha, descartados): só dígitos com 55, "Copiado ✓" por 2 s, fallback, "Selecione e copie"
+for (const modo of ["clipboard", "fallback", "tudo_falha"]) {
+  const { ctx, pg, erros } = await abrir({ slug: "felipe" }); const saved = mn.getResp;
+  await pg.evaluate((m) => { window.__copiado = []; window.__logs = [];
+    if (m === "clipboard") Object.defineProperty(navigator, "clipboard", { value: { writeText: (x) => { window.__copiado.push(x); return Promise.resolve(); } }, configurable: true });
+    else Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("negado")) }, configurable: true });
+    document.execCommand = (c) => { if (c === "copy" && m === "fallback") { window.__copiado.push(document.activeElement && document.activeElement.value); return true; } return false; };
+  }, modo);
+  mn.getResp = RES_PRONTO; await pg.locator("#minBloco button[data-min=pedir]").click(); await espera(pg, "#minBloco", /\(62\) 3348-1722/, 4000);
+  const bs = pg.locator("#minBloco .minacoes").first(); void bs;
+  const btns = pg.locator("#minBloco .mintopo button[data-min=copiar]");
+  if (modo === "clipboard") {
+    t("C1 um 'Copiar' em cada um dos 3 números achados", await btns.count() === 3);
+    t("C1b 'Já tinha' e 'descartados' também têm 'Copiar'", await pg.locator("#minBloco .minjatinha button[data-min=copiar]").count() === 1 && await pg.locator("#minBloco .mindescl button[data-min=copiar]").count() === 1);
+    t("C1c botão pequeno com a classe 'sec'; 'Usar este número' e 'É contador' continuam", await btns.first().evaluate((b) => b.classList.contains("sec")) && await pg.locator("#minBloco button[data-min=usar]").count() === 3 && await pg.locator("#minBloco button[data-min=contador]").count() === 3);
+    t("C1d o texto dos botões existentes não mudou", /Usar este número/.test(await bloco(pg).innerText()) && /É contador/.test(await bloco(pg).innerText()));
+  }
+  await btns.first().click(); await pausa(80);
+  const tx1 = await btns.first().innerText();
+  if (modo === "tudo_falha") {
+    t("C5 tudo falhou: mostra 'Selecione e copie' e seleciona o número na tela", tx1 === "Selecione e copie" && await pg.evaluate(() => String(window.getSelection()).replace(/\s/g, "")) === "(62)3348-1722", [tx1]);
+  } else {
+    t(`C2 (${modo}) copia só dígitos com 55: 556233481722`, JSON.stringify(await pg.evaluate(() => window.__copiado)) === JSON.stringify(["556233481722"]), await pg.evaluate(() => window.__copiado));
+    t(`C3 (${modo}) mostra 'Copiado ✓'`, tx1 === "Copiado ✓", tx1);
+    await pausa(2200); t(`C4 (${modo}) volta a 'Copiar' depois de 2 s`, await btns.first().innerText() === "Copiar");
+    // celular de 11 dígitos sem 55 e o já tinha: 5562999991111
+    if (modo === "clipboard") {
+      await pg.locator("#minBloco .minjatinha button[data-min=copiar]").click(); await pausa(60);
+      t("C6 'Você já tinha' copia 5562999991111", (await pg.evaluate(() => window.__copiado)).pop() === "5562999991111");
+      await pg.locator("#minBloco details.mindesc > summary").click(); await pg.locator("#minBloco .mindescl button[data-min=copiar]").click(); await pausa(60);
+      t("C7 descartado copia 556232220000", (await pg.evaluate(() => window.__copiado)).pop() === "556232220000");
+      t("C8 copiar não grava nem marca contador (nenhum POST de usar/contador)", mn.usarPosts.length === 0 && mn.contPosts.length === 0, [mn.usarPosts, mn.contPosts]);
+      await pg.setViewportSize({ width: 360, height: 740 }); await pausa(120);
+      t("C9 celular 360px: sem rolagem lateral", await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+      await pg.screenshot({ path: PRINTS + "/04_copiar_360.png" });
+    }
+  }
+  t(`C10 (${modo}) nenhum erro de JavaScript`, erros.length === 0, erros); mn.getResp = saved; await ctx.close();
+}
+// sem número: nada de botão
+{
+  const { ctx, pg } = await abrir({ slug: "felipe" }); const saved = mn.getResp;
+  mn.getResp = { ok: true, estado: "pronto", completo: true, em: Date.now(), contatos: [{ fone: "", tipo: "celular", confianca: "baixa" }], jaTinhamos: [], descartados: [{ fone: "", motivo: "x" }], procurouEm: ["Receita"], falhas: [] };
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(700);
+  t("C11 sem número nenhum 'Copiar' aparece", await pg.locator("#minBloco button[data-min=copiar]").count() === 0); mn.getResp = saved; await ctx.close();
+}
 await browser.close(); console.log(`\n=== HOJE MINERAR: ${ok} passou / ${falhas} falhou. Prints em ${PRINTS} ===`); process.exit(falhas ? 1 : 0);

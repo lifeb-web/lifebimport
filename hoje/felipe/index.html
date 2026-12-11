@@ -314,6 +314,7 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 .mincont{border-top:1px solid var(--border);padding:8px 0;display:flex;flex-direction:column;gap:4px}.mintopo{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minfone{font-size:16px}
 .minsel{font-size:13px;font-weight:800;padding:1px 8px;border-radius:9px;border:1px solid var(--border)}.minsel.alta{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}.minsel.media{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minsel.baixa{background:var(--track);color:var(--muted)}
 .mintipo{font-size:13px;color:var(--muted)}.minwa{font-size:13px;font-weight:700;color:var(--purple)}
+.mincopiar{min-height:26px!important;padding:0 9px!important;font-size:13px!important;margin-left:6px}.mincopiar.ok{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
 .minacoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minacoes button{min-height:30px;font-size:13px;padding:3px 12px}.minpergunta{font-size:13px;font-weight:700}.minok{font-size:13px;font-weight:800;color:var(--green)}
 .mindesc summary{cursor:pointer}
 #painelLead{z-index:80}
@@ -829,13 +830,13 @@ function fallbackCopia(txt) {
   try { var ta = document.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { ta.setSelectionRange(0, txt.length); } catch (e) { logFalha('l74 foco/rolagem/seleção é só conforto; se falhar a ação já foi feita', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } var ok = document.execCommand && document.execCommand('copy'); document.body.removeChild(ta); return !!ok; } catch (e) { logFalha('l74 catch', e);  return false; }
 }
 function selecionarTexto(alvo) { try { var r = document.createRange(); r.selectNodeContents(alvo); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } catch (e) { logFalha('l76 foco/rolagem/seleção é só conforto; se falhar a ação já foi feita', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } }
-function copiarTexto(txt, btn, alvo) {
+function copiarTexto(txt, btn, alvo, rot) { // rot (opcional): { ok, falha, ms } troca os textos do botão (usado pela mineração)
   var fim = function (ok) {
     if (!ok && alvo) selecionarTexto(alvo); // sem permissão para copiar: deixa o número selecionado para copiar à mão
-    if (!btn) return; btn.textContent = ok ? 'Copiado' : 'Selecionei, copie'; btn.classList.toggle('ok', ok);
-    setTimeout(function () { btn.textContent = 'Copiar'; btn.classList.remove('ok'); }, 1800);
+    if (!btn) return; btn.textContent = ok ? (rot && rot.ok || 'Copiado') : (rot && rot.falha || 'Selecionei, copie'); btn.classList.toggle('ok', ok);
+    setTimeout(function () { btn.textContent = 'Copiar'; btn.classList.remove('ok'); }, rot && rot.ms || 1800);
   };
-  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function () { fim(true); }, function () { fim(fallbackCopia(txt)); }); return; } } catch (e) { logFalha('l83 clipboard falhou: o botão cai no copiar alternativo e mostra o res', e); /* clipboard falhou: o botão cai no copiar alternativo e mostra o resultado */ }
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function () { fim(true); }, function (e) { logFalha('copiar: clipboard recusou, tentando o copiar alternativo', e); fim(fallbackCopia(txt)); }); return; } } catch (e) { logFalha('l83 clipboard falhou: o botão cai no copiar alternativo e mostra o res', e); /* clipboard falhou: o botão cai no copiar alternativo e mostra o resultado */ }
   fim(fallbackCopia(txt));
 }
 // linha com o número bonito (link do WhatsApp, abre em nova aba) + botão copiar
@@ -1629,9 +1630,14 @@ function minDesenhaProg(id, box) {
 function minTick(id) { var d = minD(id); if (d.tick) return; d.tick = setInterval(function () { var b = document.getElementById('minProg'); if (!minFichaAberta(id) || !minEmAndamento(id) || !b) { clearInterval(d.tick); d.tick = null; return; } if ((d.resp || {}).etapa) return; minDesenhaProg(id, b); }, 1000); }
 function minBtn(id, cls) { var d = minD(id); var nova = minEmDe(id) > 0 && !d.msg; var b = el('button', 'sec minbtn ' + (cls || ''), d.msg ? 'Tentar de novo' : (d.estado === 'erro' || d.estado === 'sem_cidade' || d.estado === 'desconhecido' || nova) ? '🔎 Minerar de novo' : '🔎 Minerar'); b.type = 'button'; b.setAttribute('data-min', 'pedir'); b.title = 'Pede uma busca mais funda dos contatos deste lead. A Bia te responde no WhatsApp.'; b.onclick = function (ev) { if (ev) ev.stopPropagation(); minPedir(id); }; return b; }
 function minEmAndamento(id) { var d = minD(id); return d.pedindo || d.estado === 'fila' || d.estado === 'rodando'; }
+function minCopiaBtn(fone, alvo) { // 'Copiar' do número achado: só dígitos com 55 (mesma foneDigitos/copiarTexto do resto da página), para colar no WhatsApp Web
+  var dg = foneDigitos(fone); if (!dg) return null;
+  var b = el('button', 'sec mincopiar', 'Copiar'); b.type = 'button'; b.setAttribute('data-min', 'copiar'); b.setAttribute('data-fone', dg); b.title = 'Copiar o número (só dígitos, com 55)'; b.setAttribute('aria-label', 'Copiar telefone ' + minFone(fone));
+  b.onclick = function (ev) { if (ev) ev.stopPropagation(); copiarTexto(dg, b, alvo, { ok: 'Copiado ✓', falha: 'Selecione e copie', ms: 2000 }); }; return b;
+}
 function minLinhaContato(id, c, d) {
   var li = el('div', 'mincont'); var conf = /^(alta|media|baixa)$/.test(c.confianca) ? c.confianca : 'baixa';
-  var topo = el('div', 'mintopo'); topo.appendChild(el('strong', 'minfone', minFone(c.fone)));
+  var topo = el('div', 'mintopo'); var nf = el('strong', 'minfone', minFone(c.fone)); topo.appendChild(nf); var cp = minCopiaBtn(c.fone, nf); if (cp) topo.appendChild(cp);
   topo.appendChild(el('span', 'minsel ' + conf, 'confiança ' + (conf === 'media' ? 'média' : conf)));
   if (c.tipo) topo.appendChild(el('span', 'mintipo', c.tipo === 'whatsapp' ? 'WhatsApp' : c.tipo === 'fixo' ? 'telefone fixo' : 'celular'));
   if (c.tipo === 'whatsapp') { var a = el('a', 'minwa', 'Abrir no WhatsApp'); var dg = soDigitos(c.fone); a.href = 'https://wa.me/' + (dg.length <= 11 ? '55' + dg : dg); a.target = '_blank'; a.rel = 'noopener'; topo.appendChild(a); }
@@ -1691,10 +1697,10 @@ function minBloco(id, box) { // conteúdo do bloco da ficha
     if (n2 && (quando || proc)) box.appendChild(el('p', 'sub', [quando ? 'Minerado em ' + quando : '', proc ? 'procurei em: ' + proc : ''].filter(Boolean).join(' · ')));
   }
   if (r.socios && r.socios.length) box.appendChild(el('p', 'sub', (r.socios.length === 1 ? 'Sócio: ' : 'Sócios: ') + r.socios.join(', ')));
-  if (r.jaTinhamos && r.jaTinhamos.length) box.appendChild(el('p', 'sub', 'Você já tinha: ' + r.jaTinhamos.map(minFone).join(', ')));
+  if (r.jaTinhamos && r.jaTinhamos.length) { var jt = el('p', 'sub minjatinha', 'Você já tinha: '); r.jaTinhamos.forEach(function (f, i) { var sp = el('span', 'minfone2', minFone(f)); if (i) jt.appendChild(document.createTextNode(', ')); jt.appendChild(sp); var cj = minCopiaBtn(f, sp); if (cj) jt.appendChild(cj); }); box.appendChild(jt); }
   var ds = (r.descartados || []).filter(function (x) { return x && x.fone; });
   Object.keys(d.ctd).forEach(function (k) { if (d.ctd[k].fase === 'ok' && !ds.some(function (x) { return x.fone === k; })) ds.push({ fone: k, motivo: 'você marcou como contador' }); });
-  if (ds.length) { var dt = el('details', 'mindesc'); dt.appendChild(el('summary', 'sub', 'Números descartados (' + ds.length + ')')); ds.forEach(function (x) { dt.appendChild(el('div', 'sub', minFone(x.fone) + (x.motivo ? ' · ' + x.motivo : ''))); }); box.appendChild(dt); }
+  if (ds.length) { var dt = el('details', 'mindesc'); dt.appendChild(el('summary', 'sub', 'Números descartados (' + ds.length + ')')); ds.forEach(function (x) { var dv = el('div', 'sub mindescl'); var sp = el('span', 'minfone2', minFone(x.fone)); dv.appendChild(sp); var cd = minCopiaBtn(x.fone, sp); if (cd) dv.appendChild(cd); if (x.motivo) dv.appendChild(document.createTextNode(' · ' + x.motivo)); dt.appendChild(dv); }); box.appendChild(dt); }
 }
 function minSecao(L) { // chamado pela ficha a cada desenho; devolve o bloco ou nada
   if (!MIN.live && !MIN.off) setTimeout(minDescobre, 0);
