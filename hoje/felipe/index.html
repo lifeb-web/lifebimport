@@ -1960,21 +1960,23 @@ function desenhar(d) {
   truncadoEstado(d, av);
   desenharBlocos();
 }
-function frescorBlocos() { Array.prototype.forEach.call(document.querySelectorAll('.conf[data-ts]'), function (c) { var min = Math.floor((agoraMs() - Number(c.getAttribute('data-ts'))) / 60000); c.classList.toggle('velho', min > 10); c.textContent = 'conferido às ' + horaBRTs(Number(c.getAttribute('data-ts'))) + (min >= 2 ? ' (há ' + min + ' min)' : ''); }); }
+function frescorBlocos() { Array.prototype.forEach.call(document.querySelectorAll('.conf[data-ts]'), function (c) { var min = Math.floor((agoraMs() - Number(c.getAttribute('data-ts'))) / 60000); c.classList.toggle('velho', min > 10); setTxtSe(c, 'conferido às ' + horaBRTs(Number(c.getAttribute('data-ts'))) + (min >= 2 ? ' (há ' + min + ' min)' : '')); }); }
 function diaBRT(ms) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); } catch (e) { logFalha('diaBRT: Intl indisponível', e); return new Date(ms - 3 * 3600000).toISOString().slice(0, 10); } }
 function idadeTxt(seg) { if (seg < 90) return seg + ' s'; var m = Math.round(seg / 60); if (m < 90) return m + ' min'; var h = Math.round(seg / 3600); if (h < 36) return h + ' h'; return Math.round(seg / 86400) + ' dias'; } // nunca 'há 2880 min'
+// 11/12 (desempenho): só escreve quando o texto muda; reescrever o mesmo texto a cada 1 s disparava o observador de texto (e o recálculo) sem mudar nada na tela.
+function setTxtSe(e, t) { if (e && e.textContent !== t) e.textContent = t; }
 function tickRelogio() {
   S.tk = (S.tk || 0) + 1; try { if (S.estTxt || S.est.rede || S.est.agendor || S.est.fila || S.est.offline) estadoRender(); } catch (e) { logFalha('estado: relógio', e); } if (S.tk % 15 === 1) frescorBlocos(); if (S.versaoNova && S.tk % 10 === 0) decideVersao(); if (S.atualizaPendente && S.tk % 5 === 0) tetoAtualiza();
   if (S.trunc && S.dados && S.dados.truncado && !S.trunc.tm && S.trunc.desde) truncadoArma(); // leitura que falhou não desenha: sem isto a nova tentativa de lista truncada morreria
-  var b = partesBRT(); $('relogio').textContent = hh(b.h) + ':' + hh(b.m);
+  var b = partesBRT(); setTxtSe($('relogio'), hh(b.h) + ':' + hh(b.m));
   var a = $('atualizado');
   var seg = S.dados && S.dados.tarefasEm ? Math.max(0, Math.round((agoraMs() - S.dados.tarefasEm) / 1000)) : 0; var velho = seg > 60; var idade = idadeTxt(seg);
-  if (S.doCache && S.dados && S.dados.tarefasEm && !(S.erroCarregar && !S.conferindo)) { a.classList.add('velho'); var dDado = diaBRT(S.dados.tarefasEm), dHoje = diaBRT(agoraMs()); var quando = dDado === dHoje ? horaBRTs(S.dados.tarefasEm) : (dDado === diaBRT(agoraMs() - 86400000) ? 'de ontem, ' : 'de ' + dataBR(dDado) + ', ') + horaBRT(S.dados.tarefasEm); a.textContent = 'Dado de há ' + idade + ' (' + quando + '), atualizando…'; return; }
-  if (S.erroCarregar && !S.conferindo) { a.classList.add('velho'); a.textContent = semForn(S.erroCarregar) + (S.dados && S.dados.tarefasEm ? ' Mostrando o dado de ' + horaBRTs(S.dados.tarefasEm) + '.' : ''); return; }   // 14/11: o erro de atualização FICA na tela até uma leitura dar certo (antes o relógio apagava em 1 s)
-  if (S.conferindo) { a.classList.toggle('velho', velho); a.textContent = 'Atualizando…' + (velho ? ' (mostrando dado antigo, de há ' + idade + ')' : ''); return; }
+  if (S.doCache && S.dados && S.dados.tarefasEm && !(S.erroCarregar && !S.conferindo)) { a.classList.add('velho'); var dDado = diaBRT(S.dados.tarefasEm), dHoje = diaBRT(agoraMs()); var quando = dDado === dHoje ? horaBRTs(S.dados.tarefasEm) : (dDado === diaBRT(agoraMs() - 86400000) ? 'de ontem, ' : 'de ' + dataBR(dDado) + ', ') + horaBRT(S.dados.tarefasEm); setTxtSe(a, 'Dado de há ' + idade + ' (' + quando + '), atualizando…'); return; }
+  if (S.erroCarregar && !S.conferindo) { a.classList.add('velho'); setTxtSe(a, semForn(S.erroCarregar) + (S.dados && S.dados.tarefasEm ? ' Mostrando o dado de ' + horaBRTs(S.dados.tarefasEm) + '.' : '')); return; }   // 14/11: o erro de atualização FICA na tela até uma leitura dar certo (antes o relógio apagava em 1 s)
+  if (S.conferindo) { a.classList.toggle('velho', velho); setTxtSe(a, 'Atualizando…' + (velho ? ' (mostrando dado antigo, de há ' + idade + ')' : '')); return; }
   if (S.dados && S.dados.tarefasEm) {
     a.classList.toggle('velho', velho);
-    a.textContent = 'Conferido às ' + horaBRTs(S.dados.tarefasEm) + (velho ? ' (dado antigo, há ' + idade + ')' : '') + '. Confere sozinho a cada 60 s.'; // 17.5: o topo não muda com a fila retida (o ponto no Fechar é o único indicador)
+    setTxtSe(a, 'Conferido às ' + horaBRTs(S.dados.tarefasEm) + (velho ? ' (dado antigo, há ' + idade + ')' : '') + '. Confere sozinho a cada 60 s.'); // 17.5: o topo não muda com a fila retida (o ponto no Fechar é o único indicador)
   }
 }
 
