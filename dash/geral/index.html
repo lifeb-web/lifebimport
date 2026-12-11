@@ -288,6 +288,27 @@ body.ag-ana #bia-view{display:none!important}
 }
 @media (min-width:640px) and (max-width:999px){ #bia-view{column-count:2;column-gap:14px} #bia-view>.sec-hd,#bia-view>.kpi-strip,#bia-view>#bia-periodo-aviso,#bia-view>#bia-status{column-span:all} #bia-view>div{break-inside:avoid;margin-bottom:12px} }
 #bia-motor-feed{max-height:280px;overflow-y:auto}
+/* MINERACAO CARD (10/12, aba Bia; bloco idêntico no Dash e no telão): custo da mineração de contatos */
+.mn-hero{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;padding-bottom:6px}
+.mn-custo{font-size:26px;font-weight:800;color:var(--purple);line-height:1.1;font-variant-numeric:tabular-nums}
+.mn-sub{font-size:11.5px;font-weight:700;color:var(--muted)}
+.mn-est{font-size:10.5px;font-weight:700;color:var(--muted);border:1px solid var(--border);background:var(--bg);border-radius:10px;padding:1px 8px}
+.mn-i{border:0;background:transparent;color:var(--purple);font:inherit;font-weight:800;font-size:15px;cursor:pointer;padding:0 6px;min-width:24px;min-height:24px;line-height:1}
+.mn-conta{font-size:11.5px;font-weight:600;color:var(--muted);line-height:1.45;background:var(--bg);border-radius:8px;padding:8px 10px;margin:2px 0 6px;max-height:9em;overflow-y:auto}
+.mn-l{padding:7px 0;border-top:1px solid var(--border)}
+.mn-n{font-size:12px;font-weight:800;color:var(--text);line-height:1.35}
+.mn-n span{font-weight:600;color:var(--muted)}
+.mn-bar{height:6px;border-radius:4px;background:#eee9f6;margin-top:5px;overflow:hidden}
+.mn-bar i{display:block;height:100%;background:var(--purple);border-radius:4px}
+.mn-warn .mn-bar i{background:var(--amber)}
+.mn-warn .mn-n span{color:var(--amber)}
+.mn-crit .mn-bar i{background:var(--red)}
+.mn-crit .mn-n span{color:var(--red)}
+.mn-ativ{font-size:11px;font-weight:600;color:var(--muted);border-top:1px solid var(--border);padding-top:7px;line-height:1.4}
+.mn-msg{font-size:12px;font-weight:700;line-height:1.4;color:var(--muted)}
+.mn-erro{color:#991b1b}
+.mn-aviso{color:#8a6100;margin-bottom:6px}
+.mn-retry{margin-left:6px;border:1px solid currentColor;background:transparent;color:inherit;border-radius:12px;padding:2px 10px;font:inherit;font-weight:800;cursor:pointer;min-height:24px}
 
 @keyframes skel{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .skel{display:inline-block;height:.9em;background:linear-gradient(90deg,#e8e4f0 25%,#d0cae6 50%,#e8e4f0 75%);background-size:200% 100%;animation:skel 1.4s linear infinite;border-radius:4px;min-width:60px}
@@ -1460,6 +1481,11 @@ footer strong{color:#fff}
     <div>
       <div class="sec-hd">Saúde da Bia (ao vivo) <span id="bia-saude-badge" style="font-weight:800;text-transform:none;letter-spacing:0"></span></div>
       <div class="feed-card" style="padding:2px 14px" id="bia-saude-rows"><div class="stat-row"><span class="k">Worker da Bia</span><span class="v">carregando…</span></div></div>
+    </div>
+
+    <div id="minera-wrap">
+      <div class="sec-hd">Mineração de contatos <span id="minera-badge" style="color:var(--purple);font-weight:800;text-transform:none;letter-spacing:0"></span></div>
+      <div class="feed-card" id="minera-box" style="padding:12px 14px"><div class="mn-msg mn-load">Carregando o custo da mineração…</div></div>
     </div>
 
     <div>
@@ -6124,10 +6150,127 @@ async function loadBiaSaude_() {
   if (_biaViewActive) renderBiaSaude_();
 }
 
+// ===== MINERACAO CARD (bloco idêntico no Dash e no telão; teste dash/geral/telao/tests/t_minera.mjs) =====
+// 10/12: custo da mineração de contatos (aba Bia). Fonte: GET público /minerar-custo do worker da Bia, sem chave.
+// Campo ausente nunca vira zero: aparece "—". Erro nunca é silencioso: vai para o console, para window.__mineraErros e para a tela com "Tentar de novo".
+const MINERA_URL = 'https://gs-agendor-worker.robert131196.workers.dev/minerar-custo';
+let _minera = null, _mineraErr = null, _mineraLoading = false, _mineraInfoAberto = false;
+window.__mineraErros = window.__mineraErros || [];
+const MINERA_MESES_ = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function mineraNum_(v) { const n = (v === null || v === undefined || v === '' || typeof v === 'boolean') ? NaN : Number(v); return (isFinite(n) && n >= 0) ? n : null; }
+function mineraInt_(n) { return n === null ? '—' : Math.round(n).toLocaleString('pt-BR'); }
+function mineraUsd_(n, inteiroSePossivel) {
+  if (n === null) return '—';
+  if (inteiroSePossivel && Math.round(n) === n) return 'US$ ' + n.toLocaleString('pt-BR');
+  const d = (n > 0 && n < 1) ? 3 : 2;
+  return 'US$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function mineraMes_(mes) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(mes || ''));
+  return (m && +m[2] >= 1 && +m[2] <= 12) ? MINERA_MESES_[+m[2] - 1] + '/' + m[1] : '';
+}
+function mineraNivel_(pct) { return pct === null ? '' : (pct >= 100 ? 'crit' : (pct >= 80 ? 'warn' : 'ok')); }
+function mineraPct_(usado, teto) { return (usado === null || teto === null || teto <= 0) ? null : usado / teto * 100; }
+// Transforma a resposta em dados prontos para mostrar. Devolve null quando não há nada útil (estado "vazio").
+function mineraModelo_(j) {
+  if (!j || typeof j !== 'object') return null;
+  const g = k => mineraNum_(j[k]);
+  const custo = g('custoEstimadoUSD');
+  const brave = g('chamadasBrave'), tBrave = g('tetoBrave'), iBrave = g('incluidoBrave');
+  const p1000 = g('custoBraveUSDPor1000'); // só aparece se a rota mandar o campo
+  const min = g('minutosNavegador'), tMin = g('tetoMinutos'), iMin = g('incluidoMinutos');
+  const ia = g('chamadasIA');
+  const iab = g('chamadasIABusca'), tIab = g('tetoIABusca'), tIabUsd = g('tetoIABuscaUSD'), iabUsd = g('custoIABuscaUSD');
+  if ([custo, brave, min, ia, iab].every(v => v === null)) return null;
+  const linhas = [];
+  { // busca na web
+    const pct = mineraPct_(brave, tBrave);
+    let t = brave === null ? '—' : (tBrave !== null ? mineraInt_(brave) + ' de ' + mineraInt_(tBrave) + ' (teto)' : mineraInt_(brave) + ' chamadas');
+    if (iBrave !== null) t += ' · crédito grátis cobre ~' + mineraInt_(iBrave) + ' buscas/mês';
+    if (p1000 !== null) t += ' · ' + mineraUsd_(p1000, true) + ' por 1.000 buscas';
+    linhas.push({ id: 'brave', nome: 'Busca na web', texto: t, pct, nivel: mineraNivel_(pct) });
+  }
+  { // navegador
+    const pct = mineraPct_(min, tMin);
+    let t = min === null ? '—' : (tMin !== null ? mineraInt_(min) + ' min de ' + mineraInt_(tMin) + ' (teto)' : mineraInt_(min) + ' min');
+    if (iMin !== null) t += ' · ' + mineraInt_(iMin) + ' min incluídos';
+    linhas.push({ id: 'nav', nome: 'Navegador', texto: t, pct, nivel: mineraNivel_(pct) });
+  }
+  linhas.push({ id: 'ia', nome: 'IA (fotos)', texto: ia === null ? '—' : mineraInt_(ia) + (ia === 1 ? ' chamada' : ' chamadas'), pct: null, nivel: '' });
+  { // busca reserva por IA: vale o que estiver mais perto do teto, em chamadas ou em dólares
+    const p1 = mineraPct_(iab, tIab), p2 = mineraPct_(iabUsd, tIabUsd);
+    const pct = (p1 === null && p2 === null) ? null : Math.max(p1 === null ? 0 : p1, p2 === null ? 0 : p2);
+    let t = iab === null ? '—' : (tIab !== null ? mineraInt_(iab) + ' de ' + mineraInt_(tIab) : mineraInt_(iab) + (iab === 1 ? ' chamada' : ' chamadas'));
+    if (tIabUsd !== null) t += ' · teto ' + mineraUsd_(tIabUsd, true);
+    linhas.push({ id: 'iab', nome: 'IA (busca reserva)', texto: t, pct, nivel: mineraNivel_(pct) });
+  }
+  const estimado = j.custoIA === 'estimado' || j.custoIABusca === 'estimado';
+  const conta = (typeof j.conta === 'string' && j.conta.trim()) ? j.conta.trim() : '';
+  const n = g('mineracoes'), novo = g('achouNovo'), nada = g('nadaNovo'), falhas = g('falhas');
+  let ativ = '';
+  if (n !== null) ativ = mineraInt_(n) + (n === 1 ? ' mineração' : ' minerações') + (novo !== null ? ' · ' + mineraInt_(novo) + ' com contato novo' : '') + (nada !== null ? ' · ' + mineraInt_(nada) + ' sem novidade' : '') + (falhas !== null ? ' · ' + mineraInt_(falhas) + (falhas === 1 ? ' falha' : ' falhas') : '');
+  return { mes: mineraMes_(j.mes), custo, estimado, linhas, conta, ativ };
+}
+function mineraBtn_() { return '<button type="button" class="mn-retry" onclick="loadMinera_()">Tentar de novo</button>'; }
+// HTML do cartão para o estado atual (carregando, erro, vazio ou dados). Pura: não mexe na tela.
+function mineraHtml_(st) {
+  const m = st.dados ? mineraModelo_(st.dados) : null;
+  if (!st.dados) {
+    if (st.erro) return '<div class="mn-msg mn-erro" role="alert">Não consegui carregar o custo da mineração agora.' + mineraBtn_() + '</div>';
+    return '<div class="mn-msg mn-load">Carregando o custo da mineração…</div>';
+  }
+  if (!m) return '<div class="mn-msg mn-vazio">Sem dados de mineração neste mês ainda.' + (st.erro ? mineraBtn_() : '') + '</div>';
+  let h = '';
+  if (st.erro) h += '<div class="mn-msg mn-aviso" role="alert">Não consegui atualizar agora. Mostrando os dados anteriores.' + mineraBtn_() + '</div>';
+  h += '<div class="mn-hero"><span class="mn-custo">' + escHtml(mineraUsd_(m.custo)) + '</span>' +
+    '<span class="mn-sub">custo do mês</span>' +
+    (m.estimado ? '<span class="mn-est">estimado</span>' : '') +
+    (m.conta ? '<button type="button" class="mn-i" onclick="mineraToggleInfo_()" aria-expanded="' + (st.info ? 'true' : 'false') + '" aria-label="Como o custo é calculado" title="' + escHtml(m.conta) + '">ⓘ</button>' : '') + '</div>';
+  if (m.conta && st.info) h += '<div class="mn-conta">' + escHtml(m.conta) + '</div>';
+  m.linhas.forEach(l => {
+    const aviso = l.nivel === 'crit' ? ' · no teto' : (l.nivel === 'warn' ? ' · perto do teto' : '');
+    h += '<div class="mn-l' + (l.nivel ? ' mn-' + l.nivel : '') + '" data-minera="' + l.id + '"><div class="mn-n">' + escHtml(l.nome) + ': <span>' + escHtml(l.texto) + escHtml(aviso) + '</span></div>' +
+      (l.pct !== null ? '<div class="mn-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.round(l.pct)) + '"><i style="width:' + Math.max(0, Math.min(100, l.pct)).toFixed(1) + '%"></i></div>' : '') + '</div>';
+  });
+  if (m.ativ) h += '<div class="mn-ativ">' + escHtml(m.ativ) + '</div>';
+  return h;
+}
+function mineraRender_() {
+  const box = document.getElementById('minera-box'); if (!box) return;
+  box.innerHTML = mineraHtml_({ dados: _minera, erro: _mineraErr, info: _mineraInfoAberto });
+  const b = document.getElementById('minera-badge');
+  if (b) { const m = _minera ? mineraModelo_(_minera) : null; b.textContent = (m && m.mes) || ''; }
+}
+function mineraToggleInfo_() { _mineraInfoAberto = !_mineraInfoAberto; mineraRender_(); }
+async function fetchMinera_() {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(MINERA_URL, { cache: 'no-store', signal: ctl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (!j || typeof j !== 'object' || j.ok === false) throw new Error('resposta inesperada');
+    return j;
+  } finally { clearTimeout(t); }
+}
+async function loadMinera_() {
+  if (_mineraLoading) return;
+  _mineraLoading = true;
+  try { _minera = await fetchMinera_(); _mineraErr = null; }
+  catch (e) {
+    _mineraErr = e || new Error('erro');
+    console.warn('minerar-custo falhou:', e && e.message);
+    window.__mineraErros.push({ ts: new Date().toISOString(), msg: String((e && e.message) || e) });
+    if (window.__mineraErros.length > 20) window.__mineraErros.shift();
+  } finally { _mineraLoading = false; }
+  mineraRender_();
+}
+// ===== /MINERACAO CARD =====
+
 let _biaExtra = null, _biaErr = null, _biaReload = false, _biaGatesAt = 0;
 async function loadBiaFresh_() {
   if (_biaLoading) { _biaReload = true; return; }
   _biaLoading = true; _biaErr = null;
+  loadMinera_(); // cartão Mineração (próprio: erro dele não derruba o resto da aba)
   biaStartTicks_();
   if (_biaViewActive) biaRenderStatus_();
   loadBiaSaude_();
