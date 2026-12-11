@@ -39,7 +39,7 @@ for (const arq of ['../../index.html', '../index.html']) {
   ok(h.includes('US$ 0,049') && h.includes('estimado') && h.includes('ⓘ'), `${nome}: html mostra custo, estimado e ⓘ`);
   ok(!h.includes('class="mn-conta"') && X.mineraHtml_({ dados: REAL, erro: null, info: true }).includes('class="mn-conta"'), `${nome}: explicação só abre ao tocar no ⓘ`);
   ok(h.includes('title="navegador:'), `${nome}: ⓘ tem a explicação do campo conta no title`);
-  ok(h.includes('9 minerações') && h.includes('7 falhas'), `${nome}: linha de atividade`);
+  ok(h.includes('9 minerações') && h.includes('7 com alguma fonte fora') && !h.includes('falha'), `${nome}: linha de atividade`);
   // custo mostrado sem "estimado" quando não for estimado
   ok(!X.mineraHtml_({ dados: com({ custoIA: 'medido', custoIABusca: 'medido' }), erro: null }).includes('mn-est'), `${nome}: sem "estimado" quando medido`);
   // 10/12: preço por 1.000 buscas só aparece quando a rota manda o campo; crédito vem de incluidoBrave (hoje 2000, depois 1000)

@@ -179,7 +179,7 @@ for (const [W, H, tv] of [[390, 844, false], [1800, 1012, true]]) {
   // lista com link do Agendor (periodo mes)
   await per(f, 'month'); await p.waitForTimeout(1500);
   const pm = await periodo(f);
-  for (const [go, filtro] of [['ini', d => d.created_at.slice(0, 10) >= pm.from && d.created_at.slice(0, 10) <= pm.to], ['qual', d => ['Qualificado', 'Repassado'].includes(d.stage_name) && (d.end_time || d.created_at).slice(0, 10) >= pm.from && (d.end_time || d.created_at).slice(0, 10) <= pm.to], ['conv', d => ['Novo lead', 'Em conversa'].includes(d.stage_name)]]) {
+  for (const [go, filtro] of [['ini', d => d.created_at.slice(0, 10) >= pm.from && d.created_at.slice(0, 10) <= pm.to], ['qual', d => d.stage_name === 'Qualificado' && (d.end_time || d.created_at).slice(0, 10) >= pm.from && (d.end_time || d.created_at).slice(0, 10) <= pm.to], ['conv', d => ['Novo lead', 'Em conversa'].includes(d.stage_name)]]) {
     await f().evaluate(() => document.getElementById('modal-overlay') && document.getElementById('modal-overlay').classList.remove('show'));
     await f().evaluate(g => { const k = document.querySelector('#s2-root .s2-k[data-ag-go="' + g + '"]'); if (k) k.click(); }, go); await p.waitForTimeout(500);
     const m = await f().evaluate(() => ({ show: document.getElementById('modal-overlay').classList.contains('show'), hrefs: [...document.querySelectorAll('#modal-body a.mdeal-row')].map(a => a.getAttribute('href')), title: document.getElementById('modal-title').textContent }));
@@ -195,7 +195,7 @@ for (const [W, H, tv] of [[390, 844, false], [1800, 1012, true]]) {
   ok(funil.length === 6 && ETAPAS.every((n, i) => funil[i] && funil[i].nome === n), nome + ': funil por etapa fora de ordem/incompleto ' + JSON.stringify(funil.map(x => x.nome)));
   ETAPAS.forEach((n, i) => { const ag = FX.deals.filter(d => d.stage_name === n).length; const cr = FX.deals.filter(d => d.stage_name === n && d.created_at.slice(0, 10) >= pm.from && d.created_at.slice(0, 10) <= pm.to).length; if (funil[i]) { ok((funil[i].agora === '·' ? 0 : nint(funil[i].agora)) === ag, nome + ': funil ' + n + ' agora ' + funil[i].agora + ' esperado ' + ag); ok((funil[i].criados === '·' ? 0 : nint(funil[i].criados)) === cr, nome + ': funil ' + n + ' criados ' + funil[i].criados + ' esperado ' + cr); } });
   // tempo ate qualificar: deals qualificados no periodo com data de fechamento
-  const tq = FX.deals.filter(d => ['Qualificado', 'Repassado'].includes(d.stage_name) && d.end_time && d.end_time.slice(0, 10) >= pm.from && d.end_time.slice(0, 10) <= pm.to).map(d => diff(d.created_at.slice(0, 10), d.end_time.slice(0, 10)));
+  const tq = FX.deals.filter(d => d.stage_name === 'Qualificado' && d.end_time && d.end_time.slice(0, 10) >= pm.from && d.end_time.slice(0, 10) <= pm.to).map(d => diff(d.created_at.slice(0, 10), d.end_time.slice(0, 10)));
   ka = await kpisEm(f, '#s2-root');
   ok(tq.length ? ka['Tempo até qualificar'].v.trim() === dec1(tq.reduce((a, b) => a + b, 0) / tq.length) + ' d' : /n\/d/.test(ka['Tempo até qualificar'].v), nome + ': tempo ate qualificar ' + ka['Tempo até qualificar'].v + ' esperado media de ' + JSON.stringify(tq));
   // filtro de origem do topo
