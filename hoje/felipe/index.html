@@ -1147,7 +1147,7 @@ async function executar(e, keepalive) {
   S.emVoo[e.id] = true; livroVoo(e.id); invalidaLead(e.dealId); atualizarSelo(); var _tEx = rumAgora();
   try {
     var j = await api('/lead/' + e.dealId + e.caminho, e.corpo || {}, null, null, { idem: e.id, keepalive: keepalive });
-    if (j && j._status >= 200 && j._status < 300 && j.ok !== false) rumAdd(e.tipo === 'ganho' ? 'ganho' : 'salvo', rumAgora() - _tEx);
+    if (j && j._status >= 200 && j._status < 300 && j.ok !== false) { var _dtEx = rumAgora() - _tEx; rumAdd(e.tipo === 'ganho' ? 'ganho' : 'salvo', _dtEx); if (e.tipo !== 'ganho') rumAdd(rumTipoSalvo(e), _dtEx); }   // 11/12: o 'salvo' também por tipo (só medição)
     if (e.tipo === 'campos' && jaSalvo(e.corpo, j)) return Object.assign({}, j, { ok: true, confirmado: true, _status: 200, naoConfirmados: [], _jaSalvo: true });
     return j;
   } finally { delete S.emVoo[e.id]; atualizarSelo(); }
@@ -2730,6 +2730,7 @@ function msgErro(j) {
 // ---- 01/12 Hoje RAPIDA fase 1: VIGIA DE REALIDADE (RUM). Mede no aparelho do SDR e manda em lote, de forma leve (fetch keepalive, nunca bloqueia): só nome da ação + milissegundos (sem nome de lead, sem telefone, sem texto).
 // visual = clique até a mudança aparecer na tela; salvo = envio até a resposta confirmada (a janela de 5 s de desfazer fica de fora, é por desenho); abrir_lead; dados = carregar /dados; ganho = clique até a resposta do Ganho; atribuir.
 var RUM = { q: [], off: false, ult: 0 };
+function rumTipoSalvo(e) { var t = e && e.tipo; return t === 'tarefa' ? 'salvo_tarefa' : t === 'campos' ? 'salvo_campos' : t === 'nota' ? 'salvo_nota' : t === 'perdido' ? 'salvo_perdido' : 'salvo_outro'; }
 function rumAdd(a, ms) { try { if (RUM.off || !isFinite(ms) || ms < 0 || ms > 600000) return; RUM.q.push({ a: a, ms: Math.round(ms) }); if (RUM.q.length > 200) RUM.q.splice(0, RUM.q.length - 200); if (RUM.q.length >= 40) rumEnviar(); } catch (e) { logFalha('rum: medir nunca atrapalha', e); } }
 function rumAgora() { try { return performance.now(); } catch (e) { return Date.now(); } }
 function rumVisual(t0) { try { var f = window.requestAnimationFrame || function (c) { return setTimeout(c, 16); }; f(function () { rumAdd('visual', rumAgora() - t0); }); } catch (e) { logFalha('rum visual', e); } }
