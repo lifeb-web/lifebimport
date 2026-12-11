@@ -304,7 +304,7 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 /* (antiga faixa grande do mês, removida) */
 /* painel do lead */
 /* 10/12: mineração sob pedido */
-.minmarca{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.minmarca.andando{color:var(--purple);font-weight:700}.minaviso-box{background:#fff7e0;border:1px solid #e6c15a;color:#6b4e00;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;margin:6px 0;overflow-wrap:anywhere}.minmarca.erro,.minerro{color:var(--red);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.minrefaz{margin-left:8px;font-size:13px}.minrefaz button{font-size:13px}.minmarca{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.minmarca.andando{color:var(--purple);font-weight:700}.minaviso-box{background:#fff7e0;border:1px solid #e6c15a;color:#6b4e00;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;margin:6px 0;overflow-wrap:anywhere}.minmarca.erro,.minerro{color:var(--red);font-size:13px;font-weight:600;overflow-wrap:anywhere}
 #painelLead .minbloco .mincab{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}#painelLead .minbloco .mincab h3{margin:0}
 .minandando{color:var(--purple);font-weight:700}
 .minbarra{height:8px;border-radius:6px;background:var(--track);overflow:hidden;margin:6px 0}.minbarra-f{height:100%;background:var(--purple-bt);transition:width .6s ease}
@@ -889,7 +889,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-10.3';
+var PAGINA_VERSAO = '2026-12-11.1';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -947,7 +947,7 @@ async function api(path, corpo, ext, base, opt) {
       var pathF = path; if (corpo) { var mC = /^\/lead\/(\d+)\/(campos|perdido|ganho|nota|tarefa|representante)/.exec(path); if (mC && S.closerIds[mC[1]] && !vdAtiva()) { var hC = (S.hint && S.hint[mC[1]]) || {}; pathF = path + (path.indexOf('?') < 0 ? '?' : '&') + 'c=1&p=' + (hC.p || 0) + '&o=' + (hC.o || 0); } }
       var agoraPf = function () { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }; var tIni = agoraPf(); var r = await fetch((base || API) + pathF, init); var quebrado = false; try { perfRegistra(path, agoraPf() - tIni, r); } catch (ePf) { logFalha('l161 medir nunca atrapalha', ePf); /* medir nunca atrapalha */ }
       j = await r.json().catch(function () { quebrado = true; return {}; }); if (!j || typeof j !== 'object') { j = {}; quebrado = true; }
-      j._status = r.status; try { if (j.erro === 'agendor_ocupado') faixa('agendor', 'O sistema está ocupado. Tentando de novo sozinho…', ''); else if (!quebrado && r.status < 500 && r.status !== 429) faixa('agendor', ''); } catch (e) { logFalha('l163 faixa de aviso é opcional; o resultado da chamada é tratado logo ', e); /* faixa de aviso é opcional; o resultado da chamada é tratado logo abaixo */ } if (quebrado) { j._quebrado = true; if (r.status < 300) { j.ok = false; j.mensagem = j.mensagem || 'O servidor respondeu algo que não entendi.'; } }
+      j._status = r.status; try { if (j.erro === 'agendor_ocupado') faixa('agendor', 'O sistema está ocupado. Tentando de novo automaticamente…', ''); else if (!quebrado && r.status < 500 && r.status !== 429) faixa('agendor', ''); } catch (e) { logFalha('l163 faixa de aviso é opcional; o resultado da chamada é tratado logo ', e); /* faixa de aviso é opcional; o resultado da chamada é tratado logo abaixo */ } if (quebrado) { j._quebrado = true; if (r.status < 300) { j.ok = false; j.mensagem = j.mensagem || 'O servidor respondeu algo que não entendi.'; } }
       try { if (r.headers && r.headers.get('x-idem-replay')) j._replay = true; } catch (e) { logFalha('l164 cabeçalho opcional: sem ele a resposta é tratada como nova', e); /* cabeçalho opcional: sem ele a resposta é tratada como nova */ }
       var ra = 0; try { ra = r.headers && r.headers.get ? Number(r.headers.get('retry-after')) || 0 : 0; } catch (e) { logFalha('l165 Retry-After ausente: usa a espera padrão', e); /* Retry-After ausente: usa a espera padrão */ }
       var st = r.status; var repete = false;
@@ -1492,7 +1492,7 @@ function cartao(it, opts) {
 // Tudo que o SDR faz vale na hora do nosso lado (estado em MIN.d, separado do que o servidor devolve): uma leitura atrasada nunca desfaz "gravado no sistema", "é contador" nem volta de 'pronto' para 'fila'.
 // Os textos dizem 'no sistema' (a página nunca mostra o nome do CRM: semForn).
 // Rota ainda não existe (404) ou chave desligada: o botão some em todo lugar, sem aviso de erro.
-var MIN = { off: false, live: false, desc: 0, d: {}, cadMs: Number(window.__minCad) || 10000, maxMs: 300000, tmo: 20000, forca: String(window.__minForca || '') }; // tmo: teto de espera de cada pedido (nada fica 'girando' para sempre)
+var MIN = { off: false, live: false, desc: 0, indMs: Number(window.__minIndMs) || 30000, indTm: null, d: {}, cadMs: Number(window.__minCad) || 10000, maxMs: 300000, tmo: 20000, forca: String(window.__minForca || '') }; // tmo: teto de espera de cada pedido (nada fica 'girando' para sempre)
 try { MIN.mapa = JSON.parse(lsGet(SH_P + 'min') || '{}') || {}; } catch (e) { MIN.mapa = {}; }
 try { var moff = Number(lsGet(SH_P + 'min_off') || 0); if (moff && Date.now() - moff < 600000) MIN.off = true; var mlv = Number(lsGet(SH_P + 'min_live') || 0); if (!MIN.off && mlv && Date.now() - mlv < 600000) MIN.live = true; } catch (e) { logFalha('min: chave off', e); }
 function minD(id) { return MIN.d[id] || (MIN.d[id] = { estado: '', em: 0, resp: null, pedindo: false, lendo: false, lido: false, ini: 0, timer: null, demora: false, msg: '', usar: {}, conf: '', ctd: {}, conferindo: false }); }
@@ -1504,13 +1504,20 @@ function minInjeta(L) { // número gravado aparece em 'Pessoas e telefones' na h
   Object.keys(d.gravados).forEach(function (f) { var fim = soDigitos(f).slice(-9); var tem = L.lead.pessoas.some(function (x) { return (x.telefones || []).some(function (t) { return soDigitos(t.e164 || t.bonito).slice(-9) === fim; }); }); if (!tem) pes.telefones.unshift({ e164: '+' + soDigitos(f), bonito: minFone(f), whatsapp: d.gravados[f].tipo === 'whatsapp', _min: true }); });
 }
 function minMsg(j) { return j && typeof j === 'object' && !j._quebrado && j._status > 0 && typeof j.mensagem === 'string' ? j.mensagem : ''; } // texto do SERVIDOR (os textos genéricos que o api() inventa para timeout/resposta quebrada não contam)
-function minDesliga() { if (MIN.off) return; MIN.off = true; MIN.live = false; lsSet(SH_P + 'min_off', String(Date.now())); lsDel(SH_P + 'min_live'); minParaTodos(); minAtualizaTudo(); }
-async function minDescobre() { // UMA chamada leve no carregamento: o servidor diz o modo. Só em 'live' o Minerar aparece (sombra, off ou rota inexistente: some e a página lembra por 10 min). Sem botão piscando: nada aparece antes de saber.
+function minDesliga() { if (MIN.off) return; MIN.off = true; MIN.indisp = false; MIN.live = false; lsSet(SH_P + 'min_off', String(Date.now())); lsDel(SH_P + 'min_live'); minParaTodos(); minAtualizaTudo(); }
+function minIndispTimer() { // enquanto 'Mineração indisponível agora' está na ficha: tenta de novo a cada 30 s, só com a ficha aberta e a aba visível (um timer só)
+  if (MIN.indTm || MIN.live || MIN.off || !MIN.indisp) return;
+  MIN.indTm = setTimeout(function () { MIN.indTm = null; if (MIN.live || MIN.off || !MIN.indisp) return; var pl = $('painelLead'); if (!pl || pl.classList.contains('hide')) return; if (document.hidden) { MIN.indPausa = true; return; } MIN.desc = 0; minDescobre(true); }, MIN.indMs);
+}
+async function minDescobre(manual) { // UMA chamada leve no carregamento: o servidor diz o modo. Só em 'live' o Minerar aparece (sombra, off ou rota inexistente: some e a página lembra por 10 min). Sem botão piscando: nada aparece antes de saber.
   if (MIN.live || MIN.off || MIN.desc && Date.now() - MIN.desc < 30000) return; MIN.desc = Date.now(); var j;
-  try { j = await api('/minerar?dealId=0', null, null, null, { timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: descobrir', e); return; }
+  try { j = await api('/minerar?dealId=0', null, null, null, { timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: descobrir', e); j = null; }
   if (MIN.off || MIN.live) return;
-  if (j && (j._status === 404 || j._status === 405)) { minDesliga(); return; }
-  if (!j || !j.ok) return; // sem resposta boa: segue escondido e tenta de novo daqui a 30 s
+  if (j && (j._status === 404 || j._status === 405)) { MIN.indisp = false; minDesliga(); return; }
+  if (!j || !j.ok) { // 10/12 (auditoria): falhar não some em silêncio: linha discreta 'Mineração indisponível agora' + 'Tentar de novo' (e tenta de novo sozinha a cada 30 s)
+    var ja = MIN.indisp; MIN.indisp = true; if (j) logFalha('min: descobrir', new Error('resposta ' + (j._status || 0)));
+    minIndispTimer(); if (!ja || manual === true) minMostraTudo(); return; }
+  MIN.indisp = false;
   if (j.modo === 'live' && j.emTeste !== true && j.estado !== 'desligado') { MIN.live = true; lsSet(SH_P + 'min_live', String(Date.now())); minMostraTudo(); } else minDesliga();
 }
 function minMostraTudo() { try { if (S.L && S.L.lead && !$('painelLead').classList.contains('hide')) renderLead(); } catch (e) { logFalha('min: mostrar ficha', e); } }
@@ -1520,11 +1527,11 @@ function minRecente(id) { var em = minEmDe(id); return !!em && Date.now() - em <
 function minTravado(id) { // só trava o botão por 30 dias se a mineração terminou COMPLETA (nenhuma fonte principal falhou); senão oferece 'Minerar de novo'
   if (!minRecente(id)) return false; var d = MIN.d[id]; if (d && d.estado) return (d.estado === 'pronto' || d.estado === 'nada_novo') && !!d.resp && d.resp.completo === true; var m = MIN.mapa[id]; return !!(m && typeof m === 'object' && m.c === 1); }
 function minFonteTxt(f, e) { var x = String(e || '').toLowerCase(); if (/so_busca_web/.test(x)) return 'Google Maps não abriu'; var q = /login/.test(x) ? 'pediu login' : /bloquead|bloqueio|captcha/.test(x) ? 'bloqueou a consulta' : /timeout|tempo|esgot|demor/.test(x) ? 'demorou demais' : 'não respondeu'; return f + ' ' + q; }
-function minParaTodos() { Object.keys(MIN.d).forEach(function (k) { var d = MIN.d[k]; if (d.timer) { clearTimeout(d.timer); d.timer = null; } if (d.tick) { clearInterval(d.tick); d.tick = null; } }); }
+function minParaTodos() { Object.keys(MIN.d).forEach(function (k) { var d = MIN.d[k]; d.parado = true; if (d.timer) { clearTimeout(d.timer); d.timer = null; } if (d.tick) { clearInterval(d.tick); d.tick = null; } }); }
 function minFichaAberta(id) { var p = $('painelLead'); return !!(S.L && String(S.L.dealId) === String(id) && p && !p.classList.contains('hide')); }
 function minLimpa(j) { // resposta torta nunca quebra a tela: só entram listas de texto simples
   var tx = function (v) { return typeof v === 'string' || typeof v === 'number' ? String(v) : ''; }; var ar = function (v) { return Array.isArray(v) ? v : []; };
-  j.modo = tx(j.modo); j.emTeste = j.emTeste === true || j.modo === 'sombra'; j.completo = j.completo === true ? true : j.completo === false ? false : null; j.usarPendente = j.usarPendente === true; j.usarErro = tx(j.usarErro); j.avisoErro = tx(j.avisoErro); j.mensagem = tx(j.mensagem);
+  j.modo = tx(j.modo); j.emTeste = j.emTeste === true || j.modo === 'sombra'; j.completo = j.completo === true ? true : j.completo === false ? false : null; j.usarPendente = j.usarPendente === true; j.usarErro = tx(j.usarErro); j.avisoErro = tx(j.avisoErro); j.mensagem = tx(j.mensagem); j.motivo = tx(j.motivo);
   j.usado = j.usado && typeof j.usado === 'object' && soDigitos(j.usado.fone).length >= 8 ? { fone: soDigitos(j.usado.fone), campo: tx(j.usado.campo), em: Number(j.usado.em) || 0 } : null;
   j.procurouEm = ar(j.procurouEm).map(tx).filter(Boolean); j.socios = ar(j.socios).map(tx).filter(Boolean); j.jaTinhamos = ar(j.jaTinhamos).map(tx).filter(Boolean);
   j.contatos = j.emTeste ? [] : ar(j.contatos).filter(function (c) { return c && typeof c === 'object' && soDigitos(c.fone).length >= 8; }).map(function (c) { return { fone: soDigitos(c.fone), tipo: tx(c.tipo), de: tx(c.de), fontes: ar(c.fontes).map(tx).filter(Boolean), confianca: tx(c.confianca) }; });
@@ -1548,7 +1555,8 @@ function minReconcilia(id, j) { // o que o servidor confirma sobre a gravação 
   if (!j.usarPendente) { var pend = Object.keys(d.usar).some(function (f) { return d.usar[f].fase === 'pend'; }); if (!pend) d.conferindo = false; }
 }
 function minPrecisaConferir(id) { var d = minD(id); return d.conferindo || !!(d.resp && d.resp.usarPendente); }
-function minPoll(id) { var d = minD(id); return d.estado === 'fila' || d.estado === 'rodando' || minPrecisaConferir(id) || (d.leituraFalhou && !d.estado); }
+function minAdiado(id) { var d = minD(id); var m = d.resp && d.resp.motivo; return !d.pedindo && d.estado === 'fila' && (m === 'teto_dia' || m === 'cota_cloudflare'); } // o servidor adiou o pedido (limite do dia ou cota do navegador): não adianta consultar a cada 10 s
+function minPoll(id) { var d = minD(id); return ((d.estado === 'fila' && !minAdiado(id)) || d.estado === 'rodando') || minPrecisaConferir(id) || (d.leituraFalhou && !d.estado); }
 async function minLer(id) {
   var d = minD(id); if (d.lendo || MIN.off) return; d.lendo = true; var j;
   try { j = await api('/minerar?dealId=' + encodeURIComponent(id), null, null, null, { timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: ler', e); j = { _status: 0 }; }
@@ -1564,10 +1572,15 @@ async function minLer(id) {
 function minAgenda(id) { var d = minD(id); if (d.timer || MIN.off) return; if (!d.ini) d.ini = Date.now();
   d.timer = setTimeout(function () { d.timer = null;
     if (!minFichaAberta(id) || MIN.off) return; // saiu da ficha: para de consultar (ao voltar, retoma)
+    if (document.hidden) { d.pausado = true; return; } // aba em segundo plano: não consulta; minVoltou() relê ao voltar
     if (Date.now() - d.ini > MIN.maxMs) { d.demora = true; Object.keys(d.usar).forEach(function (f) { if (d.usar[f].fase === 'pend') d.usar[f] = { fase: 'erro', msg: 'Não consegui confirmar a gravação. Confira o telefone do lead antes de tentar de novo.', retenta: true }; }); d.conferindo = false; minAtualizaTela(id); return; }
     minLer(id); }, MIN.cadMs); }
+function minVoltou() { // aba voltou a ficar visível: relê JÁ o que ficou parado e reinicia o relógio
+  if (MIN.indPausa) { MIN.indPausa = false; if (MIN.indisp && !MIN.live && !MIN.off) { MIN.desc = 0; minDescobre(true); } }
+  Object.keys(MIN.d).forEach(function (k) { var d = MIN.d[k]; if (!d.pausado) return; d.pausado = false; if (MIN.off || !minFichaAberta(k)) return; d.ini = Date.now(); d.demora = false; if (minPoll(k)) minLer(k); });
+}
 async function minPedir(id) {
-  var d = minD(id); if (d.pedindo || MIN.off) return; var antes = minEmDe(id) > 0; d.pedindo = true; d.msg = ''; d.demora = false; if (d.estado === 'erro') d.estado = ''; d.ini = Date.now(); minAtualizaTela(id); // otimista: já mostra "Minerando…"
+  var d = minD(id); if (d.pedindo || MIN.off) return; var antes = minEmDe(id) > 0; var ant = { estado: d.estado, resp: d.resp }; d.pedindo = true; d.refazConf = false; d.msg = ''; d.demora = false; if (d.estado === 'erro') d.estado = ''; d.ini = Date.now(); minAtualizaTela(id); // otimista: já mostra "Minerando…"
   var corpo = { dealId: id }; if (antes) corpo.forcar = true;
   var j; try { j = await api('/minerar', corpo, null, null, { uma: true, timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: pedir', e); j = { _status: 0 }; }
   d.pedindo = false;
@@ -1578,7 +1591,7 @@ async function minPedir(id) {
     if (MIN.off) return;
     if (!d.estado) { d.estado = 'fila'; d.em = Number(j.em) || Date.now(); d.resp = minLimpa(j); minGuardaEm(id, d.em, null); }
     if (minPoll(id) && minFichaAberta(id)) minAgenda(id);
-  } else { d.estado = ''; d.msg = minMsg(j) || j && j._status === 429 ? 'O sistema está ocupado agora. Tente de novo em instantes.' : 'Não consegui pedir a mineração agora. Tente de novo.'; }
+  } else { if (['pronto', 'nada_novo', 'sem_cidade', 'desconhecido', 'erro'].indexOf(ant.estado) >= 0) { d.estado = ant.estado; d.resp = ant.resp; } else d.estado = ''; /* 11/12 reauditoria: falha num pedido novo nunca apaga um estado final já conhecido (senão botão e link somem até recarregar) */ d.msg = minMsg(j) || (j && j._status === 429 ? 'O sistema está ocupado agora. Tente de novo em instantes.' : 'Não consegui pedir a mineração agora. Tente de novo.'); }
   minAtualizaTela(id);
 }
 async function minUsar(id, fone) {
@@ -1622,12 +1635,12 @@ function minProgresso(id) { // etapas que acendem conforme o servidor avança; s
 }
 function minDesenhaProg(id, box) {
   var d = minD(id); var r = d.resp || {}; var pg = minProgresso(id); box.textContent = '';
-  var tx = d.estado === 'fila' && r.posicao != null && !pg.final ? 'Na fila, posição ' + r.posicao : '';
+  var tx = d.estado === 'fila' && r.posicao != null && r.posicao <= 1 && !pg.final ? 'Na fila, posição ' + r.posicao : ''; // com posição maior o texto de cima já diz
   if (tx) box.appendChild(el('p', 'minandando', tx));
   var barra = el('div', 'minbarra'); barra.setAttribute('role', 'progressbar'); barra.setAttribute('aria-valuemin', '0'); barra.setAttribute('aria-valuemax', '100'); barra.setAttribute('aria-valuenow', String(pg.pct)); var f = el('div', 'minbarra-f'); f.style.width = pg.pct + '%'; barra.appendChild(f); box.appendChild(barra);
   var ol = el('ol', 'minetapas'); pg.ets.forEach(function (e, i) { var feita = pg.final || (pg.medido ? (pg.feitas[e[0]] || i < pg.idx) : i < pg.idx); var atual = !pg.final && i === pg.idx; var li = el('li', (feita ? 'feita' : atual ? 'atual' : 'espera'), e[1]); if (atual) li.setAttribute('aria-current', 'step'); ol.appendChild(li); }); box.appendChild(ol);
 }
-function minTick(id) { var d = minD(id); if (d.tick) return; d.tick = setInterval(function () { var b = document.getElementById('minProg'); if (!minFichaAberta(id) || !minEmAndamento(id) || !b) { clearInterval(d.tick); d.tick = null; return; } if ((d.resp || {}).etapa) return; minDesenhaProg(id, b); }, 1000); }
+function minTick(id) { var d = minD(id); if (d.tick) return; d.tick = setInterval(function () { var b = document.getElementById('minProg'); if (!minFichaAberta(id) || !minEmAndamento(id) || !b) { clearInterval(d.tick); d.tick = null; return; } if ((d.resp || {}).etapa || document.hidden) return; minDesenhaProg(id, b); }, 1000); }
 function minBtn(id, cls) { var d = minD(id); var nova = minEmDe(id) > 0 && !d.msg; var b = el('button', 'sec minbtn ' + (cls || ''), d.msg ? 'Tentar de novo' : (d.estado === 'erro' || d.estado === 'sem_cidade' || d.estado === 'desconhecido' || nova) ? '🔎 Minerar de novo' : '🔎 Minerar'); b.type = 'button'; b.setAttribute('data-min', 'pedir'); b.title = 'Pede uma busca mais funda dos contatos deste lead. A Bia te responde no WhatsApp.'; b.onclick = function (ev) { if (ev) ev.stopPropagation(); minPedir(id); }; return b; }
 function minEmAndamento(id) { var d = minD(id); return d.pedindo || d.estado === 'fila' || d.estado === 'rodando'; }
 function minCopiaBtn(fone, alvo) { // 'Copiar' do número achado: só dígitos com 55 (mesma foneDigitos/copiarTexto do resto da página), para colar no WhatsApp Web
@@ -1647,7 +1660,7 @@ function minLinhaContato(id, c, d) {
   if (u && u.fase === 'ok') { ac.appendChild(el('span', 'minok', 'Gravado no sistema ✓')); if (u.restaurado) ac.appendChild(el('span', 'minmarca', '(recoloquei um telefone que tinha sumido do cadastro)')); }
   else if (u && u.fase === 'env') ac.appendChild(el('span', 'minmarca andando', 'Gravando no sistema…'));
   else if (u && u.fase === 'pend') ac.appendChild(el('span', 'minmarca andando', 'Gravando… conferindo. ' + (u.msg || '')));
-  else if (d.conf === c.fone) { ac.appendChild(el('span', 'minpergunta', 'Gravar ' + minFone(c.fone) + ' neste lead no sistema?')); var sim = el('button', null, 'Gravar'); sim.type = 'button'; sim.setAttribute('data-min', 'gravar'); sim.onclick = function () { minUsar(id, c.fone); }; var nao = el('button', 'sec', 'Cancelar'); nao.type = 'button'; nao.setAttribute('data-min', 'cancelar'); nao.onclick = function () { d.conf = ''; minAtualizaTela(id); }; ac.appendChild(sim); ac.appendChild(nao); }
+  else if (d.conf === c.fone) { ac.appendChild(el('span', 'minpergunta', 'Gravar ' + minFone(c.fone) + ' como telefone do contato deste lead?')); var sim = el('button', null, 'Gravar'); sim.type = 'button'; sim.setAttribute('data-min', 'gravar'); sim.onclick = function () { minUsar(id, c.fone); }; var nao = el('button', 'sec', 'Cancelar'); nao.type = 'button'; nao.setAttribute('data-min', 'cancelar'); nao.onclick = function () { d.conf = ''; minAtualizaTela(id); }; ac.appendChild(sim); ac.appendChild(nao); }
   else if (u && u.fase === 'erro') { ac.appendChild(el('span', 'minerro', u.msg)); if (u.retenta !== false) { var tn = el('button', null, 'Tentar de novo'); tn.type = 'button'; tn.setAttribute('data-min', 'gravar'); tn.onclick = function () { minUsar(id, c.fone); }; ac.appendChild(tn); } }
   else { var us = el('button', 'sec', 'Usar este número'); us.type = 'button'; us.setAttribute('data-min', 'usar'); us.onclick = function () { d.conf = c.fone; minAtualizaTela(id); }; ac.appendChild(us); }
   if (u && (u.fase === 'ok' || u.fase === 'pend' || u.fase === 'env')) { /* já gravado ou gravando: sem 'É contador' */ } else if (ct && ct.fase === 'env') ac.appendChild(el('span', 'minmarca andando', 'Marcando…')); else { var ec = el('button', 'sec', ct && ct.fase === 'erro' && ct.codigo !== 'fone_fora_do_resultado' ? 'Tentar de novo' : 'É contador'); ec.type = 'button'; ec.setAttribute('data-min', 'contador'); ec.title = 'Este número é de escritório de contabilidade, não da loja'; ec.onclick = function () { minContador(id, c.fone); }; ac.appendChild(ec); }
@@ -1661,19 +1674,29 @@ function minContatos(id, box, d, r) { // lista dos contatos (também enquanto ai
 function minDesfazLinhas(id, box, d) { // "Marcado como contador · Desfazer"
   Object.keys(d.ctd).forEach(function (f) { var c = d.ctd[f]; if (c.fase !== 'ok' && c.fase !== 'desf') return; var li = el('div', 'mincontado'); li.appendChild(el('span', 'minmarca', 'Marcado como contador: ' + minFone(f) + ' · ')); if (c.fase === 'desf') li.appendChild(el('span', 'minmarca andando', 'Desfazendo…')); else { var b = el('button', 'link', 'Desfazer'); b.type = 'button'; b.setAttribute('data-min', 'desfazer'); b.onclick = function () { minDesfazer(id, f); }; li.appendChild(b); } if (c.erroDesf && c.msg) li.appendChild(el('span', 'minerro', ' ' + c.msg)); box.appendChild(li); });
 }
+function minRefazer(id, d) { // 10/12 (auditoria): depois de uma mineração completa o botão some por 30 dias; este link pede de novo (o servidor aceita 'forcar' do SDR; conta no limite do dia). Confirmação na própria página, nunca confirm().
+  var w = el('span', 'minrefaz');
+  if (!d.refazConf) { var l = el('button', 'link', 'Minerar de novo'); l.type = 'button'; l.setAttribute('data-min', 'refazer'); l.onclick = function () { d.refazConf = true; minAtualizaTela(id); }; w.appendChild(l); return w; }
+  w.appendChild(el('span', 'minpergunta', ' Buscar de novo? Conta no limite de minerações de hoje. Os números já gravados no lead continuam lá. '));
+  var sim = el('button', null, 'Buscar de novo'); sim.type = 'button'; sim.setAttribute('data-min', 'refazer-sim'); sim.onclick = function () { d.refazConf = false; minPedir(id); };
+  var nao = el('button', 'sec', 'Cancelar'); nao.type = 'button'; nao.setAttribute('data-min', 'refazer-cancelar'); nao.onclick = function () { d.refazConf = false; minAtualizaTela(id); };
+  w.appendChild(sim); w.appendChild(nao); return w;
+}
 function minBloco(id, box) { // conteúdo do bloco da ficha
   box.textContent = ''; if (MIN.off || !MIN.live) return; var d = minD(id); var r = d.resp || {}; var est = d.estado;
   var cab = el('div', 'mincab'); cab.appendChild(el('h3', null, 'Contatos achados'));
   if (!d.lido && !d.estado && !minEmAndamento(id)) { box.appendChild(cab); box.appendChild(el('p', 'sub', 'Conferindo se este lead já foi minerado…')); return; } // tudo vem do servidor: nada de botão antes de saber
-  if (d.leituraFalhou && !d.estado && !minEmAndamento(id)) { box.appendChild(cab); box.appendChild(el('p', 'minerro', 'Não consegui consultar a mineração deste lead agora. Tentando de novo sozinho.')); var cb = el('button', 'sec', 'Conferir de novo'); cb.type = 'button'; cb.setAttribute('data-min', 'conferir'); cb.onclick = function () { d.ini = Date.now(); minLer(id); }; box.appendChild(cb); return; }
+  if (d.leituraFalhou && !d.estado && !minEmAndamento(id)) { box.appendChild(cab); box.appendChild(el('p', 'minerro', 'Não consegui consultar a mineração deste lead agora. Tentando de novo automaticamente.')); var cb = el('button', 'sec', 'Conferir de novo'); cb.type = 'button'; cb.setAttribute('data-min', 'conferir'); cb.onclick = function () { d.ini = Date.now(); minLer(id); }; box.appendChild(cb); return; }
   if (!minEmAndamento(id) && !minTravado(id)) cab.appendChild(minBtn(id, 'minficha'));
-  else if (!minEmAndamento(id)) cab.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id))));
+  else if (!minEmAndamento(id)) { cab.appendChild(el('span', 'minmarca', 'Minerado em ' + minData(minEmDe(id)))); if (d.estado === 'pronto' || d.estado === 'nada_novo') cab.appendChild(minRefazer(id, d)); }
   box.appendChild(cab);
   if (d.msg) box.appendChild(el('p', 'minerro', d.msg));
   var pendente = minPrecisaConferir(id); var uPend = Object.keys(d.usar).map(function (f) { return d.usar[f]; }).filter(function (u) { return u.fase === 'pend'; })[0];
   if (minEmAndamento(id) || d.fimAte > Date.now()) {
-    if (d.leituraFalhou && minEmAndamento(id)) box.appendChild(el('p', 'minerro', 'Não consegui atualizar agora. Tentando de novo sozinho.'));
-    var p0 = el('p', 'minandando', minEmAndamento(id) ? 'Minerando… a Bia te responde no WhatsApp em 1 a 3 minutos' : 'Pronto'); p0.setAttribute('role', 'status'); box.appendChild(p0); var pb = el('div', 'minprog'); pb.id = 'minProg'; minDesenhaProg(id, pb); box.appendChild(pb); if (minEmAndamento(id)) minTick(id);
+    if (d.leituraFalhou && minEmAndamento(id)) box.appendChild(el('p', 'minerro', 'Não consegui atualizar agora. Tentando de novo automaticamente.'));
+    if (minAdiado(id)) { var pa = el('p', 'minandando minadiado', 'Fica para amanhã'); pa.setAttribute('role', 'status'); pa.setAttribute('data-min', 'adiado'); box.appendChild(pa); if (r.mensagem) box.appendChild(el('p', 'sub minmsg', r.mensagem)); minDesfazLinhas(id, box, d); minContatos(id, box, d, r); return; } // limite do dia ou cota do navegador: sem barra, sem polling
+    var pos = d.estado === 'fila' && !d.pedindo && r.posicao > 1 ? r.posicao : 0;
+    var p0 = el('p', 'minandando', minEmAndamento(id) ? (pos ? 'Na fila, posição ' + pos : r.motivo && r.mensagem ? r.mensagem : 'Minerando… a Bia te responde no WhatsApp em 1 a 3 minutos') : 'Pronto'); p0.setAttribute('role', 'status'); box.appendChild(p0); var pb = el('div', 'minprog'); pb.id = 'minProg'; minDesenhaProg(id, pb); box.appendChild(pb); if (minEmAndamento(id)) minTick(id);
     if (!minEmAndamento(id)) return;
     if (d.demora) { var dm = el('p', 'sub', 'Está demorando mais que o normal. A Bia ainda te avisa no WhatsApp. '); var cf = el('button', 'sec', 'Conferir agora'); cf.type = 'button'; cf.setAttribute('data-min', 'conferir'); cf.onclick = function () { d.demora = false; d.ini = Date.now(); minLer(id); }; dm.appendChild(cf); box.appendChild(dm); }
     minDesfazLinhas(id, box, d); var n = minContatos(id, box, d, r); if (n) box.appendChild(el('p', 'sub minainda', 'Ainda conferindo uma fonte…')); return;
@@ -1684,12 +1707,12 @@ function minBloco(id, box) { // conteúdo do bloco da ficha
   if (est === 'sem_cidade') { var mc = el('p', 'minaviso-box', r.mensagem || 'Não achei a cidade desta loja no cadastro. Preencha a cidade ou o CNPJ da empresa no Agendor e peça de novo.'); mc.setAttribute('role', 'status'); mc.setAttribute('data-min', 'sem_cidade'); box.appendChild(mc); minDesfazLinhas(id, box, d); return; } // terminal: sem barra, sem etapas, sem polling
   if (est === 'desconhecido') { box.appendChild(el('p', 'sub', 'Não consegui mostrar o resultado agora.')); minDesfazLinhas(id, box, d); return; }
   var proc = (r.procurouEm || []).join(', '); var quando = minData(minEmDe(id));
-  if (est === 'erro') box.appendChild(el('p', 'minerro', 'Não consegui terminar a mineração' + (quando ? ' de ' + quando : '') + '. Tente de novo mais tarde.'));
+  if (est === 'erro') box.appendChild(el('p', 'minerro', (r.mensagem ? r.mensagem.replace(/[.\s]+$/, '') : 'Não consegui terminar a mineração') + (quando ? ' de ' + quando : '') + '. Tente de novo mais tarde.'));
   var fal = (r.falhas || []).filter(function (x) { return x && x.fonte; });
   if (fal.length) box.appendChild(el('p', 'minerro', 'Não consegui consultar: ' + fal.map(function (x) { return minFonteTxt(x.fonte, x.erro); }).join(', ') + '.'));
   else if (r.completo === false && (est === 'pronto' || est === 'nada_novo')) box.appendChild(el('p', 'sub', 'Alguma fonte não respondeu; o resultado pode estar incompleto.'));
   if (r.avisoErro && (est === 'pronto' || est === 'nada_novo')) box.appendChild(el('p', 'sub minaviso', 'Não consegui te avisar no WhatsApp; o resultado está aqui.'));
-  if (est === 'nada_novo') box.appendChild(el('p', 'sub minnada', 'Nada novo além do que você já tem' + (quando ? ' · minerado em ' + quando : '') + (proc ? ' · procurei em: ' + proc : '')));
+  if (est === 'nada_novo') box.appendChild(el('p', 'sub minnada', (r.mensagem ? r.mensagem.replace(/[.\s]+$/, '') : 'Nada novo além do que você já tem') + (quando ? ' · minerado em ' + quando : '') + (proc ? ' · procurei em: ' + proc : '')));
   minDesfazLinhas(id, box, d);
   if (est === 'pronto') {
     var n2 = minContatos(id, box, d, r);
@@ -1702,10 +1725,20 @@ function minBloco(id, box) { // conteúdo do bloco da ficha
   Object.keys(d.ctd).forEach(function (k) { if (d.ctd[k].fase === 'ok' && !ds.some(function (x) { return x.fone === k; })) ds.push({ fone: k, motivo: 'você marcou como contador' }); });
   if (ds.length) { var dt = el('details', 'mindesc'); dt.appendChild(el('summary', 'sub', 'Números descartados (' + ds.length + ')')); ds.forEach(function (x) { var dv = el('div', 'sub mindescl'); var sp = el('span', 'minfone2', minFone(x.fone)); dv.appendChild(sp); var cd = minCopiaBtn(x.fone, sp); if (cd) dv.appendChild(cd); if (x.motivo) dv.appendChild(document.createTextNode(' · ' + x.motivo)); dt.appendChild(dv); }); box.appendChild(dt); }
 }
+function minIndispBox(id) { // a descoberta do modo falhou: aviso discreto com 'Tentar de novo' (nunca some sem dizer)
+  var box = el('div', 'secao minbloco'); box.id = 'minBloco'; box.setAttribute('data-fk', 'minerar'); box.setAttribute('data-min-deal', String(id)); box.setAttribute('data-min', 'indisponivel');
+  var p = el('p', 'sub minindisp', 'Mineração indisponível agora. '); p.setAttribute('role', 'status');
+  var b = el('button', 'link', 'Tentar de novo'); b.type = 'button'; b.setAttribute('data-min', 'tentar-descoberta');
+  b.onclick = function () { b.disabled = true; b.textContent = 'Conferindo…'; MIN.desc = 0; minDescobre(true); }; p.appendChild(b); box.appendChild(p); return box;
+}
 function minSecao(L) { // chamado pela ficha a cada desenho; devolve o bloco ou nada
   if (!MIN.live && !MIN.off) setTimeout(minDescobre, 0);
-  if (MIN.off || !MIN.live || !L || !L.lead || L.lead.status !== 'andamento') return null; var id = L.dealId; var box = el('div', 'secao minbloco'); box.id = 'minBloco'; box.setAttribute('data-fk', 'minerar'); box.setAttribute('data-min-deal', String(id));
-  minBloco(id, box); var d = minD(id); if (!d.lido && !d.lendo) setTimeout(function () { minLer(id); }, 0); else if (minPoll(id) && !d.timer) minAgenda(id);
+  if (MIN.off || !L || !L.lead || L.lead.status !== 'andamento') return null; if (!MIN.live) return MIN.indisp ? minIndispBox(L.dealId) : null; var id = L.dealId; var box = el('div', 'secao minbloco'); box.id = 'minBloco'; box.setAttribute('data-fk', 'minerar'); box.setAttribute('data-min-deal', String(id));
+  minBloco(id, box); var d = minD(id);
+  if (!d.lido && !d.lendo) setTimeout(function () { minLer(id); }, 0);
+  else if (d.parado && (minPoll(id) || d.demora || minAdiado(id))) { d.parado = false; d.ini = Date.now(); d.demora = false; setTimeout(function () { minLer(id); }, 0); } // 10/12 (auditoria): ficha reaberta depois de parar: lê JÁ e reinicia o relógio (o corte de 5 min é só do polling contínuo)
+  else if (minPoll(id) && !d.timer) minAgenda(id);
+  d.parado = false;
   return box;
 }
 function minAtualizaTela(id) {
@@ -2075,6 +2108,7 @@ document.addEventListener('visibilitychange', function () {
   if (document.hidden) { S.ocultoDesde = Date.now(); if (S.token) processarSaida({ keepalive: true, agora: true }); return; }
   if (S.token) { if (S.versaoNova) decideVersao(); verificarVersao(); processarSaida({ agora: true }); }
   if (S.token && S.tem && S.ocultoDesde && Date.now() - S.ocultoDesde >= 5000) carregarAuto(espelhoCoord() && Date.now() - S.ocultoDesde < 120000 ? false : 'tarefas'); // voltou para a aba depois de 5 s+: confere as tarefas na hora
+  try { minVoltou(); } catch (eMv) { logFalha('min: voltar à aba', eMv); }
   if (S.token && S.tem && S.ocultoDesde && Date.now() - S.ocultoDesde >= 120000) { carregarAguardando(true); carregarPerdasCtx(); } // 27/11: voltou depois de 2 min+: confere tambem os leads esperando representante e as perdas sem contexto
   S.ocultoDesde = 0;
 });
