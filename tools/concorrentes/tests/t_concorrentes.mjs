@@ -12,9 +12,9 @@ for (const [w, h, nome] of [[390, 844, "celular"], [1366, 900, "pc"]]) {
   await p.goto(URL); const bruto = await p.content();
   ok(!/Deuk Soo|Drogamarys|Resumo executivo|O que fazer<\/h1>/.test(bruto), nome + ": sem senha, nada do dossiê no HTML");
   await p.fill("#s", "senha-errada-123"); await p.click("#b"); await p.waitForFunction(() => /Senha errada/.test(document.getElementById("m").textContent), null, { timeout: 20000 });
-  ok(!(await p.$("nav.abas-nav")), nome + ": senha errada não abre");
-  await p.fill("#s", SENHA); await p.check("#lem"); await p.click("#b"); await p.waitForSelector("nav.abas-nav", { timeout: 30000 });
-  const abas = await p.$$eval("nav.abas-nav a", (x) => x.map((a) => a.textContent)); ok(abas.join("|") === "O que fazer|Make One|Marco Boni|Belliz", nome + ": 4 abas " + abas.join("|"));
+  ok(!(await p.$("nav.abas")), nome + ": senha errada não abre");
+  await p.fill("#s", SENHA); ok(await p.isChecked("#lem"), nome + ": lembrar vem marcado"); await p.click("#b"); await p.waitForSelector("nav.abas", { timeout: 30000 });
+  const abas = await p.$$eval("nav.abas a", (x) => x.map((a) => a.textContent)); ok(abas.join("|") === "Visão geral|O que fazer|Make One|Marco Boni|Belliz", nome + ": 5 abas " + abas.join("|"));
   for (const [hash, h1] of [["#belliz", /Belliz/], ["#bz-resumo", /Belliz/], ["#makeone", /Make One/], ["#mb-resumo", /Marco Boni/], ["#estrategia", /O que fazer/]]) {
     await p.evaluate((x) => { location.hash = x; }, hash); await p.waitForTimeout(250);
     const r = await p.evaluate(() => ({ h1: document.querySelector("section.aba.ativa h1")?.textContent || "", sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
@@ -26,7 +26,14 @@ for (const [w, h, nome] of [[390, 844, "celular"], [1366, 900, "pc"]]) {
   ok(!!link, nome + ": link da planilha da Belliz existe");
   if (link) { const [d] = await Promise.all([p.waitForEvent("download", { timeout: 10000 }), link.click()]); const f = await d.path(); const txt = require("fs").readFileSync(f, "utf8");
     ok(d.suggestedFilename() === "catalogo_belliz.csv" && txt.length > 100000 && !/preco_unitario_rs/.test(txt.split("\n")[0]), nome + ": planilha baixa inteira e sem preço B2B"); }
-  const p2 = await ctx.newPage(); await p2.goto(URL + "#makeone"); await p2.waitForSelector("nav.abas-nav", { timeout: 30000 });
+  await p.goto(URL + "#visao"); await p.waitForTimeout(300);
+  ok((await p.$$("#visao .vg-card")).length === 3, nome + ": Visão geral com 3 cartões");
+  const t0 = await p.evaluate(() => document.documentElement.getAttribute("data-theme")); await p.click("#btTema");
+  const t1 = await p.evaluate(() => document.documentElement.getAttribute("data-theme"));
+  ok(t1 && t1 !== t0, nome + ": botão de tema troca (" + t0 + " -> " + t1 + ")"); await p.click("#btTema");
+  await p.goto(URL + "#makeone"); await p.waitForTimeout(300);
+  ok((await p.$$eval("#makeone .secnav a", (x) => x.length)) >= 10, nome + ": menu de seções da Make One");
+  const p2 = await ctx.newPage(); await p2.goto(URL + "#makeone"); await p2.waitForSelector("nav.abas", { timeout: 30000 });
   ok(/Make One/.test(await p2.$eval("section.aba.ativa h1", (e) => e.textContent)), nome + ": lembrar neste aparelho reabre direto na aba pedida");
   await ctx.close();
 }
