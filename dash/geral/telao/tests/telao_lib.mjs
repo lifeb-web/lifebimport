@@ -29,6 +29,7 @@ export async function abrir(W, H, opts = {}) {
   const frame = () => p.frames().find(x => x !== p.mainFrame()) || p;
   return { b, p, f: frame };
 }
+export const MINERA_MOCK = { ok: true, mes: '2026-12', minutosNavegador: 2, tetoMinutos: 480, incluidoMinutos: 600, chamadasIA: 7, chamadasBrave: 35, tetoBrave: 500, incluidoBrave: 1000, custoBraveUSD: 0, chamadasIABusca: 0, tetoIABusca: 150, tetoIABuscaUSD: 4, custoIABuscaUSD: 0, custoIABusca: 'estimado', custoEstimadoUSD: 0.049, custoIA: 'estimado', conta: 'Conta de exemplo (mock do teste).', mineracoes: 9, achouNovo: 5, nadaNovo: 4, falhas: 7 };
 export async function mocar(p, mode = 'ok') {
   const cors = { 'access-control-allow-origin': '*' };
   const rd = n => fs.readFileSync(path.join(FIX, n), 'utf8');
@@ -41,6 +42,12 @@ export async function mocar(p, mode = 'ok') {
   await rota(/gs-agendor-worker.*\/sdr-etapas/, 'mock_etp.json');
   await rota(/gs-agendor-worker.*\/sdr-iniciados/, 'mock_ini.json');
   await rota(/gs-agendor-worker.*\/bia-saude/, 'mock_saude.json');
+  // 10/12: cartão Mineração da aba Bia (GET /minerar-custo). Mock no código do teste, não na pasta de fixtures.
+  await p.route(/gs-agendor-worker.*\/minerar-custo/, r => {
+    if (mode === 'rede') return r.abort();
+    if (mode === 'err500') return r.fulfill({ status: 500, headers: cors, body: 'erro' });
+    return r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(MINERA_MOCK) });
+  });
   await p.route(/ga4-dash-cache.*\/api\/bundle/, r => {
     if (mode === 'rede') return r.abort();
     if (mode === 'err500') return r.fulfill({ status: 500, headers: cors, body: 'erro' });

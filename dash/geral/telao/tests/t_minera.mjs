@@ -103,7 +103,8 @@ if (chromium && fs.existsSync(EXE)) {
   for (const [qual, arq, W, H, rot, touch] of alvos) for (const [cn, dado] of cenarios) {
     if (process.env.DASH_ONLY && !rot.includes(process.env.DASH_ONLY)) continue;
     console.log('  ...', rot, cn);
-    const ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: touch }); const p = await ctx.newPage(); const pe = []; p.setDefaultTimeout(8000);
+    let ctx; const caso = async () => {
+        ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: touch }); const p = await ctx.newPage(); const pe = []; p.setDefaultTimeout(8000);
     const fr = () => p.frames().find(x => x !== p.mainFrame()) || p; // o telão roda dentro de um iframe de palco
     p.on('pageerror', e => pe.push(e.message));
     await p.route(/minerar-custo/, r => dado === 'rede' ? r.abort() : dado === 500 ? r.fulfill({ status: 500, headers: cors, body: 'erro' }) : r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(dado) }));
@@ -118,7 +119,7 @@ if (chromium && fs.existsSync(EXE)) {
       return { txt: (bd ? bd.innerText + ' ' : '') + bx.innerText, vis: cs.display !== 'none' && cr.width > 0 && cr.height > 0, cw: cr.width, ch: cr.height, right: cr.right, bottom: cr.bottom, sw: document.documentElement.scrollWidth, iw: innerWidth, ih: innerHeight, kids, boxOver: bx.scrollWidth > bx.clientWidth + 1, retry: !!bx.querySelector('.mn-retry'), bars: [...bx.querySelectorAll('.mn-l')].map(l => l.className + ' ' + (l.querySelector('.mn-bar i') ? l.querySelector('.mn-bar i').style.width : 'sem barra')) }; });
     const id = `${rot}/${cn}`;
     ok(r && r.vis, `${id}: cartão visível`);
-    if (!r) { await ctx.close(); continue; }
+    if (!r) { return; }
     ok(pe.length === 0, `${id}: sem erro de JS: ${pe[0] || ''}`);
     ok(r.sw <= r.iw + 1, `${id}: sem rolagem horizontal da página (${r.sw} > ${r.iw})`);
     ok(r.right <= r.iw + 1 && (qual === 'dash' || r.bottom <= r.ih + 1), `${id}: cartão dentro da tela (${Math.round(r.right)}x${Math.round(r.bottom)} em ${r.iw}x${r.ih})`);
@@ -139,6 +140,16 @@ if (chromium && fs.existsSync(EXE)) {
       ok((await fr().evaluate(() => document.getElementById('minera-box').innerText)).includes('US$ 0,049'), `${id}: Tentar de novo recupera`); }
     if (cn === 'real') { await fr().click('#minera-box .mn-i'); await p.waitForTimeout(300); ok(await fr().evaluate(() => !!document.querySelector('#minera-box .mn-conta')), `${id}: tocar no ⓘ abre a explicação`); }
     await ctx.close();
+    }; // vigia: o Playwright às vezes deixa um evaluate de iframe pendurado; se passar de 90 s, fecha o contexto e tenta de novo (1 vez)
+    const t0 = total, f0 = falhas;
+    for (let tent = 1; tent <= 2; tent++) {
+      let to; const dog = new Promise(res => { to = setTimeout(() => res('TEMPO'), 90000); });
+      const res = await Promise.race([caso().then(() => 'ok').catch(e => 'ERRO ' + e.message.slice(0, 120)), dog]); clearTimeout(to);
+      try { await ctx.close(); } catch {}
+      if (res === 'ok') break;
+      total = t0; falhas = f0;
+      if (tent === 2) ok(false, `${rot}/${cn}: travou ou deu erro nas 2 tentativas (${res})`); else console.log('  (repetindo ' + rot + '/' + cn + ': ' + res + ')');
+    }
   }
   await b.close();
 } else console.log('  (sem navegador: parte 2 pulada)');

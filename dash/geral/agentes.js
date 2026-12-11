@@ -153,7 +153,7 @@
     });
     return out;
   }
-  // 10/12 (regra do dono): repasse NÃO é qualificação. Qualificado = só a etapa 'Qualificado' (Ana qualificou, com CNPJ). 'Repassado' e status won não contam.
+  // 10/12 (regra do dono): repasse NÃO é qualificação. Qualificado = só a etapa 'Qualificado' (etapa da Ana qualificou). 'Repassado' e status won não contam.
   function ehQualificado(d) { return d.etapa === 'Qualificado'; }
   function ehRepassado(d) { return d.etapa === 'Repassado'; }
   function ehDispensado(d) { return d.etapa === 'Encerrado' || d.status === 'lost'; }
@@ -352,8 +352,8 @@
     var j = r.j, h = '';
     var tipIni = 'Conversas novas que a Ana começou no período (a pessoa mandou a primeira mensagem). Contador novo: só existe desde ' + dm(NOVOS_DESDE) + '. Clique para ver os negócios criados no período no Agendor.';
     h += chip('Iniciados ⓘ', nv(r.ini.v), r.ini.v == null ? semDadoSub(j, 'novo') : (r.dIni ? num(r.dIni.length) + ' com negócio no Agendor' : 'conversas novas') + parcialTxt(r.ini, j), { tip: tipIni, go: 'ini', delta: delta(r.ini.v, r.ini.ant), cinza: r.ini.v == null });
-    var tipQ = 'Conversas em que a Ana qualificou o lead (com CNPJ) e passou ao especialista. Repasses sem qualificar não contam. Clique para ver os negócios na etapa Qualificado.';
-    h += chip('Qualificados ⓘ', nv(r.qual.v), r.qual.v == null ? semDadoSub(j, 'antigo') : 'qualificados com CNPJ' + (r.dQual ? ' · ' + num(r.dQual.length) + ' no Agendor' : '') + (r.dRep && r.dRep.length ? ' · ' + num(r.dRep.length) + (r.dRep.length === 1 ? ' repasse sem qualificar' : ' repasses sem qualificar') : ''), { tip: tipQ, go: 'qual', delta: delta(r.qual.v, r.qual.ant), cinza: r.qual.v == null });
+    var tipQ = 'Conversas em que a Ana qualificou o lead e passou ao especialista. Repasses sem qualificar não contam. O número vem do registro da Ana; \'no Agendor\' conta os negócios na etapa Qualificado. Clique para ver os negócios na etapa Qualificado.';
+    h += chip('Qualificados ⓘ', nv(r.qual.v), r.qual.v == null ? semDadoSub(j, 'antigo') : 'qualificados pela Ana' + (r.dQual ? ' · ' + num(r.dQual.length) + ' no Agendor' : '') + (r.dRep && r.dRep.length ? ' · ' + num(r.dRep.length) + (r.dRep.length === 1 ? ' repasse sem qualificar' : ' repasses sem qualificar') : ''), { tip: tipQ, go: 'qual', delta: delta(r.qual.v, r.qual.ant), cinza: r.qual.v == null });
     h += chip('Dispensados ⓘ', nv(r.desp.v), r.desp.v == null ? semDadoSub(j, 'novo') : 'conversas encerradas sem qualificar' + parcialTxt(r.desp, j), { tip: 'Conversas que a Ana encerrou sem qualificar (fora do perfil, sem interesse e parecidos). Contador novo desde ' + dm(NOVOS_DESDE) + '.', go: 'desp', delta: delta(r.desp.v, r.desp.ant), cinza: r.desp.v == null });
     h += chip('Taxa de qualificação ⓘ', r.taxa == null ? 'n/d' : pct(r.qual.v, r.ini.v), r.taxa == null ? (r.ini.v === 0 ? 'nenhuma conversa nova no período' : SEM) : num(r.qual.v) + ' qualificados de ' + num(r.ini.v) + ' iniciados', { tip: 'Qualificados ÷ iniciados do mesmo período. Como uma conversa pode ser qualificada dias depois de iniciada, a taxa de períodos curtos oscila.', delta: deltaPct(r.taxa, r.taxaAnt), cinza: r.taxa == null });
     var ag = r.agora;
@@ -443,7 +443,7 @@
     return { txt: partes.join(' · '), warn: !j.n || !!S.dealsErr };
   }
   function notasSdr() {
-    return '<p><b>Iniciados</b> = conversas novas que a Ana começou. <b>Qualificados</b> = conversas em que a Ana qualificou o lead (com CNPJ) e passou ao especialista. Repasses sem qualificar não contam. <b>Dispensados</b> = encerradas sem qualificar.</p>' +
+    return '<p><b>Iniciados</b> = conversas novas que a Ana começou. <b>Qualificados</b> = conversas em que a Ana qualificou o lead e passou ao especialista. Repasses sem qualificar não contam. <b>Dispensados</b> = encerradas sem qualificar.</p>' +
       '<p><b>Taxa de qualificação</b> = qualificados ÷ iniciados do período. <b>Em conversa agora</b> e o funil por etapa mostram o momento atual e não mudam com o período.</p>' +
       '<p>Contadores novos só existem desde ' + dm(NOVOS_DESDE) + ': antes disso aparece "n/d", nunca zero. A seta de comparação só aparece quando o período anterior está completo.</p>' +
       '<p>A Ana atende o lado Inbound (WhatsApp). Com o filtro do topo em Outbound não há números dela.</p>';
@@ -525,7 +525,7 @@
     h += chip('Situação ⓘ', '<span style="color:' + (mo.cor === 'ok' ? '#15803d' : mo.cor === 'crit' ? '#b91c1c' : '#b45309') + '">' + esc(mo.t) + '</span>', mo.sub + ' · voz ' + (ana && ana.vozLigada ? 'ligada' : 'desligada'), { tip: 'Modo da Ana: ao vivo (responde), sombra (só observa) ou parada de emergência. A voz é o áudio falado nas respostas.' });
     h += chip('Custo no período ⓘ', r.temCusto ? usd(r.usd) : 'n/d', r.temCusto ? (semUso ? 'sem uso da IA neste período' : 'em reais (IA e voz)') : 'sem dado de custo', { tip: 'Soma do custo da IA e da voz no período. Em reais; a IA é cobrada em dólar e o Dash converte pela cotação de R$ ' + String(CFG.cotacao).replace('.', ',') + '.', cinza: !r.temCusto || semUso });
     h += chip('Por lead novo ⓘ', r.usdLead == null ? 'n/d' : usd(r.usdLead), r.usdLead == null ? (j.novos === 0 ? 'contador de leads novo, existe desde ' + dm(NOVOS_DESDE) : 'nenhum lead novo no período') : '' +  + num(r.leads) + ' leads' + (j.novos < j.n ? ' (em ' + j.novos + ' de ' + j.n + ' dias com registro)' : ''), { tip: 'Custo ÷ conversas novas, contando só os dias em que o contador de leads novos existe (desde ' + dm(NOVOS_DESDE) + ').', cinza: r.usdLead == null });
-    h += chip('Por qualificado ⓘ', r.usdQual == null ? 'n/d' : usd(r.usdQual), r.usdQual == null ? 'nenhum qualificado no período' : '' +  + num(r.qual) + ' qualificados', { tip: 'Custo ÷ conversas em que a Ana qualificou o lead (com CNPJ) no período.', cinza: r.usdQual == null });
+    h += chip('Por qualificado ⓘ', r.usdQual == null ? 'n/d' : usd(r.usdQual), r.usdQual == null ? 'nenhum qualificado no período' : '' +  + num(r.qual) + ' qualificados', { tip: 'Custo ÷ conversas em que a Ana qualificou o lead no período.', cinza: r.usdQual == null });
     h += chip('Por turno ⓘ', r.usdTurno == null ? 'n/d' : usd(r.usdTurno), r.usdTurno == null ? 'nenhum turno no período' : '' +  + num(r.turnos) + ' turnos', { tip: 'Custo ÷ turnos (respostas da Ana).', cinza: r.usdTurno == null });
     h += chip('Projeção do mês ⓘ', r.projecao == null ? 'n/d' : usd(r.projecao), r.projecao == null ? 'sem projeção' : brl(brlDe(r.projecao)) + ' est. · não muda com o período', { tip: 'Quanto o mês corrente deve custar no ritmo atual. Não muda com o período escolhido.', cinza: r.projecao == null });
     h += chip('Acerto de cache ⓘ', r.cachePct == null ? 'n/d' : dec1(r.cachePct * 100) + '%', r.cachePct == null ? 'sem entrada de IA no período' : num(r.tCache) + ' de ' + num(r.tIn + r.tCache) + ' tokens de entrada lidos do cache', { tip: 'Parte da entrada da IA que veio do cache (mais barata). Quanto maior, menor o custo.', cinza: r.cachePct == null });

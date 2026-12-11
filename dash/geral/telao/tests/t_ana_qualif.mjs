@@ -16,6 +16,7 @@ ok(r.join() === '2,3', 'repassados contados à parte: ' + r);
 // texto: nenhum lugar chama repasse/handoff de qualificado
 const src = fs.readFileSync(path.join(AQUI, '../../agentes.js'), 'utf8');
 ok(!/handoff/i.test(src.replace(/\/\/.*$/gm, '')), 'sem a palavra handoff nos textos');
-ok(src.includes('qualificou o lead (com CNPJ) e passou ao especialista. Repasses sem qualificar não contam.'), 'texto novo da ajuda e do ⓘ');
+ok(src.includes('qualificou o lead e passou ao especialista. Repasses sem qualificar não contam.') && !/com CNPJ/.test(src), 'texto novo da ajuda e do ⓘ, sem afirmar CNPJ');
+ok(src.includes("O número vem do registro da Ana; \\'no Agendor\\' conta os negócios na etapa Qualificado."), 'ⓘ explica a diferença entre o número da Ana e o Agendor');
 for (const f of ['../../index.html', '../index.html']) ok(fs.readFileSync(path.join(AQUI, f), 'utf8').includes('agentes.js?v=20261210a'), f + ': cache do agentes.js renovado');
 console.log(falhas ? `\n${falhas} FALHA(S) de ${total}` : `\n${total}/${total}: ANA QUALIFICADO: TODOS OS TESTES PASSARAM`); process.exit(falhas ? 1 : 0);
