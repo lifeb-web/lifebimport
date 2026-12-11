@@ -889,7 +889,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-11.2';
+var PAGINA_VERSAO = '2026-12-11.3';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -1051,7 +1051,9 @@ function livroAplica(lead, dealId) { // devolve o lead com as ações do livro p
   });
   return mudou ? Object.assign({}, lead, { tarefas: tar }) : lead;
 }
-function livroLead(lead, dealId, onde, t0) { // leitura VELHA do servidor (a tarefa já vista feita/adiada vem aberta): corrige na hora (o livro reaplica) e registra
+function ganhoAceitoVale(dealId) { var t = S.ganhoAceito && S.ganhoAceito[dealId]; if (!t) return false; if (Date.now() - t > 600000) { delete S.ganhoAceito[dealId]; return false; } return true; } // 11/12: Ganho aceito pelo servidor (sem o lead na resposta): por 10 min uma leitura velha ('andamento') não desfaz
+function livroLead(lead, dealId, onde, t0) {
+  if (lead && lead.status === 'andamento' && ganhoAceitoVale(dealId)) { lead = Object.assign({}, lead, { status: 'ganho', acoes: { campos: false, perdido: false, ganho: false, representante: false, tarefas: false } }); } // leitura VELHA do servidor (a tarefa já vista feita/adiada vem aberta): corrige na hora (o livro reaplica) e registra
   if (lead && Array.isArray(lead.tarefas)) { try { livroDoLead(lead, dealId).forEach(function (en) { if (en.estado === 'falhou' || en.op !== 'concluir') return; var t = lead.tarefas.filter(function (x) { return String(x.id) === en.tid; })[0]; if (t && !t.feita) { livroPasso('leit', en.tid); livroRelata('leitura_velha', en.tid, en.estado + (en.obs ? '+obs' : ''), 'aberta', onde || 'resposta'); } }); } catch (x) { logFalha('livro: relato', x); } }
   livroObserva(lead, dealId, t0); return livroAplica(lead, dealId); } // TODA resposta de lead passa por aqui antes de trocar L.lead // TODA resposta de lead passa por aqui antes de trocar L.lead
 function livroTela(L, onde) { // chamado em todo desenho do lead: se o que está na tela tem uma tarefa que o livro dá como feita/adiada mas aparece aberta, corrige na hora e registra a regressão
@@ -2761,7 +2763,7 @@ function limparEditsIguais(L) { Object.keys(L.edits).forEach(function (k) { var 
 // ---- leitura do lead: cache em memória (stale-while-revalidate), uma leitura por lead, pré-carga no toque ----
 S.closerIds = (function () { var o = {}; try { JSON.parse(lsGet((SH_P+'closerids')) || '[]').forEach(function (i) { o[i] = true; }); } catch (e) { logFalha('closerIds: sem memória guardada', e); } return o; })();
 function closerMarcaId(id) { if (vdAtiva() || !id || S.closerIds[id]) return; S.closerIds[id] = true; try { lsSet((SH_P+'closerids'), JSON.stringify(Object.keys(S.closerIds).slice(-150))); } catch (e) { logFalha('closerIds: guardar é conforto', e); } } // 17.8: negócio do Arena (raia Closer): as ações vão com ?c=1 (o servidor só aceita Arena do Felipe nesse modo)
-S.preProm = {}; S.inval = {}; S.qualif = {}; S.leadReal = 0; S.preUlt = 0;
+S.preProm = {}; S.inval = {}; S.qualif = {}; S.ganhoAceito = {}; S.leadReal = 0; S.preUlt = 0;
 function invalidaLead(id) { delete S.pre[id]; delete S.preProm[id]; S.inval[id] = Date.now(); } // houve gravação ou conflito: o que está guardado não vale mais
 function guardaPre(id, j) { S.pre[id] = { t: Date.now(), j: j }; var ks = Object.keys(S.pre); if (ks.length > 30) { ks.sort(function (a, b) { return S.pre[a].t - S.pre[b].t; }); delete S.pre[ks[0]]; } }
 function buscarLead(id) { // várias chamadas para o mesmo lead reaproveitam a mesma leitura
@@ -3382,7 +3384,7 @@ async function reabrirLead(L) {
   if (L.ocupado || S.L !== L) return; var nome = L.lead.titulo || 'este lead'; var eraGanho = L.lead.status === 'ganho';
   if (!window.confirm((eraGanho ? 'Tirar o Ganho de "' : 'Reabrir "') + nome + '" e voltar para Em andamento?')) return;
   L.ocupado = true; setEstado(L, '', 'Reabrindo…'); renderRodape(L);
-  var j = await chamarLead(L, '/reabrir', {}, null, null); L.ocupado = false; if (!j) return;
+  var j = await chamarLead(L, '/reabrir', {}, null, null); L.ocupado = false; if (!j) return; try { delete S.ganhoAceito[L.dealId]; } catch (e0) { logFalha('ganhoAceito: limpar', e0); }
   if (j.ok && j.confirmado !== false) { if (j.lead) L.lead = livroLead(j.lead, L.dealId, 'reabrir'); L.estado = null; delete S.ocultos[L.dealId]; msg(nome + ' reaberto. Salvo ✓', 'ok'); renderLead(); carregar(true, 'tarefas'); }
   else { var t0 = j.mensagem || msgErro(j); setEstado(L, 'erro', t0, function () { reabrirLead(L); }); renderRodape(L); }
 }
@@ -3557,7 +3559,11 @@ async function enviarGanho(L) { // só o POST /ganho (usado no "Tentar de novo" 
   if (j._enfileirado) { setEstado(L, 'salvando', 'Qualificação guardada e sendo enviada. Conclui sozinha, não precisa repetir.'); return; }
   resolverGanho(L, j);
 }
+// 11/12 (Robert: qualificar levava ~20 s; chave SDR_HOJE_GANHO_RAPIDO no servidor): a resposta 'aceito' pode vir SEM o lead (o servidor leu só o necessário). A página já tem o lead dela: marca como Ganho aqui (o mesmo que o servidor faria),
+// sem pedir nada ao servidor; uma leitura velha que chegue depois NÃO desfaz isso (o negócio fica oculto da lista por S.ocultos e a sobreposição do servidor vale por 10 min).
+function ganhoAceitoLocal(L) { try { if (!L || !L.lead) return; L.lead.status = 'ganho'; L.lead.acoes = { campos: false, perdido: false, ganho: false, representante: false, tarefas: false }; L.lead.faltando = { empresa: [], negocio: [] }; L.lead.completo = true; } catch (e) { logFalha('ganhoAceitoLocal', e); } }
 function resolverGanho(L, j) { // resposta final do /ganho: mostra o resultado ou reabre exatamente onde está o problema
+  if (j.erro === 'faltando' || j.ok === false || j.repasseFalhou) { try { delete S.ganhoAceito[L.dealId]; } catch (e0) { logFalha('ganhoAceito: limpar', e0); } }
   if (L.rep && L.rep.aguardandoGanho) L.rep = null; L.ganhoRodando = false; delete S.qualif[L.dealId]; setQualificando(L, false); redesenharTudo();
   if (j.erro === 'faltando' || (!j.ok && faltandoGrupos(j.faltando).length)) { // 422: o Agendor ainda pede dados
     if (j.lead) aplicarResposta(L, j); else { delete S.ocultos[L.dealId]; invalidaLead(L.dealId); carregarLead(L, false); } var ch = chavesDe(j); L.lead.faltando = j.faltando || L.lead.faltando; if (ch) L.lead.faltandoChaves = ch;
@@ -3566,7 +3572,7 @@ function resolverGanho(L, j) { // resposta final do /ganho: mostra o resultado o
   var titulo = L.lead.titulo || 'Lead';
   if (j.repasseDesligado) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { desligado: true, mensagem: j.mensagem }; msg(j.mensagem || (titulo + ': Ganho registrado ✓'), 'ok'); mostrarGanhoModal(L); carregar(true, 'tarefas'); return; }
   if (j.repasseFalhou) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { desligado: true, mensagem: j.mensagem }; msg(j.mensagem || (titulo + ': Ganho registrado, mas o envio ao time de vendas não concluiu.'), 'erro'); avisar(titulo + ': ' + (j.mensagem || 'o envio ao time de vendas não concluiu.'), 'erro', { rot: 'Abrir o lead', f: function () { abrirLead(L.dealId, null); } }); mostrarGanhoModal(L); carregar(true, 'tarefas'); return; } // 01/12: 2º plano esgotou (o Robert já foi avisado); nunca fica em silêncio
-  if (j.repassePendente) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); L.rep = { pendente: true, aceito: !!j.aceito, ate: Date.now() + 60000 }; msg(titulo + (j.aceito ? ': Ganho registrado · repassando…' : ': Ganho registrado ✓'), 'ok'); if (!L.repAntes) mostrarGanhoModal(L); carregar(true, 'tarefas'); aguardarArena(L); return; }
+  if (j.repassePendente) { S.ocultos[L.dealId] = true; redesenharTudo(); aplicarResposta(L, j); if (j.aceito && !j.lead) { S.ganhoAceito[L.dealId] = Date.now(); ganhoAceitoLocal(L); } L.rep = { pendente: true, aceito: !!j.aceito, ate: Date.now() + 60000 }; msg(titulo + (j.aceito ? ': Ganho registrado · repassando…' : ': Ganho registrado ✓'), 'ok'); if (!L.repAntes) mostrarGanhoModal(L); carregar(true, 'tarefas'); aguardarArena(L); return; }
   if (j.ok !== false && j._status < 300) {
     S.ocultos[L.dealId] = true; redesenharTudo();   /* 16/11 (Robert #2035): qualificado confirmado pelo servidor: o lead sai da tela NA HORA (a leitura em camadas do servidor demorava a refletir) */
     aplicarResposta(L, j); var _dSu = j.sucesso && L.lead && L.lead.sucesso && L.lead.sucesso.destino; var _msgSu = _dSu ? (titulo + ': Ganho confirmado. Passou ao ' + (_dSu.tipo === 'eu' ? 'você' : (_dSu.nome || 'representante')) + (j.arena && j.arena.dealId ? ' (negócio ' + j.arena.dealId + ')' : '') + '.') : null; // 07/12 (Robert #5044): no Sucesso do Cliente a tela dizia só 'Salvo'; agora diz o que aconteceu e para quem foi
