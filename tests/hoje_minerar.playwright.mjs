@@ -752,6 +752,16 @@ for (const [nome, resp] of [["429", () => J({ ok: false, erro: "x" }, 429)], ["5
   t(`G2 (${nome}) aparece a mensagem de erro`, /Não consegui pedir|ocupado|Sem espaço/.test(tx), tx);
   t(`G3 (${nome}) o link 'Minerar de novo' continua clicável`, await pg.locator("#minBloco button[data-min=refazer]").isEnabled().catch(() => false)); await ctx.close();
 }
+{ // 11/12 reauditoria (ressalva A): sem_cidade (gravado como completo) + pedido novo que falha não pode sumir com o botão
+  const MSG = "Não achei a cidade desta loja no cadastro. Preencha a cidade ou o CNPJ da empresa no Agendor e peça de novo.";
+  const { ctx, pg } = await abrir(); mn.getResp = { ok: true, estado: "sem_cidade", mensagem: MSG, em: Date.now(), completo: true };
+  await rele(pg); await pg.waitForTimeout(600);
+  await pg.evaluate(() => { __shTeste.MIN.mapa[1001] = { e: Date.now(), c: 1 }; }); mn.postResp = () => J({ ok: false, erro: "x" }, 429);
+  await pg.locator("#minBloco [data-min=pedir]").click().catch(() => {}); await pausa(1200); const tx = await bloco(pg).innerText();
+  t("G4 sem_cidade + pedido que falha: o botão de pedir continua na tela", await pg.locator("#minBloco [data-min=pedir]").count() === 1, tx);
+  t("G5 sem_cidade + pedido que falha: aparece a mensagem de erro e não o convite 'Já tentou e não achou'", /ocupado|Não consegui/.test(tx) && !/Já tentou e não achou/.test(tx), tx);
+  await ctx.close();
+}
 {
   const { ctx, pg } = await abrir({ abrirFicha: false, descResp: () => J({ ok: false, erro: "boom" }, 500) });
   await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#minBloco [data-min=tentar-descoberta]", { timeout: 4000 }).catch(() => {});
