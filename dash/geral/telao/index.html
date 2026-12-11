@@ -1159,7 +1159,7 @@ body.tv-grande .rv-k-val{font-size:19px}
       </div>
       <div class="hero-repo-row" id="hero-repo-row" style="display:none">
         <span class="hero-repo-item">+ Reposições <b id="hero-repo-val">—</b></span>
-        <span class="hero-repo-item" id="hero-vd-item" title="Venda direta do Paulo (SDR de Sucesso do Cliente): entra no ranking como reposição do Paulo; fora da rosca por origem">+ Venda direta · Paulo <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
+        <span class="hero-repo-item" id="hero-vd-item" title="Sucesso do Cliente: vendas em que o SDR de Sucesso do Cliente é o dono do negócio (reativação que ele fechou e venda direta). Já saem da linha Reposições; o Total não muda.">+ Sucesso do Cliente <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
         <span class="hero-repo-item hero-repo-total">Total <b id="hero-repo-total-val">—</b></span>
         <span class="hero-repo-item" id="hero-sdr-item" title="Regra (Robert 08/12): negócio do Paulo = Paulo (Sucesso do Cliente); todo o resto é do Felipe">Por SDR · Felipe <b id="hero-sdr-felipe">—</b> · Paulo <b id="hero-sdr-paulo">—</b></span>
       </div>
@@ -7236,9 +7236,14 @@ function renderHeroRepoBreakdown_(vendasGanhoValor) {
   const vdValor = ltv.vd ? ltv.vd.valor : 0, vdN = ltv.vd ? ltv.vd.cont : 0;
   _vdVendas_ = ltv.vd ? ltv.vd.lista : [];
   el('hero-repo-row').style.display = 'flex';
-  el('hero-repo-val').textContent = fmtMoney(repoValor);
-  el('hero-vd-val').textContent = fmtMoney(vdValor);
-  el('hero-vd-n').textContent = vdN + (vdN === 1 ? ' venda' : ' vendas');
+  // 11/12 (Robert #5730): linha 'Sucesso do Cliente' (nunca o nome da pessoa) = TODAS as vendas do SDR de Sucesso do Cliente (dono 1007805):
+  // reativação/reposição que ele fechou (já estava dentro de Reposições) + venda direta. Sai de Reposições para não contar duas vezes; o Total não muda.
+  const _csRepo = (ltv.recentWon || []).filter(x => !x.vd && String(x.repId || '') === VENDA_DIRETA_DONO_);
+  const csRepoValor = _csRepo.reduce((s, x) => s + (x.value || 0), 0);
+  el('hero-repo-val').textContent = fmtMoney(repoValor - csRepoValor);
+  el('hero-vd-val').textContent = fmtMoney(vdValor + csRepoValor);
+  const csN = vdN + _csRepo.length;
+  el('hero-vd-n').textContent = csN + (csN === 1 ? ' venda' : ' vendas');
   el('hero-repo-total-val').textContent = fmtMoney(vendasGanhoValor + repoValor + vdValor);
   // 08/12 (Robert #5065/#5085): "Por SDR" com a regra do dono (cs.js vendasPorSdr): negócio do Paulo = Paulo; todo o resto = Felipe. Felipe + Paulo = Total do cartão.
   try {
