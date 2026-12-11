@@ -40,30 +40,46 @@ button[disabled]{opacity:.6;cursor:wait}
 <script>
 (function(){
   var f=document.getElementById('f'),s=document.getElementById('s'),b=document.getElementById('b'),m=document.getElementById('m'),lem=document.getElementById('lem');
-  var CHAVE='lifeb-concorrentes-senha';
+  // "Lembrar neste aparelho": guarda só a CHAVE derivada, como CryptoKey NÃO exportável, no IndexedDB (nunca a senha).
+  // Outro script do mesmo domínio consegue no máximo usar a chave para decifrar o pagina.enc, nunca ler a senha.
+  // A chave depende do sal: a cada nova publicação ela deixa de servir e a página pede a senha de novo.
   function u8(b64){var t=atob(b64),a=new Uint8Array(t.length);for(var i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return a}
+  function db(){return new Promise(function(ok,ko){var r=indexedDB.open('lifeb-concorrentes',1);r.onupgradeneeded=function(){r.result.createObjectStore('k')};r.onsuccess=function(){ok(r.result)};r.onerror=function(){ko(r.error)}})}
+  function guardar(chave,salt){return db().then(function(d){return new Promise(function(ok){var t=d.transaction('k','readwrite');t.objectStore('k').put({chave:chave,salt:salt},'atual');t.oncomplete=ok;t.onerror=ok})}).catch(function(){})}
+  function ler(){return db().then(function(d){return new Promise(function(ok){var r=d.transaction('k').objectStore('k').get('atual');r.onsuccess=function(){ok(r.result||null)};r.onerror=function(){ok(null)}})}).catch(function(){return null})}
+  function apagar(){return db().then(function(d){d.transaction('k','readwrite').objectStore('k').delete('atual')}).catch(function(){})}
   var dados=null;
   function carregar(){ if(dados) return Promise.resolve(dados);
     return fetch('pagina.enc?v='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json()}).then(function(j){dados=j;return j}); }
+  function derivar(senha,j){
+    return crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']).then(function(k){
+      return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(j.salt),iterations:j.iter,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt']);
+    });
+  }
+  function mostrar(buf){
+    var html=new TextDecoder().decode(buf);
+    document.open(); document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"></head><body>'+html+'</body></html>'); document.close();
+  }
   function abrir(senha,lembrar){
     b.disabled=true; m.className='msg ok'; m.textContent='Abrindo…';
-    return carregar().then(function(j){
-      return crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']).then(function(k){
-        return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(j.salt),iterations:j.iter,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt']);
-      }).then(function(key){ return crypto.subtle.decrypt({name:'AES-GCM',iv:u8(j.iv)},key,u8(j.ct)); });
-    }).then(function(buf){
-      try{ if(lembrar) localStorage.setItem(CHAVE,senha); }catch(e){}
-      var html=new TextDecoder().decode(buf);
-      document.open(); document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"></head><body>'+html+'</body></html>'); document.close();
-    }).catch(function(e){
+    var j0,k0;
+    return carregar().then(function(j){j0=j;return derivar(senha,j)}).then(function(key){k0=key;return crypto.subtle.decrypt({name:'AES-GCM',iv:u8(j0.iv)},key,u8(j0.ct))})
+    .then(function(buf){ return (lembrar?guardar(k0,j0.salt):apagar()).then(function(){mostrar(buf)}); })
+    .catch(function(e){
       b.disabled=false; m.className='msg';
       m.textContent=(e&&e.name==='OperationError')?'Senha errada. Confira e tente de novo.':'Não consegui abrir agora ('+(e&&e.message||e)+'). Tente de novo.';
-      try{ localStorage.removeItem(CHAVE); }catch(_){}
     });
   }
   f.addEventListener('submit',function(e){e.preventDefault(); var v=s.value.trim(); if(v) abrir(v,lem.checked);});
-  var salva=null; try{ salva=localStorage.getItem(CHAVE); }catch(e){}
-  if(salva){ lem.checked=true; abrir(salva,true); }
+  try{ localStorage.removeItem('lifeb-concorrentes-senha'); }catch(e){}
+  ler().then(function(g){
+    if(!g||!g.chave) return;
+    lem.checked=true; m.className='msg ok'; m.textContent='Abrindo…';
+    return carregar().then(function(j){
+      if(j.salt!==g.salt){ m.textContent=''; return apagar(); }
+      return crypto.subtle.decrypt({name:'AES-GCM',iv:u8(j.iv)},g.chave,u8(j.ct)).then(mostrar);
+    }).catch(function(){ m.textContent=''; apagar(); });
+  });
 })();
 </script>
 </body>
