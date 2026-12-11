@@ -45,8 +45,8 @@ async function servidor(ctx) {
   });
 }
 const browser = await chromium.launch({ executablePath: CHROME });
-async function abrir({ slug = "felipe", w = 1366, h = 768, abrirFicha = true, cad = 150, forca = '', modo = 'live', rota = true, descAtraso = 0 } = {}) {
-  Object.assign(mn, { getDeal: {}, modo: modo, descAtraso: descAtraso, descResp: null, desc: 0, rotaExiste: rota, posts: [], gets: 0, atrasoPost: 0, postResp: null, getResp: null, usarResp: null, contResp: null, desfResp: null, usarPosts: [], contPosts: [], desfPosts: [] });
+async function abrir({ slug = "felipe", w = 1366, h = 768, abrirFicha = true, cad = 150, forca = '', modo = 'live', rota = true, descAtraso = 0, descResp = null } = {}) {
+  Object.assign(mn, { getDeal: {}, modo: modo, descAtraso: descAtraso, descResp: descResp, desc: 0, rotaExiste: rota, posts: [], gets: 0, atrasoPost: 0, postResp: null, getResp: null, usarResp: null, contResp: null, desfResp: null, usarPosts: [], contPosts: [], desfPosts: [] });
   const ctx = await browser.newContext({ viewport: { width: w, height: h } }); await servidor(ctx);
   const chave = slug === "felipe" ? "sh_tok" : "sh_" + slug.replace(/-/g, "") + "_tok";
   await ctx.addInitScript((k) => { try { localStorage.setItem(k, "token-do-felipe-0123456789"); } catch (e) {} }, chave);
@@ -151,7 +151,7 @@ for (const slug of ["felipe", "paulo"]) {
 {
   const { ctx, pg, erros } = await abrir(); mn.getResp = RES_PRONTO; await rele(pg); await espera(pg, "#minBloco", /3348-1722/, 3000);
   const usar = pg.locator("#minBloco .mincont").first().locator("button[data-min=usar]"); await usar.click();
-  t("M34 confirmação dentro da página (sem confirm/alert)", /Gravar \(62\) 3348-1722 neste lead no sistema\?/.test(await bloco(pg).innerText()) && mn.usarPosts.length === 0 && !erros.some((e) => /^dialog/.test(e)));
+  t("M34 confirmação dentro da página (sem confirm/alert)", /Gravar \(62\) 3348-1722 como telefone do contato deste lead\?/.test(await bloco(pg).innerText()) && mn.usarPosts.length === 0 && !erros.some((e) => /^dialog/.test(e)));
   await pg.locator("#minBloco button[data-min=cancelar]").click(); t("M35 cancelar não envia nada", mn.usarPosts.length === 0 && await pg.locator("#minBloco button[data-min=gravar]").count() === 0);
   // falha
   mn.usarResp = () => J({ ok: false, erro: "agendor_falhou", mensagem: "Não consegui gravar o telefone no Agendor." }, 502); await usar.click(); await pg.locator("#minBloco button[data-min=gravar]").click(); await pg.waitForTimeout(400);
@@ -657,5 +657,88 @@ for (const modo of ["clipboard", "fallback", "tudo_falha"]) {
   mn.getResp = { ok: true, estado: "pronto", completo: true, em: Date.now(), contatos: [{ fone: "", tipo: "celular", confianca: "baixa" }], jaTinhamos: [], descartados: [{ fone: "", motivo: "x" }], procurouEm: ["Receita"], falhas: [] };
   await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(700);
   t("C11 sem número nenhum 'Copiar' aparece", await pg.locator("#minBloco button[data-min=copiar]").count() === 0); mn.getResp = saved; await ctx.close();
+}
+
+// 13) AUDITORIA DA NOITE (10/12): motivo e mensagem do servidor na tela, precedência do erro, reabrir ficha, aba escondida, refazer, descoberta que falha, textos
+const ESCONDE = (pg, v) => pg.evaluate((h) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => h }); document.dispatchEvent(new Event("visibilitychange")); }, v);
+for (const [motivo, msg] of [["teto_dia", "O limite de minerações de hoje foi atingido; fica para amanhã."], ["cota_cloudflare", "A cota do navegador do mês acabou; sai sozinha quando renovar."]]) {
+  const { ctx, pg, erros } = await abrir(); mn.postResp = { ok: true, estado: "fila", motivo, mensagem: msg, em: Date.now(), posicao: 1 }; mn.getResp = { ok: true, estado: "fila", motivo, mensagem: msg, em: Date.now(), posicao: 1 };
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(700); const tx = await bloco(pg).innerText();
+  t(`P1a (${motivo}) diz 'Fica para amanhã' e mostra a mensagem do servidor`, /Fica para amanhã/.test(tx) && tx.includes(msg), tx);
+  t(`P1b (${motivo}) sem '1 a 3 minutos' e sem barra de progresso`, !/1 a 3 minutos/.test(tx) && await pg.locator("#minBloco [role=progressbar]").count() === 0, tx);
+  const g0 = mn.gets; await pausa(900); t(`P1c (${motivo}) o polling parou (nenhuma leitura nova em 900 ms com cadência de 150 ms)`, mn.gets === g0, [g0, mn.gets]);
+  t(`P1d (${motivo}) nenhum erro`, erros.length === 0, erros); await ctx.close();
+}
+{
+  const { ctx, pg } = await abrir(); mn.postResp = { ok: true, estado: "fila", em: Date.now(), posicao: 3 }; mn.getResp = { ok: true, estado: "fila", em: Date.now(), posicao: 3, mensagem: "Na fila para minerar." };
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(600); let tx = await bloco(pg).innerText();
+  t("P1e posição 3: 'Na fila, posição 3' e SEM '1 a 3 minutos'", /Na fila, posição 3/.test(tx) && !/1 a 3 minutos/.test(tx), tx);
+  mn.getResp = { ok: true, estado: "fila", em: Date.now(), posicao: 1 }; await pausa(600); tx = await bloco(pg).innerText();
+  t("P1f posição 1 e sem motivo: volta o '1 a 3 minutos'", /1 a 3 minutos/.test(tx), tx);
+  mn.getResp = { ok: true, estado: "rodando", em: Date.now(), etapa: "maps", etapasFeitas: ["conferindo"] }; await pausa(600); tx = await bloco(pg).innerText();
+  t("P1g rodando: '1 a 3 minutos'", /1 a 3 minutos/.test(tx), tx);
+  mn.getResp = { ok: true, estado: "nada_novo", completo: true, em: Date.now(), contatos: [], procurouEm: ["Receita"], falhas: [], mensagem: "Esta loja não tem ficha no Google Maps." }; await pausa(1500); tx = await bloco(pg).innerText();
+  t("P1h nada_novo mostra a mensagem do servidor", /Esta loja não tem ficha no Google Maps/.test(tx) && !/Nada novo além do que você já tem/.test(tx), tx);
+  mn.getResp = { ok: true, estado: "erro", em: Date.now(), mensagem: "Não consegui concluir a mineração por falta de cidade no cadastro." }; await pg.evaluate(() => { const d = __shTeste.MIN.d[1001]; d.lido = false; __shTeste.abrirLead(1001, null, null); }); await pausa(900); tx = await bloco(pg).innerText();
+  t("P1i erro mostra a mensagem do servidor", /falta de cidade no cadastro/.test(tx), tx); await ctx.close();
+}
+{ // P1-2: precedência
+  const { ctx, pg } = await abrir(); mn.postResp = () => J({ ok: false, erro: "outro_sdr", mensagem: "Este lead é de outro SDR." }, 403);
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(500); let tx = await bloco(pg).innerText();
+  t("P2a POST 403 com mensagem própria mostra a mensagem do servidor", /Este lead é de outro SDR\./.test(tx) && !/Não consegui pedir a mineração agora/.test(tx), tx);
+  mn.postResp = () => J({ ok: false, erro: "x" }, 429); await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(500); tx = await bloco(pg).innerText();
+  t("P2b POST 429 sem mensagem: 'O sistema está ocupado agora'", /O sistema está ocupado agora/.test(tx), tx);
+  mn.postResp = () => J({ ok: false, erro: "x" }, 500); await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(500); tx = await bloco(pg).innerText();
+  t("P2c POST 500 sem mensagem: texto geral", /Não consegui pedir a mineração agora/.test(tx), tx); await ctx.close();
+}
+{ // P2-1: reabrir a ficha depois de mais de 5 min
+  const { ctx, pg } = await abrir(); mn.postResp = { ok: true, estado: "rodando", em: Date.now(), etapa: "maps" }; mn.getResp = { ok: true, estado: "rodando", em: Date.now(), etapa: "maps" };
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(500);
+  await pg.evaluate(() => { __shTeste.MIN.d[1001].ini = Date.now() - 400000; }); await pausa(500);
+  t("R1 passou de 5 min: fica 'demorando' (corte do polling contínuo)", /demorando mais que o normal/.test(await bloco(pg).innerText()));
+  await pg.click("#bFecharLead"); await pausa(200); const g0 = mn.gets; mn.getResp = { ok: true, estado: "pronto", completo: true, em: Date.now(), contatos: [{ fone: "556233481722", tipo: "whatsapp", confianca: "alta" }], jaTinhamos: [], descartados: [], procurouEm: ["Receita"], falhas: [] };
+  await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#painelLead .secao-tarefas");
+  t("R2 reabrir lê na hora e mostra o resultado (sem ficar em 'demorando')", await espera(pg, "#minBloco", /\(62\) 3348-1722/, 2500) && mn.gets > g0 && !/demorando/.test(await bloco(pg).innerText()), [g0, mn.gets]);
+  await ctx.close();
+}
+{ // P2-1b: reabrir recomeça o relógio
+  const { ctx, pg } = await abrir(); mn.postResp = { ok: true, estado: "rodando", em: Date.now() }; mn.getResp = { ok: true, estado: "rodando", em: Date.now() };
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(400); await pg.evaluate(() => { __shTeste.MIN.d[1001].ini = Date.now() - 400000; }); await pausa(500);
+  await pg.click("#bFecharLead"); await pausa(200); await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#painelLead .secao-tarefas"); await pausa(900);
+  const ini = await pg.evaluate(() => Date.now() - __shTeste.MIN.d[1001].ini);
+  t("R3 ao reabrir o relógio recomeça (ini recente) e continua consultando", ini < 3000 && !/demorando/.test(await bloco(pg).innerText()), ini); await ctx.close();
+}
+{ // P2-2: aba em segundo plano
+  const { ctx, pg } = await abrir(); mn.postResp = { ok: true, estado: "rodando", em: Date.now() }; mn.getResp = { ok: true, estado: "rodando", em: Date.now() };
+  await pg.locator("#minBloco button[data-min=pedir]").click(); await pausa(500); await ESCONDE(pg, true); await pausa(400); const g0 = mn.gets; await pausa(1000);
+  t("V1 aba escondida: nenhuma leitura nova", mn.gets === g0, [g0, mn.gets]);
+  await pg.evaluate(() => { __shTeste.MIN.cadMs = 60000; }); mn.getResp = { ok: true, estado: "nada_novo", completo: true, em: Date.now(), contatos: [], procurouEm: ["Receita"], falhas: [] };
+  await ESCONDE(pg, false); t("V2 ao voltar, relê na hora (mesmo com cadência de 60 s) e mostra o resultado", await espera(pg, "#minBloco", /Nada novo/, 1500) && mn.gets > g0, [g0, mn.gets]); await ctx.close();
+}
+{ // P2-3: refazer
+  const { ctx, pg } = await abrir(); const dlg = []; pg.on("dialog", (d) => { dlg.push(d.message()); d.dismiss(); });
+  mn.getResp = RES_PRONTO; await pg.locator("#minBloco button[data-min=pedir]").click().catch(() => {}); await pausa(900);
+  await pg.evaluate(() => { const d = __shTeste.MIN.d[1001]; d.lido = false; __shTeste.abrirLead(1001, null, null); }); await pausa(700);
+  t("F1 resultado completo: 'Minerar' some, mas há o link 'Minerar de novo'", await pg.locator("#minBloco button[data-min=pedir]").count() === 0 && await pg.locator("#minBloco button[data-min=refazer]").count() === 1);
+  const posts0 = mn.posts.length; await pg.locator("#minBloco button[data-min=refazer]").click(); await pausa(200);
+  t("F2 pede confirmação NA PÁGINA, sem confirm() e sem POST", /Buscar de novo\?/.test(await bloco(pg).innerText()) && dlg.length === 0 && mn.posts.length === posts0, [dlg, mn.posts.length, posts0]);
+  await pg.locator("#minBloco button[data-min=refazer-cancelar]").click(); await pausa(100); t("F3 cancelar não envia nada e volta o link", mn.posts.length === posts0 && await pg.locator("#minBloco button[data-min=refazer]").count() === 1);
+  await pg.locator("#minBloco button[data-min=refazer]").click(); mn.getResp = { ok: true, estado: "fila", em: Date.now(), posicao: 1 }; await pg.locator("#minBloco button[data-min=refazer-sim]").click(); await pausa(500);
+  t("F4 confirmar envia UM POST com forcar:true e mostra 'Minerando…'", mn.posts.length === posts0 + 1 && mn.posts[mn.posts.length - 1].forcar === true && /Minerando/.test(await bloco(pg).innerText()), mn.posts);
+  t("F5 nenhum confirm()/alert()", dlg.length === 0, dlg); await ctx.close();
+}
+{ // P2-4: descoberta que falha
+  const { ctx, pg, erros } = await abrir({ abrirFicha: false, descResp: () => J({ ok: false, erro: "boom" }, 500) });
+  await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#painelLead .secao-tarefas"); await pg.waitForSelector("#minBloco [data-min=tentar-descoberta]", { timeout: 4000 }).catch(() => {});
+  const tx = await pg.locator("#minBloco").innerText().catch(() => "");
+  t("D1 descoberta falhou: linha 'Mineração indisponível agora' com 'Tentar de novo'", /Mineração indisponível agora/.test(tx) && await pg.locator("#minBloco [data-min=tentar-descoberta]").count() === 1 && await pg.locator("[data-min=pedir]").count() === 0, tx);
+  mn.descResp = null; await pg.locator("#minBloco [data-min=tentar-descoberta]").click(); await pg.waitForSelector("#minBloco [data-min=pedir]", { timeout: 4000 }).catch(() => {});
+  t("D2 'Tentar de novo' com o servidor de volta: o botão Minerar aparece e o aviso sai", await pg.locator("#minBloco [data-min=pedir]").count() === 1 && !/indisponível/.test(await bloco(pg).innerText()));
+  await ctx.close();
+}
+{ // P2-5: textos
+  t("X1 nenhum 'Tentando de novo sozinho/sozinha' na página", !/entando de novo sozinh/i.test(html));
+  t("X2 'Tentando de novo automaticamente' presente", /Tentando de novo automaticamente/.test(html));
+  t("X3 pergunta de gravar diz onde grava", /como telefone do contato deste lead\?/.test(html) && !/neste lead no sistema\?/.test(html));
 }
 await browser.close(); console.log(`\n=== HOJE MINERAR: ${ok} passou / ${falhas} falhou. Prints em ${PRINTS} ===`); process.exit(falhas ? 1 : 0);
