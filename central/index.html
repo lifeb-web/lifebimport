@@ -619,6 +619,10 @@ body.papel-sdr .strip,body.papel-sdr .top .live{display:none}body.aba-inicio #bt
   .ax .bb{font-size:14.5px;max-width:100%;overflow-wrap:anywhere;word-break:break-word}.ax .gp{min-width:0}.ax .ms{overflow-x:hidden}
   .ax .hd .tt,.ax .hd .nm{min-width:0;overflow-wrap:anywhere}
 }
+/* 11/12/2026 (Robert #5688, print: "não quero nada cortado nessa central"): na lista de conversas NADA é cortado com reticências. Nome, empresa, prévia da última mensagem e todos os selos (inclusive "QUALIFICADA PELA ANA · AO FELIPE" e a janela) quebram linha em vez de cortar. */
+.ax .ri .l1 b,.ax .ri .emp,.ax .ri .pv{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.ax .ri .tg,.ax .ri .tg.rep,.ax .ri .tg.jan,.ax .selosHd .tg,.ax .selosHd .tg.rep,.ax .selosHd .tg.jan{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;max-width:100%;line-height:1.3;border-radius:10px}
+.ax .ri .l3,.ax .ri .l4{flex-wrap:wrap;gap:4px 6px}.ax .ri .tx{min-width:0}
 </style>
 </head>
 <body>
@@ -1522,7 +1526,7 @@ function atDesenharLista(){
   if(_tot>AT.lim)lista=lista.slice(0,AT.lim);
   lista.forEach(function(x){var st=atStatus(x);var visto=AT.vistos[x.fone];var naoLida=x.ultimaDe==='lead'&&x.ts>(visto||0)&&x.fone!==AT.fone;
     var r=el('div','ri'+(x.fone===AT.fone?' sel':'')+(st[0]==='pr'?' pr':''));r.tabIndex=0;r.setAttribute('role','button');r.setAttribute('aria-label','Abrir conversa com '+(x.nome||x.fone));r.dataset.fone=x.fone;
-    r.appendChild(axAvatar(x,st[0]));var tx=el('div','tx');var l1=el('div','l1');var _nm=nomeDe(x,null);var nb=el('b',null,nomePessoaCurto(_nm)||axFone(x.fone));if(_nm&&nb.textContent!==nomePalavras(_nm).join(' '))nb.title=nomePalavras(_nm).join(' ');l1.appendChild(nb);var _tm=el('time',null,atQuando(x.ts));_tm.dataset.ts=String(x.ts||0);l1.appendChild(_tm);tx.appendChild(l1);var en=atEmpDe(x);if(en){var ee=el('div','emp',nomeEmpresaCurto(en));if(ee.textContent!==en)ee.title=en;tx.appendChild(ee);}
+    r.appendChild(axAvatar(x,st[0]));var tx=el('div','tx');var l1=el('div','l1');var _nm=nomeDe(x,null);var nb=el('b',null,nomePessoaCurto(_nm)||axFone(x.fone));if(_nm&&nb.textContent!==nomePalavras(_nm).join(' '))nb.title=nomePalavras(_nm).join(' ');l1.appendChild(nb);var _tm=el('time',null,atQuando(x.ts));_tm.dataset.ts=String(x.ts||0);l1.appendChild(_tm);tx.appendChild(l1);var en=atEmpDe(x);if(en){var ee=el('div','emp',nomePalavras(en).join(' '));ee.title=en;/* 11/12 (Robert #5688): empresa INTEIRA na lista, nada cortado */tx.appendChild(ee);}
     var pv=el('div','pv'+(naoLida?' nv':''));pv.textContent=AT.filtro==='paradas'&&atParadasTxt(x)?atParadasTxt(x):(x.ultimaDe==='ana'?'Ana: ':x.ultimaDe==='humano'?'Equipe: ':'')+(x.previa||axEtapa(x.estagio)||'');tx.appendChild(pv);
     var rpe=atRepasseEl(x.fone,true);if(rpe){var l4=el('div','l4');l4.appendChild(rpe);tx.appendChild(l4);}var l3=el('div','l3');if(!(st[0]==='an'&&atSelosDe(x.fone).length))l3.appendChild(el('span','tg '+st[0],st[1]));var jne=atJanelaEl(x.fone,'mini');if(jne)l3.appendChild(jne);var vte=atVoltouEl(x.fone);if(vte)l3.appendChild(vte);   // com selo do CRM, o 'Ana' genérico sai (menos ruído)
     if(AT.busca&&atArqEf(x))l3.appendChild(el('span','tg','Arquivada'));if(x.vinculo&&x.vinculo.com&&x.vinculo.estado!=='desfeito')l3.appendChild(el('span','tg vc','Mesmo lead em outro número'));atSelosEl(x.fone,jne?1:2).forEach(function(g){l3.appendChild(g);});if(_nm&&x.estagio&&st[0]==='an'&&!atSelosDe(x.fone).length)l3.appendChild(el('span','tg',axEtapa(x.estagio)));tx.appendChild(l3);r.appendChild(tx);
