@@ -50,7 +50,7 @@ async function abrir({ slug = "felipe", w = 1366, h = 768, abrirFicha = true, ca
   const ctx = await browser.newContext({ viewport: { width: w, height: h } }); await servidor(ctx);
   const chave = slug === "felipe" ? "sh_tok" : "sh_" + slug.replace(/-/g, "") + "_tok";
   await ctx.addInitScript((k) => { try { localStorage.setItem(k, "token-do-felipe-0123456789"); } catch (e) {} }, chave);
-  await ctx.addInitScript((f) => { window.__minForca = f; window.__minCad = 150; }, forca);
+  await ctx.addInitScript((f) => { window.__minForca = f; window.__minCad = 150; window.__minIndMs = 300; }, forca);
   const pg = await ctx.newPage(); const erros = [], cons = []; pg.on("pageerror", (e) => erros.push(String(e && e.message || e))); pg.on("console", (c) => { if (c.type() === "error" && !/Failed to load resource/.test(c.text())) cons.push(c.text()); }); pg.on("dialog", (d) => { erros.push("dialog:" + d.message()); d.accept(); });
   await pg.goto("https://projetojlbv.com.br/hoje/" + slug + "/"); await pg.waitForSelector("#blocos .col", { timeout: 8000 });
   await pg.evaluate((c) => { if (__shTeste.MIN) __shTeste.MIN.cadMs = c; }, cad);
@@ -740,5 +740,25 @@ for (const [motivo, msg] of [["teto_dia", "O limite de minerações de hoje foi 
   t("X1 nenhum 'Tentando de novo sozinho/sozinha' na página", !/entando de novo sozinh/i.test(html));
   t("X2 'Tentando de novo automaticamente' presente", /Tentando de novo automaticamente/.test(html));
   t("X3 pergunta de gravar diz onde grava", /como telefone do contato deste lead\?/.test(html) && !/neste lead no sistema\?/.test(html));
+}
+
+// 14) AUDITORIA (11/12): 'Minerar de novo' que falha não apaga o resultado; aviso de indisponível tenta de novo sozinho
+for (const [nome, resp] of [["429", () => J({ ok: false, erro: "x" }, 429)], ["503", () => J({ ok: false, erro: "kv_indisponivel", mensagem: "Sem espaço agora." }, 503)], ["rede", null]]) {
+  const { ctx, pg } = await abrir(); mn.getResp = RES_PRONTO; await pg.locator("#minBloco button[data-min=pedir]").click().catch(() => {}); await pausa(900);
+  await pg.evaluate(() => { const d = __shTeste.MIN.d[1001]; d.lido = false; __shTeste.abrirLead(1001, null, null); }); await pausa(700);
+  if (resp) mn.postResp = resp; else await ctx.route("https://gs-agendor-worker.robert131196.workers.dev/sdr-hoje/minerar", (r) => r.request().method() === "POST" ? r.abort() : r.fallback());
+  await pg.locator("#minBloco button[data-min=refazer]").click(); await pg.locator("#minBloco button[data-min=refazer-sim]").click(); await pausa(1500); const tx = await bloco(pg).innerText();
+  t(`G1 (${nome}) falha ao refazer: os contatos continuam na tela`, /\(62\) 3348-1722/.test(tx) && !/Já tentou e não achou/.test(tx), tx);
+  t(`G2 (${nome}) aparece a mensagem de erro`, /Não consegui pedir|ocupado|Sem espaço/.test(tx), tx);
+  t(`G3 (${nome}) o link 'Minerar de novo' continua clicável`, await pg.locator("#minBloco button[data-min=refazer]").isEnabled().catch(() => false)); await ctx.close();
+}
+{
+  const { ctx, pg } = await abrir({ abrirFicha: false, descResp: () => J({ ok: false, erro: "boom" }, 500) });
+  await pg.evaluate(() => { __shTeste.abrirLead(1001, null, null); }); await pg.waitForSelector("#minBloco [data-min=tentar-descoberta]", { timeout: 4000 }).catch(() => {});
+  const d0 = mn.desc; await pausa(5000); t("H1 indisponível: tenta de novo sozinho com a ficha aberta (sem redesenhar)", mn.desc >= d0 + 2, [d0, mn.desc]);
+  await ESCONDE(pg, true); await pausa(4500); const d1 = mn.desc; await pausa(1500); t("H2 aba escondida: não tenta", mn.desc === d1, [d1, mn.desc]);
+  await ESCONDE(pg, false); await pausa(800); t("H3 ao voltar, tenta na hora", mn.desc > d1, [d1, mn.desc]);
+  await pg.click("#bFecharLead"); await pausa(4500); const d2 = mn.desc; await pausa(1500); t("H4 ficha fechada: o timer para", mn.desc === d2, [d2, mn.desc]);
+  await ctx.close();
 }
 await browser.close(); console.log(`\n=== HOJE MINERAR: ${ok} passou / ${falhas} falhou. Prints em ${PRINTS} ===`); process.exit(falhas ? 1 : 0);
