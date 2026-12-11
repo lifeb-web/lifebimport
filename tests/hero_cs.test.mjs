@@ -28,6 +28,8 @@ for (const [qual, arq] of Object.entries(arqs)) {
   test(qual + ": rótulo 'Sucesso do Cliente', sem nome do SDR no cartão", () => {
     const i = html.indexOf('id="hero-vd-item"'); const lin = html.slice(html.lastIndexOf("<span", i), html.indexOf("</span>", html.indexOf('id="hero-vd-n"', i)));
     assert.match(lin, /\+ Sucesso do Cliente/); assert.doesNotMatch(lin.replace(/title="[^"]*"/, ""), /Paulo/);
+    const j = html.indexOf('id="hero-sdr-item"'); const sdr = html.slice(j, html.indexOf("</span>", j)).replace(/title="[^"]*"/, "");
+    assert.match(sdr, /Sucesso do Cliente <b id="hero-sdr-paulo">/); assert.doesNotMatch(sdr, /Paulo </);
   });
   for (const [nome, won, repo, vd, vendas, esp] of casos) test(qual + ": " + nome, () => {
     const E = roda(html, { kpis: { ganhoValor: repo }, recentWon: won, vd: vd ? { ...vd, lista: [] } : null }, vendas);
