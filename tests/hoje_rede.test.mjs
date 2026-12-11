@@ -5,7 +5,8 @@ const ini = html.indexOf("var REDE = {"); const fim = html.indexOf("\n}\n", html
 let ok = 0, f = 0; const t = (n, c, x) => { if (c) ok++; else { f++; console.log("FALHOU:", n, x !== undefined ? JSON.stringify(x) : ""); } };
 function novo({ fetchImpl, online = true }) {
   const faixas = {}; const ctx = { console, setTimeout, clearTimeout, Date, Promise, Math, JSON, Object, Error, AbortController, Number, S: { token: "t" }, API: "https://x", navigator: { onLine: online }, location: { search: "" }, sessionStorage: { setItem() {} }, performance: { now: () => Date.now() }, jitter: () => 0, $: () => null, el: () => ({}), document: { getElementById: () => null },
-    faixa: (id, texto) => { if (texto) faixas[id] = texto; else delete faixas[id]; }, fetch: fetchImpl };
+    faixa: (id, texto) => { if (texto) faixas[id] = texto; else delete faixas[id]; }, fetch: fetchImpl, __falhas: [] };
+  ctx.logFalha = (onde, e) => { ctx.__falhas.push([onde, String(e && e.message || e)]); };   // 11/12: marcaRede registra a falha com o logFalha da página (definido fora do trecho testado)
   vm.createContext(ctx); vm.runInContext(codigo + "\nthis.__api = api; this.__REDE = REDE; this.__marca = marcaRede; this.faixa = faixa; this.__PERF = PERF; this.__perfResumo = perfResumo;", ctx); ctx.faixa = (id, texto) => { if (texto) faixas[id] = texto; else delete faixas[id]; }; ctx.__REDE.escala = 0.001; return { ctx, faixas };
 }
 const resp = (status, corpo = {}) => ({ status, json: async () => corpo, headers: { get: () => null } });
