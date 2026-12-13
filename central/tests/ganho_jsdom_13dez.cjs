@@ -23,7 +23,7 @@ const modal = (m) => m.doc.getElementById("modal"); const aberto = (m) => !modal
 const clique = (e) => e.dispatchEvent(new e.ownerDocument.defaultView.Event("click", { bubbles: true }));
 const bt = (m, txt) => [...modal(m).querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(txt));
 const faixa = (m) => m.doc.getElementById("psBarra"); const linha = (m) => faixa(m) && faixa(m).querySelector(".psLinha");
-const OK_EST = (conf) => (metodo, caminho, corpo) => metodo === "GET" && /passar-felipe\?fone=/.test(caminho) ? { status: 200, j: { ok: true, estado: "ok", sdrDealId: 5151, qualificar: true, confirmado: conf } } : null;
+const OK_EST = (conf, avisoFelipe = "enviado") => (metodo, caminho, corpo) => metodo === "GET" && /passar-felipe\?fone=/.test(caminho) ? { status: 200, j: { ok: true, estado: "ok", sdrDealId: 5151, qualificar: true, confirmado: conf, ...(avisoFelipe ? { avisoFelipe } : {}) } } : null;
 (async () => {
   // 1) modal
   { const m = await mundo(); m.D("axGanho()"); await tick();
@@ -38,17 +38,23 @@ const OK_EST = (conf) => (metodo, caminho, corpo) => metodo === "GET" && /passar
     ok(!m.calls.some((c) => /conversa\/fechar/.test(c.caminho)), "2 NÃO usa a rota antiga de fechar");
     ok(!aberto(m), "2 a janela fecha quando o servidor aceita");
     await tick(60); const l = linha(m); ok(l && l.getAttribute("data-estado") === "ok" && /^Ganho conferido no Agendor/.test(l.textContent), "2 faixa: 'Ganho conferido no Agendor': " + (l && l.textContent));
-    ok(l && /Negócio da Ana: ganho; lead com o Felipe na etapa Ana qualificou \(dono Felipe\), negócio 5151\. Ficou registrado que foi marcado à mão por você\./.test(l.textContent), "2 faixa com o que a Bia leu de volta: " + (l && l.textContent));
+    ok(l && /Negócio da Ana: ganho; lead com o Felipe na etapa Ana qualificou \(dono Felipe\), negócio 5151\. Ficou registrado que foi marcado à mão por você\. O Felipe foi avisado\./.test(l.textContent), "2 faixa com o que a Bia leu de volta: " + (l && l.textContent));
     ok(m.toasts.some((t) => /Negócio da Ana: ganho/.test(t)), "2 aviso na tela"); ok(m.apos.includes("assumir"), "2 a conversa aparece assumida"); }
   // 3) textos do que NÃO deu certo no Agendor (nunca finge)
   for (const [nome, conf, re] of [["Ana já fechada", { ganhoManual: true, etapa: "Ana qualificou", anaJaFechada: true, anaGanho: false }, /O negócio da Ana já estava fechado no Agendor e não foi alterado/],
     ["Felipe em outro funil", { ganhoManual: true, anaGanho: true, aviso: "negocio_do_felipe_em_outro_funil" }, /Negócio da Ana: ganho; o negócio do Felipe está em outro funil e não foi movido/],
-    ["Felipe fechado", { ganhoManual: true, anaGanho: true, aviso: "negocio_do_felipe_fechado" }, /o negócio do Felipe já estava fechado e não foi alterado/]]) {
+    ["Felipe fechado", { ganhoManual: true, anaGanho: true, aviso: "negocio_do_felipe_fechado" }, /o negócio do Felipe já estava fechado e não foi alterado/],
+    ["Felipe adiante", { ganhoManual: true, anaGanho: true, aviso: "negocio_do_felipe_adiante" }, /o negócio do Felipe já estava numa etapa à frente e não foi puxado de volta/],
+    ["Felipe já ganho", { ganhoManual: true, anaGanho: true, aviso: "negocio_do_felipe_ja_ganho" }, /o negócio do Felipe já estava ganho e não foi alterado/]]) {
     const m = await mundo({ resp: OK_EST(conf) }); m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(80); const l = linha(m); ok(l && re.test(l.textContent), "3 " + nome + ": " + (l && l.textContent)); }
+  // 3b) resultado do aviso ao Felipe: a faixa nunca diz "avisado" sem ter avisado
+  for (const [av, re, nao] of [["enviado", /O Felipe foi avisado\./, null], ["fila", /O aviso ao Felipe não saiu agora e vai ser reenviado sozinho\./, /foi avisado/], ["falhou", /ATENÇÃO: o aviso ao Felipe NÃO saiu; avise-o\./, /foi avisado/], ["guardado", /ficou guardado/, /foi avisado/], [null, null, /avis/]]) {
+    const m = await mundo({ resp: OK_EST({ ganhoManual: true, etapa: "Ana qualificou", anaGanho: true }, av) }); m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(80); const l = linha(m); const tx = l ? l.textContent : "";
+    ok((!re || re.test(tx)) && (!nao || !nao.test(tx)), "3b aviso " + av + ": " + tx); }
   // 4) falha: texto do ganho e 'Tentar de novo' volta ao ganho (não ao Passar ao Felipe)
   { const m = await mundo({ resp: (me, c) => me === "GET" ? { status: 200, j: { ok: true, estado: "falhou", retentavel: true, mensagem: "O ganho não foi confirmado no Agendor (a conversa ficou com você). Nada foi enviado ao lead. Toque de novo em Marcar como ganho: repetir é seguro." } } : null });
     m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(80); const l = linha(m);
-    ok(l && /^Falhou: o ganho não foi marcado/.test(l.textContent) && /O ganho não foi confirmado/.test(l.textContent), "4 faixa de falha do ganho: " + (l && l.textContent));
+    ok(l && /^Falhou: o ganho não terminou/.test(l.textContent) && /O ganho não foi confirmado/.test(l.textContent), "4 faixa de falha do ganho: " + (l && l.textContent));
     clique(l.querySelector(".psTentar")); await tick(); ok(aberto(m) && /Marcar como ganho/.test(modal(m).textContent) && !!m.doc.getElementById("gnObs") && !m.doc.getElementById("psObs"), "4 'Tentar de novo' reabre o GANHO, não o Passar ao Felipe"); }
   // 5) 409 (repasse comum em andamento): mostra a mensagem e não fecha
   { const m = await mundo({ resp: (me) => me === "POST" ? { status: 409, j: { ok: false, erro: "outro_pedido_em_andamento", mensagem: "Já tem um 'Passar ao Felipe' desta conversa em andamento (veja a faixa no canto). Espere terminar e marque o ganho depois." } } : null });
