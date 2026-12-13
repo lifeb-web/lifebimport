@@ -23,7 +23,10 @@ async function mundo(o = {}) {
   D(`function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}`);
   D(fn("erroTxt")); D(fn("erroEscrita")); D(bloco("var ACAO_VOO={};", "// o servidor confirma lendo a conversa")); D(fn("axModal")); D(fn("axErro")); D(fn("axAcoes"));
   D(`function fecharModal(){$('modal').classList.add('hide');$('modal').textContent='';}`);
-  D(o.ganho ? FECHAR.replace("var FE_GANHO_LIGADO=false;", "var FE_GANHO_LIGADO=true;") : FECHAR); m.D = D; /* a página não tem gancho de console: o teste troca a constante no texto do bloco */ m.sb = sb; m.doc = document; m.win = win; return m; }
+  /* 13/12/2026: 'Marcar ganho' LIGADO por padrão e redirecionado a axGanho (pedido acompanhado, ganho = qualificação da Ana; testado em ganho_jsdom_13dez.cjs). ganho:false = flag desligada; ganhoAntigo = o modal antigo de fechar como ganho (código que ficou, sem botão que leve a ele) */
+  m.ganhoChamado = []; sb.axGanho = (f) => { m.ganhoChamado.push(f === undefined ? null : f); };
+  const REDIR = "if(resultado==='ganho'&&feGanhoLigado()){axGanho(fonePar);return;}"; if (!FECHAR.includes(REDIR) || !FECHAR.includes("var FE_GANHO_LIGADO=true;")) throw new Error("bloco do ganho mudou");
+  D(o.ganho === false ? FECHAR.replace("var FE_GANHO_LIGADO=true;", "var FE_GANHO_LIGADO=false;") : o.ganhoAntigo ? FECHAR.replace(REDIR, "") : FECHAR); m.D = D; /* a página não tem gancho de console: o teste troca a constante no texto do bloco */ m.sb = sb; m.doc = document; m.win = win; return m; }
 const modal = (m) => m.doc.getElementById("modal"); const aberto = (m) => !modal(m).classList.contains("hide");
 const clique = (e) => e.dispatchEvent(new e.ownerDocument.defaultView.Event("click", { bubbles: true }));
 const bt = (m, txt) => [...modal(m).querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(txt));
@@ -31,11 +34,14 @@ const radios = (m) => [...modal(m).querySelectorAll("input[name=feMot]")];
 
 (async () => {
 // ===== 1. Cartão da ficha =====
-{ const m = await mundo(); const c = m.D("feFichaCard({estagio:'perguntou_cnpj',log:[]})"); m.doc.body.appendChild(c);
+{ const m = await mundo({ ganho: false }); const c = m.D("feFichaCard({estagio:'perguntou_cnpj',log:[]})"); m.doc.body.appendChild(c);
   ok(c.querySelector("#feBtnPerdido") && c.querySelector("#feBtnPerdido").textContent === "Marcar perdido", "1 botão Marcar perdido na ficha");
-  ok(!c.querySelector("#feBtnGanho") && !/Marcar ganho/.test(c.textContent) && /Passar ao Felipe/.test(c.textContent), "1 (A3) Marcar ganho ESCONDIDO por padrão (decisão do Robert pendente) e o texto manda usar Passar ao Felipe");
-  { const mg = await mundo({ ganho: true }); const cg = mg.D("feFichaCard({estagio:'x',log:[]})"); ok(cg.querySelector("#feBtnGanho") && cg.querySelector("#feBtnGanho").textContent === "Marcar ganho", "1 com a flag ligada o botão Marcar ganho aparece"); }
-  { const m0 = await mundo(); m0.D("axFechar('ganho')"); await tick(); ok(!aberto(m0) && /ainda não está liberado/.test(m0.toasts[0]) && m0.calls.length === 0, "1 (A3) mesmo chamando axFechar('ganho') direto, sem a flag NADA abre e nada é pedido"); }
+  ok(!c.querySelector("#feBtnGanho") && !/Marcar ganho/.test(c.textContent) && /Passar ao Felipe/.test(c.textContent), "1 (A3) flag DESLIGADA: Marcar ganho ESCONDIDO e o texto manda usar Passar ao Felipe");
+  { const mg = await mundo(); const cg = mg.D("feFichaCard({estagio:'x',log:[]})"); ok(cg.querySelector("#feBtnGanho") && cg.querySelector("#feBtnGanho").textContent === "Marcar ganho", "1 (13/12) PADRÃO ligado: o botão Marcar ganho aparece");
+    ok(/é como se a Ana tivesse qualificado/.test(cg.textContent) && /como qualificado/.test(cg.textContent), "1 (13/12) o cartão explica que o ganho é a qualificação da Ana");
+    clique(cg.querySelector("#feBtnGanho")); await tick(); ok(mg.ganhoChamado.length === 1 && mg.calls.length === 0 && !aberto(mg), "1 (13/12) o botão vai para axGanho; NADA vai a /agentes/conversa/fechar");
+    mg.D("axFechar('ganho','5562999990002')"); await tick(); ok(mg.ganhoChamado[1] === "5562999990002" && mg.calls.length === 0, "1 (13/12) axFechar('ganho', fone) leva o fone ao axGanho"); }
+  { const m0 = await mundo({ ganho: false }); m0.D("axFechar('ganho')"); await tick(); ok(!aberto(m0) && /ainda não está liberado/.test(m0.toasts[0]) && m0.calls.length === 0, "1 (A3) mesmo chamando axFechar('ganho') direto, sem a flag NADA abre e nada é pedido"); }
   ok(/Encerrar este lead/.test(c.textContent) && !/\brep\b/i.test(c.textContent), "1 título em português, sem 'rep'");
   const fc = m.D("feFichaCard({fechadoCentral:{resultado:'perdido',motivo:'sem_interesse',quem:'Ana Paula',ts:1796000000000,agendor:{rotulo:'Negócio fechado no Agendor e conferido'}}})");
   ok(!fc.querySelector("#feBtnPerdido") && !fc.querySelector("#feBtnGanho") && fc.querySelector("#feDesfazer"), "1 fechada: some Marcar, aparece Desfazer");
@@ -57,11 +63,11 @@ const radios = (m) => [...modal(m).querySelectorAll("input[name=feMot]")];
   solta(); await tick(20); ok(!aberto(m), "2 sucesso: janela fecha"); ok(m.toasts.length === 1 && /marcado como perdido/i.test(m.toasts[0]) && /parou de mandar/.test(m.toasts[0]) && /fechado no Agendor e conferido/.test(m.toasts[0]), "2 aviso de sucesso diz o que houve: " + m.toasts[0]);
   ok(m.sb.AT.par.itens.every((x) => x.fone !== F) && m.sb.AT.par.itens.length === 1, "2 o lead SAI da lista Sem próximo toque"); ok(m.buscou === 1 && m.lista >= 1, "2 ficha e lista refeitas"); }
 // pendente na fila: aviso honesto
-{ const m = await mundo({ ganho: true, resp: () => ({ status: 200, j: { ok: true, agendor: { estado: "pendente" } } }) }); m.D("axFechar('ganho')"); await tick(); clique(bt(m, "Continuar")); clique(m.doc.getElementById("feConfirmar")); await tick(20);
+{ const m = await mundo({ ganhoAntigo: true, resp: () => ({ status: 200, j: { ok: true, agendor: { estado: "pendente" } } }) }); m.D("axFechar('ganho')"); await tick(); clique(bt(m, "Continuar")); clique(m.doc.getElementById("feConfirmar")); await tick(20);
   ok(/vai repetir sozinha/.test(m.toasts[0]) && /marcado como ganho/i.test(m.toasts[0]), "2b Agendor pendente: o aviso NÃO finge que conferiu: " + m.toasts[0]); }
 
 // ===== 3. Ganho =====
-{ const m = await mundo({ ganho: true }); m.D("axFechar('ganho')"); await tick(); ok(radios(m).length === 0 && /Marcar como ganho/.test(modal(m).querySelector("h3").textContent) && /Passar ao Felipe/.test(modal(m).textContent), "3 ganho: sem motivo; avisa do 'Passar ao Felipe'");
+{ const m = await mundo({ ganhoAntigo: true }); m.D("axFechar('ganho')"); await tick(); ok(radios(m).length === 0 && /Marcar como ganho/.test(modal(m).querySelector("h3").textContent) && /Passar ao Felipe/.test(modal(m).textContent), "3 ganho: sem motivo; avisa do 'Passar ao Felipe'");
   clique(bt(m, "Continuar")); ok(/GANHO no Agendor/.test(modal(m).querySelector("#feResumo").textContent), "3 resumo de ganho"); clique(m.doc.getElementById("feConfirmar")); await tick(20);
   ok(m.calls[0].corpo.resultado === "ganho" && !("motivo" in m.calls[0].corpo), "3 corpo de ganho sem motivo"); }
 
@@ -80,9 +86,9 @@ for (const [nome, resp, esp] of [["502 da Bia", { status: 502, j: { ok: false, m
 { const m = await mundo({ v: { humano: true, estagio: "x", log: [] } }); m.D("axFechar('perdido')"); await tick(); ok(/A equipe está atendendo/.test(modal(m).textContent) && m.doc.getElementById("feConfEquipe"), "5 equipe: aviso e caixa de confirmação");
   radios(m)[0].checked = true; clique(bt(m, "Continuar")); ok(/Marque a confirmação/.test(modal(m).querySelector("#feT1 .erro").textContent) && !modal(m).querySelector("#feT1").hidden, "5 sem marcar a caixa: não avança");
   m.doc.getElementById("feConfEquipe").checked = true; clique(bt(m, "Continuar")); clique(m.doc.getElementById("feConfirmar")); await tick(); ok(m.calls[0].corpo.confirmarEquipe === true && m.calls[0].corpo.confirmarPausada === false, "5 confirmado: confirmarEquipe vai true"); }
-{ const m = await mundo({ ganho: true, v: { pausado: true, estagio: "x", log: [{ acao: "controle_pausar", quem: "Robert", ts: 1 }] } }); m.D("axFechar('ganho')"); await tick(); ok(/Pausada por Robert/.test(modal(m).textContent) && m.doc.getElementById("feConfPausa") && !m.doc.getElementById("feConfEquipe"), "5b pausada: mostra QUEM pausou e pede confirmação própria");
+{ const m = await mundo({ ganhoAntigo: true, v: { pausado: true, estagio: "x", log: [{ acao: "controle_pausar", quem: "Robert", ts: 1 }] } }); m.D("axFechar('ganho')"); await tick(); ok(/Pausada por Robert/.test(modal(m).textContent) && m.doc.getElementById("feConfPausa") && !m.doc.getElementById("feConfEquipe"), "5b pausada: mostra QUEM pausou e pede confirmação própria");
   clique(bt(m, "Continuar")); ok(/Ana está pausada/.test(modal(m).querySelector("#feT1 .erro").textContent), "5b sem caixa não avança"); m.doc.getElementById("feConfPausa").checked = true; clique(bt(m, "Continuar")); clique(m.doc.getElementById("feConfirmar")); await tick(); ok(m.calls[0].corpo.confirmarPausada === true, "5b confirmarPausada true"); }
-{ const m = await mundo({ ganho: true, v: { estagio: "x", log: [] }, resp: () => ({ status: 409, j: { ok: false, erro: "precisa_confirmar", motivoConfirmacao: "com_equipe", mensagem: "A equipe está atendendo este lead. Confirme que quer mesmo fechar." } }) }); m.D("axFechar('ganho')"); await tick(); clique(bt(m, "Continuar")); clique(m.doc.getElementById("feConfirmar")); await tick(20);
+{ const m = await mundo({ ganhoAntigo: true, v: { estagio: "x", log: [] }, resp: () => ({ status: 409, j: { ok: false, erro: "precisa_confirmar", motivoConfirmacao: "com_equipe", mensagem: "A equipe está atendendo este lead. Confirme que quer mesmo fechar." } }) }); m.D("axFechar('ganho')"); await tick(); clique(bt(m, "Continuar")); clique(m.doc.getElementById("feConfirmar")); await tick(20);
   ok(aberto(m) && !modal(m).querySelector("#feT1").hidden && m.doc.getElementById("feConfEquipe") && /Confirme que quer mesmo fechar/.test(modal(m).querySelector("#feT1 .erro").textContent), "5c o servidor pediu confirmação (mudou enquanto clicava): volta à 1ª tela com a caixa"); }
 { const m = await mundo({ v: { estagio: "x", log: [], fechadoCentral: { resultado: "ganho", quem: "X", ts: 1796000000000 } } }); m.D("axFechar('perdido')"); await tick(); ok(!aberto(m) && /já foi marcado como ganho/.test(m.toasts[0]), "5d já fechada: não abre janela, avisa"); }
 
@@ -155,7 +161,7 @@ const simOk = (itens, ex = {}) => ({ status: 200, j: { ok: true, dias: 5, total:
 // ===== 9. Texto e regras do projeto =====
 ok(!/confirm\s*\(/.test(FECHAR.replace(/\/\*[\s\S]*?\*\//g, "")), "9 nada de confirm()"); ok(!/\brep\b/i.test(FECHAR.replace(/\/\*[\s\S]*?\*\//g, "")), "9 'representante' nunca 'rep' no texto da tela");
 { const t = FECHAR.replace(/\/\*[\s\S]*?\*\//g, ""); ok(!/toISOString\(\)|toLocaleDateString/.test(t) || /atDataHoraBR/.test(t), "9 datas via atDataHoraBR (dd/mm/aaaa)"); ok(!/\b(payload|endpoint|rollback|deploy|KV|D1|Worker|token)\b/i.test(t.replace(/'\/agentes[^']*'/g, "")), "9 sem jargão técnico nos textos"); }
-ok(html.indexOf("feFichaCard(v)") > 0 && /f\.appendChild\(cw\);f\.appendChild\(feFichaCard\(v\)\);/.test(html), "9 o cartão está ligado à ficha"); ok(/\(feEstado\(v\)\.fechada\|\|!feGanhoLigado\(\)\?'-'/.test(html), "9 (A3) o menu do lead só oferece Marcar ganho com a flag ligada"); ok(/var FE_GANHO_LIGADO=false;/.test(html), "9 (A3) a flag nasce DESLIGADA"); ok(!/__FE_GANHO_TESTE/.test(html), "9 (N2) nenhum gancho de console para ligar o ganho"); { const m1 = await mundo(); m1.win.__FE_GANHO_TESTE = true; m1.win.FE_GANHO_LIGADO = true; ok(m1.D("feGanhoLigado()") === false, "9 (N2) tentar ligar pelo console (window.__FE_GANHO_TESTE / window.FE_GANHO_LIGADO) NÃO liga o botão"); }
+ok(html.indexOf("feFichaCard(v)") > 0 && /f\.appendChild\(cw\);f\.appendChild\(feFichaCard\(v\)\);/.test(html), "9 o cartão está ligado à ficha"); ok(/\(feEstado\(v\)\.fechada\|\|!feGanhoLigado\(\)\?'-'/.test(html), "9 (A3) o menu do lead só oferece Marcar ganho com a flag ligada"); ok(/var FE_GANHO_LIGADO=true;/.test(html), "9 (13/12, Robert #5786) a flag nasce LIGADA (ganho = qualificação da Ana)"); ok(!/__FE_GANHO_TESTE/.test(html), "9 (N2) nenhum gancho de console para ligar o ganho"); { const m1 = await mundo({ ganho: false }); m1.win.__FE_GANHO_TESTE = true; m1.win.FE_GANHO_LIGADO = true; ok(m1.D("feGanhoLigado()") === false, "9 (N2) com a flag desligada, tentar ligar pelo console (window.__FE_GANHO_TESTE / window.FE_GANHO_LIGADO) NÃO liga o botão"); }
 ok(/Marcar como perdido…/.test(html) && /Marcar como ganho…/.test(html) && /id='feAbrirLote'/.test(html), "9 menu e botão do lote ligados");
 console.log(`fechar_jsdom_30nov: ${n} verificações, ${falhas.length} falhas`); if (falhas.length) { falhas.slice(0, 40).forEach((f) => console.log(" FALHOU:", f)); process.exit(1); }
 })().catch((e) => { console.log('ERRO', e && e.stack || e); process.exit(2); });
