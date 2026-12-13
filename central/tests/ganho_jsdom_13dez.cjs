@@ -48,7 +48,7 @@ const OK_EST = (conf, avisoFelipe = "enviado") => (metodo, caminho, corpo) => me
     ["Felipe já ganho", { ganhoManual: true, anaGanho: true, aviso: "negocio_do_felipe_ja_ganho" }, /o negócio do Felipe já estava ganho e não foi alterado/]]) {
     const m = await mundo({ resp: OK_EST(conf) }); m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(80); const l = linha(m); ok(l && re.test(l.textContent), "3 " + nome + ": " + (l && l.textContent)); }
   // 3b) resultado do aviso ao Felipe: a faixa nunca diz "avisado" sem ter avisado
-  for (const [av, re, nao] of [["enviado", /O Felipe foi avisado\./, null], ["fila", /O aviso ao Felipe não saiu agora e vai ser reenviado sozinho\./, /foi avisado/], ["falhou", /ATENÇÃO: o aviso ao Felipe NÃO saiu; avise-o\./, /foi avisado/], ["guardado", /ficou guardado/, /foi avisado/], [null, null, /avis/]]) {
+  for (const [av, re, nao] of [["enviado", /O Felipe foi avisado\./, null], ["fila", /O aviso ao Felipe não saiu agora e vai ser reenviado sozinho\./, /foi avisado/], ["falhou", /ATENÇÃO: o aviso ao Felipe NÃO saiu; avise-o\./, /foi avisado/], ["guardado", /ficou guardado/, /foi avisado/], ["desligado", /está desligado na configuração: o Felipe NÃO foi avisado/, null], ["ja_avisado", /O Felipe já tinha sido avisado deste lead\./, null], [null, null, /avis/]]) {
     const m = await mundo({ resp: OK_EST({ ganhoManual: true, etapa: "Ana qualificou", anaGanho: true }, av) }); m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(80); const l = linha(m); const tx = l ? l.textContent : "";
     ok((!re || re.test(tx)) && (!nao || !nao.test(tx)), "3b aviso " + av + ": " + tx); }
   // 4) falha: texto do ganho e 'Tentar de novo' volta ao ganho (não ao Passar ao Felipe)
@@ -56,6 +56,9 @@ const OK_EST = (conf, avisoFelipe = "enviado") => (metodo, caminho, corpo) => me
     m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(80); const l = linha(m);
     ok(l && /^Falhou: o ganho não terminou/.test(l.textContent) && /O ganho não foi confirmado/.test(l.textContent), "4 faixa de falha do ganho: " + (l && l.textContent));
     clique(l.querySelector(".psTentar")); await tick(); ok(aberto(m) && /Marcar como ganho/.test(modal(m).textContent) && !!m.doc.getElementById("gnObs") && !m.doc.getElementById("psObs"), "4 'Tentar de novo' reabre o GANHO, não o Passar ao Felipe"); }
+  // 4b) recusa como DECISÃO (Ana perdida): mensagem do servidor, sem "Tentar de novo"
+  { const m = await mundo({ resp: (me) => me === "GET" ? { status: 200, j: { ok: true, estado: "falhou", retentavel: false, decisao: true, motivo: "negocio_da_ana_perdido", mensagem: "O negócio da Ana está PERDIDO no Agendor; nada foi feito. Reabra o negócio no Agendor e marque o ganho de novo." } } : null });
+    m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(80); const l = linha(m); ok(l && /Reabra o negócio no Agendor/.test(l.textContent) && !l.querySelector(".psTentar"), "4b decisão: orientação na faixa e SEM 'Tentar de novo': " + (l && l.textContent)); }
   // 5) 409 (repasse comum em andamento): mostra a mensagem e não fecha
   { const m = await mundo({ resp: (me) => me === "POST" ? { status: 409, j: { ok: false, erro: "outro_pedido_em_andamento", mensagem: "Já tem um 'Passar ao Felipe' desta conversa em andamento (veja a faixa no canto). Espere terminar e marque o ganho depois." } } : null });
     m.D("axGanho()"); await tick(); clique(bt(m, "Marcar como ganho")); await tick(20); ok(aberto(m) && /Espere terminar e marque o ganho depois/.test(modal(m).querySelector(".erro").textContent) && !/Toque em Marcar/.test(modal(m).querySelector(".erro").textContent), "5 409: mensagem do servidor, sem mandar repetir"); }
