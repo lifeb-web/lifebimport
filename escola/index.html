@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Escola do Robert</title>
+<!-- 14/12/2026 (Robert #5997/#6008): Escola do Robert. Conteúdo CIFRADO em pagina.enc (AES-256-GCM, PBKDF2-SHA256 600 mil) com uma senha simples.
+     Campo de TEXTO com bolinhas e autocomplete desligado (regra de 11/12: type=password puxa senha salva de outra página do domínio).
+     Gerador: ~/.lifeb/escola/ (montar.py, cifrar.py, LEIA-ME.md). Cortar o acesso = apagar esta pasta. -->
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#2a1840,#704B9B);color:#fff;font:16px/1.5 Montserrat,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;padding:24px max(16px,env(safe-area-inset-left,0px)) 24px max(16px,env(safe-area-inset-right,0px))}
+form{width:100%;max-width:340px;text-align:center}
+b{display:block;font-size:24px;margin-bottom:4px}
+p{opacity:.88;margin:0 0 18px}
+input{width:100%;box-sizing:border-box;border:0;border-radius:12px;padding:0 16px;min-height:52px;font-size:22px;letter-spacing:.3em;text-align:center;-webkit-text-security:disc;color:#1c1830;background:#fff}
+button{margin-top:12px;width:100%;min-height:50px;border:0;border-radius:12px;background:#c4146d;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+label{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:14px;opacity:.9}
+#m{min-height:24px;margin-top:12px;font-size:14px}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <b>Escola do Robert</b>
+  <p>Digite a senha para entrar.</p>
+  <input id="s" type="text" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="codigo-escola" aria-label="Senha" autofocus>
+  <button type="submit" id="b">Entrar</button>
+  <label><input type="checkbox" id="lembrar" checked style="width:20px;height:20px;min-height:0;-webkit-text-security:none"> Lembrar neste computador</label>
+  <div id="m" role="status"></div>
+</form>
+<script>
+(function(){
+  var KS='escola-robert-senha', m=document.getElementById('m'), s=document.getElementById('s'), bt=document.getElementById('b');
+  function u8(b64){var t=atob(b64),a=new Uint8Array(t.length);for(var i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return a}
+  function abrir(senha,auto){
+    var j0; bt.disabled=true; m.textContent='Abrindo…';
+    fetch('pagina.enc?v='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json()})
+    .then(function(j){j0=j;return crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey'])})
+    .then(function(k){return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(j0.salt),iterations:j0.iter,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt'])})
+    .then(function(key){return crypto.subtle.decrypt({name:'AES-GCM',iv:u8(j0.iv)},key,u8(j0.ct))})
+    .then(function(buf){
+      try{ if(document.getElementById('lembrar').checked||auto) localStorage.setItem(KS,senha); else localStorage.removeItem(KS);}catch(e){}
+      var html=new TextDecoder().decode(buf);document.open();document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"></head><body>'+html+'</body></html>');document.close();})
+    .catch(function(e){ bt.disabled=false;
+      if(e&&e.name==='OperationError'){ m.textContent=auto?'':'Senha errada. Tente de novo.'; try{localStorage.removeItem(KS)}catch(_){} s.value=''; s.focus(); }
+      else m.textContent='Não consegui abrir agora ('+(e&&e.message||e)+'). Recarregue a página.'; });
+  }
+  document.getElementById('f').addEventListener('submit',function(ev){ev.preventDefault();var v=s.value.trim();if(!v){m.textContent='Digite a senha.';return;}abrir(v,false);});
+  var salva='';try{salva=localStorage.getItem(KS)||'';}catch(e){}
+  if(salva)abrir(salva,true);
+})();
+</script>
+</body>
+</html>
