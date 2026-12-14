@@ -61,7 +61,8 @@ a{color:inherit}
 .nav button{min-height:60px;border-radius:14px;border:0;background:#ece9f2;color:var(--txt);font-size:17px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .nav button.on{background:var(--roxo2);color:#fff}
 .nav svg{width:24px;height:24px}
-#mapa{height:calc(100vh - 250px);min-height:340px;border-radius:18px;overflow:hidden;border:2px solid var(--borda);background:#e8e4ef;position:relative}
+#mapa.balao .leaflet-control-zoom{display:none}
+#mapa{isolation:isolate;z-index:0;height:calc(100vh - 250px);min-height:140px;border-radius:18px;overflow:hidden;border:2px solid var(--borda);background:#e8e4ef;position:relative}
 .pin{width:36px;height:36px;border-radius:50%;background:var(--roxo2);color:#fff;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .pin.ser{background:var(--verm)}
 .pin.ok{background:var(--verde)}
@@ -114,8 +115,8 @@ textarea{width:100%;min-height:110px;font-size:19px;padding:12px;border-radius:1
       <button class="btn b-branco" id="btEu" type="button">📍 Onde estou</button>
       <button class="btn b-branco" id="btTudo" type="button">🔎 Ver todas</button>
     </div>
+    <p class="mini" id="mapaNota" style="margin:0 4px 8px">Toque no número para abrir a loja. Os números seguem a ordem da visita.</p>
     <div id="mapa"></div>
-    <p class="mini" id="mapaNota" style="margin:8px 4px 0">Toque no número para abrir a loja. Os números seguem a ordem da visita.</p>
   </section>
   <section id="v-ajuda" hidden></section>
 </main>
@@ -498,6 +499,7 @@ function iniciarLeaflet() {
   if (mapaPronto) return;
   var el = document.getElementById("mapa"); el.innerHTML = "";
   mapa = L.map(el, { zoomControl: true, tap: true });
+    mapa.on("popupopen", function () { document.getElementById("mapa").classList.add("balao"); }); mapa.on("popupclose", function () { document.getElementById("mapa").classList.remove("balao"); });   // 14/12: os botões +/− cobriam o começo do balão em 320/360 px
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(mapa);
   mapaPronto = "leaflet"; desenharPinos(true);
 }
@@ -511,13 +513,38 @@ function desenharPinos(enquadrar) {
   pts.forEach(function (p) {
     var ser = String(p.l.serasa).toLowerCase().indexOf("n") === 0, ok = visitada(p.l);
     var ic = L.divIcon({ className: "", iconSize: [36, 36], iconAnchor: [18, 18], html: '<div class="pin' + (ok ? " ok" : ser ? " ser" : p.outra ? " outra" : "") + '">' + (ok ? "✓" : p.n) + "</div>" });
-    var m = L.marker([p.l.lat, p.l.lon], { icon: ic, title: p.l.nome }).addTo(camadaPinos);
-    m.bindPopup('<div style="font-size:17px;min-width:180px"><b>' + esc(p.l.nome) + "</b><br>" + esc(p.l.end) + (ser ? '<br><b style="color:#c4161c">Serasa NÃO aprovado</b>' : "") + '<div style="display:grid;gap:8px;margin-top:10px"><a class="btn b-azul" style="min-height:48px;font-size:17px;color:#fff" href="' + esc(linkMaps(p.l)) + '" target="_blank" rel="noopener">🚗 Ir</a><button class="btn b-roxo" style="min-height:48px;font-size:17px" type="button" data-abrir="' + p.l.id + '">Ver a loja</button></div></div>');
+    var m = L.marker([p.l.lat, p.l.lon], { icon: ic, title: p.l.nome, zIndexOffset: p.outra ? 0 : 1000 - (typeof p.n === "number" ? p.n : 0) }).addTo(camadaPinos);
+    m.on("click", function () { abrirPino(m, p); });
+    m._htmlPopup = ('<div style="font-size:17px;min-width:180px"><b>' + esc(p.l.nome) + "</b><br>" + esc(p.l.end) + (ser ? '<br><b style="color:#c4161c">Serasa NÃO aprovado</b>' : "") + '<div style="display:grid;gap:8px;margin-top:10px"><a class="btn b-azul" style="min-height:48px;font-size:17px;color:#fff" href="' + esc(linkMaps(p.l)) + '" target="_blank" rel="noopener">🚗 Ir</a><button class="btn b-roxo" style="min-height:48px;font-size:17px" type="button" data-abrir="' + p.l.id + '">Ver a loja</button></div></div>');
     if (!p.outra) caminho.push([p.l.lat, p.l.lon]);
   });
   if (caminho.length > 1) linha = L.polyline(caminho, { color: "#704B9B", weight: 4, opacity: .55, dashArray: "8 8" }).addTo(mapa);
   if (enquadrar) enquadrarRota();
 }
+function abrirPino(m, p) {
+  // 14/12 (auditoria do mapa): pinos colados (menos de 40 px) são impossíveis de tocar no celular: o 1º toque aproxima o mapa
+  var c = mapa.latLngToContainerPoint(m.getLatLng()), perto = 0;
+  camadaPinos.eachLayer(function (o) { if (o !== m && o.getLatLng) { var d = mapa.latLngToContainerPoint(o.getLatLng()).distanceTo(c); if (d < 40) perto++; } });
+  if (perto && mapa.getZoom() < 17) { mapa.setView(m.getLatLng(), Math.min(17, mapa.getZoom() + 2)); toast("Aproximei o mapa. Toque de novo no número da loja."); return; }
+  L.popup({ maxWidth: Math.max(180, Math.min(270, window.innerWidth - 90)), autoPanPaddingTopLeft: [10, 10], autoPanPaddingBottomRight: [10, 20] }).setLatLng(m.getLatLng()).setContent(m._htmlPopup).openOn(mapa);
+}
+function ajustarMapa() {
+  // 14/12 (auditoria): o mapa inteiro cabe acima da barra de baixo; o cabeçalho roxo sai de vista ao abrir o mapa.
+  // Celular deitado (tela baixa): o próprio mapa vai para o topo da tela e ocupa até a barra.
+  if (vista !== "mapa") return;
+  var sec = document.getElementById("v-mapa"), el = document.getElementById("mapa"), nav = document.querySelector(".nav");
+  var deitado = window.innerHeight < 500 && window.innerWidth > window.innerHeight;
+  var nota = document.getElementById("mapaNota"); if (nota) nota.style.display = deitado ? "none" : "";
+  var navH = nav ? nav.getBoundingClientRect().height : 84, alvo = deitado ? el : sec, folga = deitado ? 4 : 8;
+  function rolar() { window.scrollTo(0, Math.max(0, alvo.getBoundingClientRect().top + window.pageYOffset - folga)); }
+  el.style.height = window.innerHeight + "px";   // 1º passe com altura cheia: a página fica comprida o bastante para rolar até o mapa (girar a tela e voltar)
+  rolar();
+  var topo = deitado ? folga : el.getBoundingClientRect().top;
+  el.style.height = Math.max(140, Math.round(window.innerHeight - navH - topo - 8)) + "px";
+  rolar();
+  if (mapaPronto === "leaflet" && mapa) mapa.invalidateSize();
+}
+window.addEventListener("resize", function () { if (vista === "mapa") setTimeout(function () { if (mapaPronto === "leaflet" && mapa) mapa.closePopup(); ajustarMapa(); if (mapaPronto === "leaflet") enquadrarRota(); }, 150); });
 function enquadrarRota(todas) {
   if (mapaPronto !== "leaflet") return;
   var pts = pinosVisiveis().filter(function (p) { return todas || !p.outra; }).map(function (p) { return [p.l.lat, p.l.lon]; });
@@ -573,9 +600,9 @@ function irPara(v) {
   vista = v;
   ["lista", "mapa", "ajuda"].forEach(function (x) { document.getElementById("v-" + x).hidden = x !== v; });
   Array.prototype.forEach.call(document.querySelectorAll(".nav button"), function (b) { b.classList.toggle("on", b.getAttribute("data-v") === v); });
-  if (v === "mapa") { carregarMapa(); setTimeout(function () { if (mapaPronto === "leaflet") { mapa.invalidateSize(); enquadrarRota(); } }, 80); }
-  if (v === "ajuda") renderAjuda();
   window.scrollTo(0, 0);
+  if (v === "mapa") { carregarMapa(); setTimeout(function () { ajustarMapa(); if (mapaPronto === "leaflet") { mapa.invalidateSize(); enquadrarRota(); } }, 80); }
+  if (v === "ajuda") renderAjuda();
 }
 var tT = null;
 function toast(msg, ms) { var t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, ms || 3500); }
@@ -600,7 +627,7 @@ document.addEventListener("click", function (ev) {
   if (ev.target.closest("#btPerto")) { ondeEstou(true); return; }
   if (ev.target.closest("#btPadrao")) { origemGps = null; LS.set(K_ORDEM, null); render(); toast("Voltou para a ordem normal da rota."); return; }
   if (ev.target.closest("#btEu")) { ondeEstou(false); return; }
-  if (ev.target.closest("#btTudo")) { enquadrarRota(true); return; }
+  if (ev.target.closest("#btTudo")) { var bt = document.getElementById("btTudo"), todas = !bt.getAttribute("data-todas"); if (todas) bt.setAttribute("data-todas", "1"); else bt.removeAttribute("data-todas"); bt.textContent = todas ? "↩ Só a rota" : "🔎 Ver todas"; enquadrarRota(todas); return; }
   if (ev.target.closest("#btRecarregar") || ev.target.closest("#btUsarAqui")) { location.reload(); return; }
 });
 document.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { var c = ev.target.closest && ev.target.closest(".card[data-id]"); if (c) abrirFicha(Number(c.getAttribute("data-id"))); } if (ev.key === "Escape") { if (!document.getElementById("folha").hidden) fecharFolha(); else fecharFicha(); } });
