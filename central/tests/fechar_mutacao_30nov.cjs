@@ -15,7 +15,9 @@ const M = [
   ["lote liberado para qualquer perfil", "return p==='robert'||p==='admin';", "return true;"],
   ["simulação sempre pede pausadas", "(FE_L.pausadas?'&incluirPausadas=1':'')", "'&incluirPausadas=1'"],
   ["execução sempre confirma pausadas", "confirmarPausadas:FE_L.pausadas&&FE_L.confPausadas}", "confirmarPausadas:true}"],
-  ["Marcar ganho aparece sem a decisão do Robert", "var FE_GANHO_LIGADO=false;", "var FE_GANHO_LIGADO=true;"],
+  /* 13/12/2026: o ganho foi LIGADO (Robert #5786) e passa por axGanho; os mutantes agora vigiam o desvio e a flag */
+  ["Marcar ganho volta ao fechar antigo (sem axGanho)", "if(resultado==='ganho'&&feGanhoLigado()){axGanho(fonePar);return;}", ""],
+  ["Marcar ganho desligado sem querer", "var FE_GANHO_LIGADO=true;", "var FE_GANHO_LIGADO=false;"],
   ["axFechar('ganho') abre mesmo com a flag desligada", "if(resultado==='ganho'&&!feGanhoLigado()){", "if(false){"],
   ["menu mostra Marcar ganho sem a flag", "(feEstado(v).fechada||!feGanhoLigado()?'-'", "(feEstado(v).fechada?'-'"],
   ["botão não desliga ao enviar", "cf.disabled=true;vo.disabled=true;var rot0", "var rot0"],  // (o mutante 'tirar só o guarda enviando' é EQUIVALENTE: acaoManual já barra o 2º pedido pela chave ACAO_VOO)
