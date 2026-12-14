@@ -27,6 +27,7 @@ a{color:inherit}
 .aviso.verm{background:var(--vermc);border:2px solid var(--verm);color:#7a0d10}
 .aviso.cinza{background:#ece9f2;color:var(--apag);font-size:15px}
 .aviso.amb{background:var(--ambc);border:2px solid #e2a33b;color:#5b3200}
+.outras{margin:22px 0 0}.outras>summary{list-style:none;cursor:pointer;font-size:17px;font-weight:800;color:var(--apag);background:#ece9f2;border-radius:14px;padding:16px 14px;margin:0 0 12px;min-height:44px}.outras>summary::-webkit-details-marker{display:none}.outras>summary::before{content:'▸ '}.outras[open]>summary::before{content:'▾ '}
 .sec{font-size:15px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--apag);margin:22px 4px 8px}
 .card{background:var(--cart);border:2px solid var(--borda);border-radius:18px;padding:14px;margin:0 0 12px;display:flex;gap:12px;align-items:flex-start;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .card:active{transform:scale(.99)}
@@ -39,7 +40,7 @@ a{color:inherit}
 .cnome{font-size:21px;font-weight:800;line-height:1.2}
 .cend{color:var(--apag);font-size:16px;margin-top:2px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.tag{font-size:14px;font-weight:700;border-radius:999px;padding:3px 10px;line-height:1.35}
+.tag{font-size:16px;font-weight:700;border-radius:999px;padding:3px 10px;line-height:1.35}
 .t-ser{background:var(--verm);color:#fff}
 .t-risco{background:var(--vermc);color:#8c0f14}
 .t-visita{background:var(--verdec);color:#0c5a29}
@@ -205,13 +206,13 @@ function tagsHTML(l, curto) {
   var e = estadoLoja(l);
   if (e && e.tipo === "pedido" && e.r.envio === "pend") t.push('<span class="tag t-horario">⏳ Pedido ' + esc(brl(e.r.valor)) + ' guardado</span>');
   else if (e && (e.tipo === "pedido" || e.tipo === "ja_pedido")) t.push('<span class="tag t-ok">✓ Pedido ' + esc(brl(e.tipo === "pedido" ? e.r.valor : l.feito.valor)) + '</span>');
-  else if (e && e.tipo === "naoquis") t.push('<span class="tag t-ok">✓ Visitada (não quis agora)</span>');
+  else if (e && e.tipo === "naoquis") t.push('<span class="tag t-info">Visitada · não quis agora</span>');
   else if (e && e.tipo === "fechada") t.push('<span class="tag t-info">Fechada no CRM</span>');
   else if (e && e.tipo === "voltar") t.push('<span class="tag t-horario">↺ Voltar outro dia</span>');
   else if (e && e.tipo === "naoestava") t.push('<span class="tag t-horario">↺ Não estava, voltar</span>');
   if (errosAbertos(l.id).length) t.push('<span class="tag t-ser">⚠ Registro não aceito</span>');
   if (ehSerasaNao(l)) t.push('<span class="tag t-ser">⚠ SERASA NÃO APROVADO</span>');
-  if (l.dica) { var nm = { visita: "Pediu a visita", risco: "Risco de perder", troca: "Tem produto para trocar", horario: "Atenção ao horário", info: "Leia o recado" }; t.push('<span class="tag t-' + l.dica[0] + '">' + nm[l.dica[0]] + "</span>"); }
+  if (l.dica) { var nm = { visita: "Pediu a visita", risco: "Risco de perder", troca: "Tem produto para trocar", horario: "Atenção ao horário", info: "Leia o recado" }; t.push('<span class="tag t-' + l.dica[0] + '">' + (l.dica[0] === "horario" && l.dica[1] ? "⏰ " + esc(String(l.dica[1]).replace(/\b(Sr|Sra|Dr|Dra)\./g, "$1\u2024").split(".")[0].replace(/\u2024/g, ".")) : nm[l.dica[0]]) + "</span>"); }
   if (l.peso >= 3 && !curto) t.push('<span class="tag t-info">★ Cliente grande</span>');
   return '<div class="tags">' + t.join("") + "</div>";
 }
@@ -263,8 +264,9 @@ function render() {
   if (!nRota) h.push('<div class="vazio">Nenhuma loja nesta rota.</div>');
   h.push('<div class="grade2" style="margin:4px 0 6px"><button class="btn b-branco" type="button" id="btPerto">📍 Começar pela mais perto de mim</button><button class="btn b-cinza" type="button" id="btPadrao">Ordem normal</button></div>');
   if (outras.length) {
-    h.push('<div class="sec">Da rota passada, ainda sem pedido</div><div class="aviso cinza">Lojas de outras cidades que o Paulo também passou para você. Se der tempo de passar, registre aqui do mesmo jeito.</div>');
+    h.push('<details class="outras"' + (outrasAberto ? " open" : "") + '><summary>Lojas de OUTRAS cidades (' + outras.length + ') · longe daqui</summary><div class="aviso cinza" style="font-size:17px">Estas NÃO são desta rota. São de outras cidades (' + esc(outras.map(function (id) { return porId[id].cidade; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }).join(", ")) + '). Só se você for viajar para lá.</div>');
     outras.forEach(function (id) { h.push(cardHTML(porId[id], "•", null)); });
+    h.push("</details>");
   }
   var ja = lojas.filter(function (l) { return l.feito; });
   if (ja.length) {
@@ -373,7 +375,7 @@ function confirmarValor() {
   ultValorDigitado = i.value; var v = lerValor(i.value);
   if (!v) { i.style.borderColor = "var(--verm)"; toast("Digite o valor do pedido. Exemplo: 1250"); return; }
   var estranho = v < 50 ? "Valor bem baixo. Confere?" : v > 30000 ? "Valor bem alto. Confere?" : "";
-  folha('<h2>Confirma o pedido?</h2><p>' + esc(l.nome) + '</p><div class="big" style="font-size:40px;text-align:center;margin:10px 0 ' + (estranho ? "6px" : "16px") + '">' + esc(brl(v)) + "</div>" + (estranho ? '<div class="aviso amb" style="text-align:center">' + esc(estranho) + "</div>" : "") +
+  folha('<h2>Confirma o pedido?</h2><p style="font-size:22px;font-weight:800;margin:0">' + esc(l.nome) + '</p><p class="cend" style="margin:2px 0 0">' + esc(l.end) + '</p><div class="big" style="font-size:40px;text-align:center;margin:10px 0 ' + (estranho ? "6px" : "16px") + '">' + esc(brl(v)) + "</div>" + (estranho ? '<div class="aviso amb" style="text-align:center">' + esc(estranho) + "</div>" : "") +
     '<div class="op"><button class="btn b-verde" type="button" data-f="pedidoOk" data-v="' + v + '">Sim, está certo</button><button class="btn b-cinza" type="button" data-f="corrigir">Corrigir o valor</button></div>');
 }
 function registrar(tipo, valor, texto) {
@@ -388,7 +390,7 @@ function registrar(tipo, valor, texto) {
   salvar();
   if (tipo === "pedido") ultValorDigitado = "";
   fecharFolha();
-  toast(tipo === "pedido" ? "Pedido de " + brl(valor) + " registrado! ✓" : "Registrado! ✓");
+  toast(tipo === "pedido" ? "Pedido de " + brl(valor) + " anotado ✓ Enviando…" : "Anotado ✓ Enviando…");
   abrirFicha(l.id, true, true);
   var b = document.getElementById("blocoReg"); if (b && b.scrollIntoView) try { b.scrollIntoView({ block: "start" }); } catch (x) {}
   enviarFila();
@@ -577,6 +579,8 @@ function irPara(v) {
 }
 var tT = null;
 function toast(msg, ms) { var t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(tT); tT = setTimeout(function () { t.hidden = true; }, ms || 3500); }
+var outrasAberto = false;
+document.addEventListener("toggle", function (ev) { if (ev.target && ev.target.classList && ev.target.classList.contains("outras")) outrasAberto = ev.target.open; }, true);
 document.addEventListener("click", function (ev) {
   var a = ev.target.closest("[data-abrir]"); if (a) { ev.preventDefault(); if (mapa && mapa.closePopup) mapa.closePopup(); abrirFicha(Number(a.getAttribute("data-abrir")), !document.getElementById("ficha").hidden); return; }
   var c = ev.target.closest(".card[data-id]"); if (c) { abrirFicha(Number(c.getAttribute("data-id"))); return; }
