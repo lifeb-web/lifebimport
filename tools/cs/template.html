@@ -477,6 +477,7 @@ details.rec-int{margin-top:var(--s4);border:1px solid var(--border);border-radiu
 details.rec-int>summary{cursor:pointer;font-size:16px}
 .atualizado{margin:var(--s2) 0 0;font-size:17px;color:var(--text);background:var(--ok-bg);border:1.5px solid var(--ok-tx);border-radius:var(--r);padding:var(--s2) var(--s4);display:inline-block;max-width:100%}
 .atualizado b{color:var(--ok-tx)}
+.atualizado.velho{background:#fff4e0;border-color:#b45309}.atualizado.velho b{color:#8a4100}
 [data-ir]{cursor:pointer}
 .gv-notas{margin-top:var(--s2);font-size:14px;border:1px solid var(--border);border-radius:10px;padding:var(--s2) var(--s3);background:var(--soft)}
 .gv-notas summary{cursor:pointer;font-weight:800;min-height:32px}
@@ -1271,7 +1272,11 @@ function render(){
   document.getElementById('cs-main').innerHTML=LM?(htmlMatriz()+htmlRotas()+htmlInad()+htmlLimites())
     :(htmlMatriz()+htmlRotas()+htmlInad()+htmlLotes()+htmlOndas()+htmlFunil()+htmlSegmentos()+htmlLinhas()+htmlComparar()+htmlFluxo()+htmlComecar()+htmlCobertura()+htmlAviso()+htmlLimites());
   faixaLogin();
-  var au=document.getElementById('cs-atualizado');if(au&&DATA.rotas&&DATA.rotas.atualizado_em)au.innerHTML='<b>Raio-x ao vivo.</b> Atualizado em '+esc(dmyHora(DATA.rotas.atualizado_em).replace(' ',' às '))+' (Agendor e planilha do financeiro de '+(INAD?dmyIso(INAD.planilha_data):'-')+').';
+  var au=document.getElementById('cs-atualizado');if(au&&DATA.rotas&&DATA.rotas.atualizado_em){var auTx='<b>Retrato do trabalho.</b> Atualizado em '+esc(dmyHora(DATA.rotas.atualizado_em).replace(' ',' às '))+' (Agendor e planilha do financeiro de '+(INAD?dmyIso(INAD.planilha_data):'-')+').';
+    /* 14/12/2026 (auditoria): a página é um retrato (não lê ao vivo). Se o retrato tem mais de 3 h, avisa a idade em amarelo, para ninguém confiar em número velho. */
+    var auM=String(DATA.rotas.atualizado_em).match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?/);var auT=auM?Date.parse(auM[1]+'-'+auM[2]+'-'+auM[3]+'T'+(auM[4]||'00')+':'+(auM[5]||'00')+':00-03:00'):NaN;var auH=(Date.now()-auT)/36e5;
+    if(isFinite(auH)&&auH>3){au.classList.add('velho');auTx+=' <b>Atenção: dado de '+(auH<48?Math.floor(auH)+' horas':Math.floor(auH/24)+' dias')+' atrás.</b> A Hoje do Paulo mostra o momento.';}
+    au.innerHTML=auTx;}
   recolherSecoes();
   Array.prototype.forEach.call(document.querySelectorAll('#cs-indice a'),function(a){a.hidden=!document.querySelector(a.getAttribute('href'));});
   var cr=document.getElementById('cs-copiar-rep');if(cr)cr.hidden=!DET;

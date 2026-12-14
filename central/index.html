@@ -885,7 +885,7 @@ async function abrirApp(){
   var ch=lerCache();if(ch){S.dados=ch.dados;S.saude=ch.saude;S.hist=ch.hist;S.ult=ch.t;S.cache=true;}
   montarNav();render();tickLive();
   carregarPapeis();
-  setInterval(tickLive,1000);setInterval(function(){if(!document.hidden)carregar(false);},45000);
+  setInterval(tickLive,1000);setInterval(function(){if(!document.hidden){carregar(false);if(S.aba==='inicio'&&Date.now()-MESA.ult>(MESA.est==='erro'?120000:600000))mesaCarregar(false);}},45000);   /* 14/12/2026 (auditoria): a mesa do Início se atualiza sozinha, no máximo a cada 10 min (o /central/inicio varre o Agendor; mais que isso arrisca 429). Depois de uma falha, tenta de novo em 2 min */
   await carregar(false,true);
 }
 async function carregar(avisar,primeira){
@@ -904,7 +904,8 @@ async function carregar(avisar,primeira){
   S.carregando=false;gravarCache();tickLive();renderSoon();
   if(avisar)toast(S.erro||'Atualizado');
 }
-async function carregarSaude(){try{var r=await fetch(SAUDE);S.saude=await r.json();}catch(e){S.saude=S.saude||null;}try{var _it=(S.saude&&S.saude.itens)||{};var _precisa=!!(S.saude&&((S.saude.geral&&S.saude.geral!=='ok')||Object.keys(_it).some(function(k){return _it[k]&&_it[k].nivel&&_it[k].nivel!=='ok';})));if(_precisa){var q=await api('GET','/saude');if(q.status===200&&q.j&&q.j.ok){S.saudeDet=q.j.pontos||[];S.saudeDetFim=false;}else S.saudeDetFim=true;}else{S.saudeDet=[];S.saudeDetFim=false;}}catch(e){S.saudeDetFim=true;}}   // 17/11: sem detalhe (falha/lento) o texto vira 'Detalhes indisponíveis agora (tentando de novo)'; a próxima carga (45 s) tenta de novo   // 12/11: o que é CADA ponto de atenção (a visão pública só traz o nível)
+async function carregarSaude(){var _lim=typeof AbortController==='function'?new AbortController():null;var _tm=_lim?setTimeout(function(){_lim.abort();},10000):null;try{var r=await fetch(SAUDE,{signal:_lim?_lim.signal:undefined});S.saude=await r.json();}catch(e){S.saude=S.saude||null;}finally{if(_tm)clearTimeout(_tm);}   /* 14/12/2026 (auditoria): sem limite de tempo, uma resposta pendurada deixava a Central em 'atualizando...' para sempre */
+try{var _it=(S.saude&&S.saude.itens)||{};var _precisa=!!(S.saude&&((S.saude.geral&&S.saude.geral!=='ok')||Object.keys(_it).some(function(k){return _it[k]&&_it[k].nivel&&_it[k].nivel!=='ok';})));if(_precisa){var q=await api('GET','/saude');if(q.status===200&&q.j&&q.j.ok){S.saudeDet=q.j.pontos||[];S.saudeDetFim=false;}else S.saudeDetFim=true;}else{S.saudeDet=[];S.saudeDetFim=false;}}catch(e){S.saudeDetFim=true;}}   // 17/11: sem detalhe (falha/lento) o texto vira 'Detalhes indisponíveis agora (tentando de novo)'; a próxima carga (45 s) tenta de novo   // 12/11: o que é CADA ponto de atenção (a visão pública só traz o nível)
 async function carregarHist(){var r=await api('GET','/historico?dias=14').catch(function(){return {status:0,j:{}};});if(r.status===200){S.hist=r.j.itens||[];S.histErro='';}else{if(!S.hist)S.hist=[];S.histErro=r.status===0?erroTxt(r):'Não consegui carregar o histórico ('+erroTxt(r)+').';}}
 async function carregarFilas(){var r=await api('GET','/filas').catch(function(){return {status:0,j:{}};});S.filas=r.status===200?(r.j.itens||[]):[];S.filasErro=r.status===200?'':((r.j&&r.j.mensagem)||erroTxt(r));}
 async function carregarCal(){var r=await api('GET','/calendario').catch(function(){return {status:0,j:{}};});S.cal=r.status===200?(r.j.dias||[]):[];S.calHoje=(r.j&&r.j.hoje)||'';S.calErro=r.status===200?'':((r.j&&r.j.mensagem)||erroTxt(r));}
@@ -2576,7 +2577,7 @@ async function mesaCarregar(forcar){
   if(S.aba==='inicio')mesaDesenhar();
 }
 function mesaLink(href,rot,sub,id){var a=el('a','mAt');a.href=href;a.target='_blank';a.rel='noopener noreferrer';if(id)a.setAttribute('data-atalho',id);a.setAttribute('aria-label',rot+' (abre em nova aba)');var t=el('span','mAtT');t.appendChild(el('b',null,rot));if(sub)t.appendChild(el('small',null,sub));a.appendChild(t);a.appendChild(el('i','mAtG','↗'));return a;}
-function mesaCard(titulo,num,sub,extra,id,rotInd){var c=el('article','mCard');if(id)c.setAttribute('data-bloco',id);c.appendChild(el('h3',null,titulo));var n=el('div','mNum'+(num==null?' ind':''),num==null?(rotInd||'indisponível agora'):String(num));c.appendChild(n);if(sub)c.appendChild(el('p','mSub',sub));if(extra)c.appendChild(extra);return c;}
+function mesaCard(titulo,num,sub,extra,id,rotInd){var c=el('article','mCard');if(id)c.setAttribute('data-bloco',id);c.appendChild(el('h3',null,titulo));var _carr=num==null&&!rotInd&&(MESA.est==='carregando'||MESA.est==='idle');var n=el('div','mNum'+(num==null?' ind':''),num==null?(rotInd||(_carr?'…':'indisponível agora')):String(num));   /* 14/12/2026: enquanto confere, '…' (antes dizia 'indisponível agora' e 'Conferindo...' ao mesmo tempo) */c.appendChild(n);if(sub)c.appendChild(el('p','mSub',sub));if(extra)c.appendChild(extra);return c;}
 function mesaBotao(rot,fn,id){var b=el('button','btn ghost sm',rot);b.type='button';if(id)b.id=id;b.onclick=fn;return b;}
 function mesaParados(){var P=AT.par;var pode=abasDoEu().indexOf('atend')>=0||abasDoEu().indexOf('agentes')>=0;if(!pode)return {n:null};if(P.est==='ok'||P.itens.length)return {n:atParReais().length,parcial:P.est!=='ok'};return {n:null,carregando:P.est==='carregando'||P.est===''};}
 function mesaDesenhar(){
