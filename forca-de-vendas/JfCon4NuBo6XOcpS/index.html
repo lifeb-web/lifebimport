@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Força de Vendas Life B · Plano</title>
+<!-- 14/12/2026 (Robert #5903): plano da força de vendas própria. Conteúdo CIFRADO em pagina.enc (AES-256-GCM, PBKDF2-SHA256 600 mil).
+     A chave vem no # do link (o navegador nunca manda o # ao servidor). Gerador: ~/.lifeb/forca-vendas/cifrar.py. Cortar o acesso = apagar esta pasta. -->
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#2a1840,#704B9B);color:#fff;font:15px/1.5 Montserrat,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;padding:24px max(16px,env(safe-area-inset-left,0px)) 24px max(16px,env(safe-area-inset-right,0px))}
+.cx{max-width:380px;text-align:center}
+.cx b{display:block;font-size:22px;margin-bottom:6px}
+.cx p{opacity:.85;margin:0}
+</style>
+</head>
+<body>
+<div class="cx"><b>Força de Vendas Life B</b><p id="m">Abrindo o plano…</p></div>
+<script>
+(function(){
+  var m=document.getElementById('m');
+  function u8(b64){var t=atob(b64),a=new Uint8Array(t.length);for(var i=0;i<t.length;i++)a[i]=t.charCodeAt(i);return a}
+  var KS='lifeb-fv-link-'+location.pathname, hk='';
+  try{ hk=decodeURIComponent((location.hash||'').slice(1)); }catch(e){ hk=''; }
+  if(hk){ try{ sessionStorage.setItem(KS,hk); }catch(e){} try{ history.replaceState(null,'',location.pathname); }catch(e){} }
+  else { try{ hk=sessionStorage.getItem(KS)||''; }catch(e){ hk=''; } }
+  if(!hk){ m.textContent='Este link está incompleto. Peça o link de novo.'; return; }
+  var j0;
+  fetch('pagina.enc?v='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json()})
+  .then(function(j){j0=j;return crypto.subtle.importKey('raw',new TextEncoder().encode(hk),'PBKDF2',false,['deriveKey'])})
+  .then(function(k){return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(j0.salt),iterations:j0.iter,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt'])})
+  .then(function(key){return crypto.subtle.decrypt({name:'AES-GCM',iv:u8(j0.iv)},key,u8(j0.ct))})
+  .then(function(buf){var html=new TextDecoder().decode(buf);document.open();document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"></head><body>'+html+'</body></html>');document.close();})
+  .catch(function(e){ if(e&&e.name==='OperationError'){ m.textContent='Este link está incompleto ou foi desativado. Peça o link de novo.'; try{sessionStorage.removeItem(KS)}catch(_){} } else m.textContent='Não consegui abrir agora ('+(e&&e.message||e)+'). Recarregue a página.'; });
+})();
+</script>
+</body>
+</html>
