@@ -165,11 +165,14 @@ function ehSerasaNao(l) { return String(l && l.serasa || "").toLowerCase().index
 function estadoLoja(l) {
   if (l.feito) return { tipo: l.feito.tipo === "pedido" ? "ja_pedido" : "fechada" };
   var p = pedidoDe(l.id); if (p) return { tipo: "pedido", r: p };
+  if (l.srvPedido) return { tipo: "pedido", r: { valor: l.srvPedido.valor, envio: "ok" } };   // 15/12/2026 (Robert #6204): pedido registrado em OUTRO celular aparece aqui (lido do servidor)
   var v = regsDe(l.id).filter(function (x) { return (x.tipo === "naoquis" || x.tipo === "naoestava" || x.tipo === "voltar") && (x.envio === "ok" || x.envio === "pend"); });
-  return v.length ? { tipo: v[v.length - 1].tipo, r: v[v.length - 1] } : null;
+  if (v.length) return { tipo: v[v.length - 1].tipo, r: v[v.length - 1] };   // registro deste celular (inclusive o que está na fila) vale antes do servidor
+  if (l.srvPerdido) return { tipo: "fechada" };
+  return l.srvObs ? { tipo: "srvobs", r: { texto: l.srvObs } } : null;
 }
 function visitada(l) { var e = estadoLoja(l); return !!(e && (e.tipo === "pedido" || e.tipo === "ja_pedido" || e.tipo === "fechada" || e.tipo === "naoquis")); }
-function tentada(l) { var e = estadoLoja(l); return !!(e && (e.tipo === "naoestava" || e.tipo === "voltar")); }
+function tentada(l) { var e = estadoLoja(l); return !!(e && (e.tipo === "naoestava" || e.tipo === "voltar" || e.tipo === "srvobs")); }
 var K_ABA = "rotaW_aba_v1", minhaAba = Date.now() + "_" + Math.random().toString(36).slice(2, 8), abaInativa = false, semGuardar = false;
 function abaDona() { var a = LS.get(K_ABA, null); return !a || a === minhaAba; }
 function salvar() {
@@ -211,6 +214,7 @@ function tagsHTML(l, curto) {
   else if (e && e.tipo === "fechada") t.push('<span class="tag t-info">Já resolvida no sistema</span>');
   else if (e && e.tipo === "voltar") t.push('<span class="tag t-horario">↺ Voltar outro dia</span>');
   else if (e && e.tipo === "naoestava") t.push('<span class="tag t-horario">↺ Não estava, voltar</span>');
+  else if (e && e.tipo === "srvobs") t.push('<span class="tag t-horario">📝 Visitada: ' + esc(String(e.r.texto).replace(/^Visita em [^:]*\d{2}:\d{2}:\s*/, "").slice(0, 60)) + '</span>');
   if (errosAbertos(l.id).length) t.push('<span class="tag t-ser">⚠ Registro não aceito</span>');
   if (ehSerasaNao(l)) t.push('<span class="tag t-ser">⚠ SERASA NÃO APROVADO</span>');
   if (l.dica) { var nm = { visita: "Pediu a visita", risco: "⚠ Cliente pode parar de comprar", troca: "Tem produto parado para trocar", horario: "Atenção ao horário", info: "Leia o recado do Paulo" }; t.push('<span class="tag t-' + l.dica[0] + '">' + (l.dica[0] === "horario" && l.dica[1] ? "⏰ " + esc(String(l.dica[1]).replace(/\b(Sr|Sra|Dr|Dra)\./g, "$1\u2024").split(".")[0].replace(/\u2024/g, ".")) : nm[l.dica[0]]) + "</span>"); }
@@ -301,6 +305,7 @@ function abrirFicha(id, semHistorico, manterRolagem) {
   var fones = (l.fones || []).map(function (f) { var d = String(f.n).replace(/\D/g, ""); return '<div class="fone"><div class="num2">' + esc(fmtFone(d)) + '</div><a class="btn b-verde" href="tel:+55' + esc(d) + '">📞 Ligar</a>' + (f.cel ? '<a class="btn b-branco" href="https://wa.me/55' + esc(d) + '" target="_blank" rel="noopener">WhatsApp</a>' : '<span class="btn b-cinza" style="font-size:16px;font-weight:600">telefone fixo</span>') + "</div>"; }).join("");
   h.push('<div class="bloco"><h3>Quem procurar</h3><div style="font-size:22px;font-weight:800">' + esc(l.contato || "—") + "</div>" + (l.cargo ? '<div class="cend">' + esc(l.cargo) + "</div>" : "") + (fones || '<div class="cend">Sem telefone no cadastro.</div>') + "</div>");
   if (l.irmas && l.irmas.length) h.push('<div class="bloco" style="border-color:var(--azul)"><h3>Mesma pessoa, outra loja</h3><div style="font-size:19px">' + esc(l.contato || "O comprador") + " também compra para: " + l.irmas.map(function (o) { return "<b>" + esc(o.nome) + "</b> (" + esc(o.end) + ")"; }).join(", ") + '. Dá para falar das duas lojas na mesma visita.</div>' + l.irmas.map(function (o) { return porId[o.id] ? '<button class="btn b-branco" type="button" data-abrir="' + Number(o.id) + '" style="margin-top:10px">Ver ' + esc(o.nome) + "</button>" : ""; }).join("") + "</div>");
+  if (l.srvObs) h.push('<div class="bloco"><h3>O que o representante registrou</h3><div class="recado">' + esc(l.srvObs) + '</div></div>');   // 15/12/2026: lido do servidor (vale para qualquer celular)
   var rec = l.recadoVivo || l.recado;
   if (rec) h.push('<div class="bloco"><h3>Recado do Paulo' + (l.recadoVivoEm ? " (" + esc(l.recadoVivoEm) + ")" : l.passou ? " (" + esc(dataBR(l.passou)) + ")" : "") + '</h3><div class="recado">' + esc(rec) + "</div></div>");
   var hist = [];
@@ -466,6 +471,29 @@ function buscarVivo() {
       .catch(function () {});
   });
 }
+// 15/12/2026 (Robert #6204: "abri o link e não achei registro nenhum"): os registros (pedido, perdido, observação) vêm do SERVIDOR, não só do celular de quem marcou
+function buscarRegistros() {
+  var get = function (path) { var ctrl = typeof AbortController === "function" ? new AbortController() : null; setTimeout(function () { if (ctrl) ctrl.abort(); }, 40000);
+    return fetch(CFG.api + path, { headers: { Authorization: "Bearer " + CFG.token }, signal: ctrl ? ctrl.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+  get("/historico?rep=" + CFG.rep).then(function (j) { if (j && j.ok && Array.isArray(j.historico)) aplicarHistorico(j.historico); });
+  get("/leads?rep=" + CFG.rep).then(function (j) { if (j && j.ok && Array.isArray(j.leads)) aplicarLeads(j.leads); });
+}
+function lojaDoRepasse(rid) { for (var i = 0; i < lojas.length; i++) if (Number(lojas[i].rid) === Number(rid)) return lojas[i]; return null; }
+function aplicarHistorico(hist) {
+  var mudou = false, ult = {};
+  hist.forEach(function (h) { if (!h || (h.statusPainel !== "Fechado" && h.statusPainel !== "Perdido")) return; var k = String(Number(h.dealId)); if (!ult[k] || String(h.data || "") > String(ult[k].data || "")) ult[k] = h; });   // auditor: só o registro MAIS RECENTE de cada negócio (nada de alternar)
+  Object.keys(ult).forEach(function (k) { var h = ult[k], l = lojaDoRepasse(k); if (!l || l.feito) return;
+    if (h.statusPainel === "Fechado") { var val = Number(h.valor) || 0; if (!(l.srvPedido && l.srvPedido.valor === val) || l.srvPerdido) { l.srvPedido = { valor: val, data: h.data }; l.srvPerdido = null; mudou = true; } }
+    else if (!l.srvPerdido || l.srvPedido) { l.srvPerdido = { motivo: h.motivoPerdido || "", data: h.data }; l.srvPedido = null; mudou = true; } });
+  if (mudou) atualizarSemAtrapalhar();
+}
+function aplicarLeads(leads) {
+  var mudou = false;
+  leads.forEach(function (x) { var l = lojaDoRepasse(x.dealId); if (!l || !x.obsRep) return; if (l.srvObs !== String(x.obsRep)) { l.srvObs = String(x.obsRep); mudou = true; } });
+  if (mudou) atualizarSemAtrapalhar();
+}
+// auditor 15/12: nunca redesenhar enquanto o representante digita (apagaria o valor/observação); tenta de novo em 5 s
+function atualizarSemAtrapalhar() { var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { setTimeout(atualizarSemAtrapalhar, 5000); return; } atualizarTela(); }
 function aplicarVivo(j) {
   var mudou = false;
   var fora = (CFG && CFG.fora) || [];
@@ -649,6 +677,7 @@ window.addEventListener("popstate", function () { if (pularPop) { pularPop = fal
   var m = /^#loja-(\d+)$/.exec(location.hash); if (m && porId[m[1]]) { try { history.replaceState(null, "", location.pathname); } catch (x) {} abrirFicha(Number(m[1])); }
   setTimeout(enviarFila, 600);
   setTimeout(buscarVivo, 900);
+  setTimeout(buscarRegistros, 1200); setInterval(function () { if (!document.hidden) buscarRegistros(); }, 120000);   // 15/12/2026: registros de qualquer celular, relidos a cada 2 min
 })();
 </script>
 </body>
