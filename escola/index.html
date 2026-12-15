@@ -39,6 +39,11 @@ label{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:
     .then(function(k){return crypto.subtle.deriveKey({name:'PBKDF2',salt:u8(j0.salt),iterations:j0.iter,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt'])})
     .then(function(key){return crypto.subtle.decrypt({name:'AES-GCM',iv:u8(j0.iv)},key,u8(j0.ct))})
     .then(function(buf){
+      // 14/12: chave do servidor de progresso = SHA-256("lifeb-escola-v1:"+senha) em hex; fica só na memória da página (nunca em disco)
+      return crypto.subtle.digest('SHA-256',new TextEncoder().encode('lifeb-escola-v1:'+senha)).then(function(d){
+        window.__escolaChave=Array.prototype.map.call(new Uint8Array(d),function(b){return ('0'+b.toString(16)).slice(-2)}).join('');
+        return buf;});})
+    .then(function(buf){
       try{ if(document.getElementById('lembrar').checked||auto) localStorage.setItem(KS,senha); else localStorage.removeItem(KS);}catch(e){}
       var html=new TextDecoder().decode(buf);document.open();document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"></head><body>'+html+'</body></html>');document.close();})
     .catch(function(e){ bt.disabled=false;
