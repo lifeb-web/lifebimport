@@ -290,7 +290,8 @@ if (d.getElementById('cs-fn-total')) {
   t('publico 07/12: vendeu_n EXATO no JSON (1 e 2 saem como 1 e 2, nunca "<3"); R$ publico so com 3+ lojas e multiplo de 100', R5.vendeu_n === V.length && (R5.vendeu_valor == null ? V.length < 3 : (V.length >= 3 && R5.vendeu_valor % 100 === 0)) && R5.vendeu_por_rota !== null && Object.values(R5.vendeu_por_rota).every(v => Number.isInteger(v) && v >= 0) /* 07/12: exato por rota */);
   const rp = dom5.window.document.getElementById('cs-res-vendas').textContent;
   t('publico 07/12: o cartao de CADA rota mostra a contagem EXATA de passou/comprou/vendeu (0, 1, 2...), sem "com a senha" e sem "<3"', dom5.window.CS.ROTAS.every(r => { const el = dom5.window.document.querySelector('.rota[data-rota="' + r.k + '"] .vendr'); return !!el && !/com a senha|<3/.test(el.textContent) && +el.dataset.vendeu === V.filter(c => c.rota === r.k).length && +el.dataset.passou === R5.por_rota[r.k].passou && +el.dataset.comprou === R5.por_rota[r.k].comprou; }));
-  t('com senha o cartao da rota mostra o numero exato', (await dom4.window.CS.destravar(senha), /1 vendeu/.test(d4.querySelector('.rota[data-rota="' + V[0].rota + '"] .vendr').textContent)));
+  { await dom4.window.CS.destravar(senha); const nRota = V.filter(c => c.rota === V[0].rota).length; const tx = d4.querySelector('.rota[data-rota="' + V[0].rota + '"] .vendr').textContent;
+    t('com senha o cartao da rota mostra o numero exato (' + nRota + ' vendeu na rota ' + V[0].rota + '; 15/12: antes o teste fixava "1", e a rota passou a ter mais vendas)', new RegExp('\\b' + nRota + (nRota === 1 ? ' vendeu\\b' : ' venderam\\b')).test(tx), tx); }
   t('publico 07/12: R$ das vendas oculto com menos de 3 lojas (so R$; a contagem e exata)', V.length >= 3 || /oculto|R\$ 0/.test(rp));
 }
 console.log(`t_gaveta: ${ok} ok, ${bad} falhas`); process.exit(bad ? 1 : 0);
