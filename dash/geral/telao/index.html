@@ -1070,7 +1070,7 @@ body.tv-grande .rv-k-val{font-size:19px}
 <script>if (true) document.write('<script src="../sdr2.js?v=20261206vd"><\/script>');</script>
 <script>if (true) document.write('<script src="../agentes.js?v=20261210a"><\/script>');</script>
 <script>if (true) document.write('<script src="../rfm.js?v=20261109a"><\/script>');</script>
-<script>if (true) document.write('<script src="../cs.js?v=20261207a"><\/script>');</script><!-- 07/12: aba Sucesso do Cliente + filtro de vendas por SDR (mesmo motor do celular) -->
+<script>if (true) document.write('<script src="../cs.js?v=20261215b"><\/script>');</script><!-- 07/12: aba Sucesso do Cliente + filtro de vendas por SDR (mesmo motor do celular) -->
 <script src="../dados.js?v=20261117a"></script><!-- 17/11: política de dados compartilhada com o painel (retentativas, faixa de estado, recuperação) -->
 </head>
 <body>
@@ -1158,10 +1158,10 @@ body.tv-grande .rv-k-val{font-size:19px}
         <span id="hero-delta"></span>
       </div>
       <div class="hero-repo-row" id="hero-repo-row" style="display:none">
-        <span class="hero-repo-item">+ Reposições <b id="hero-repo-val">—</b></span>
-        <span class="hero-repo-item" id="hero-vd-item" title="Sucesso do Cliente: vendas em que o SDR de Sucesso do Cliente é o dono do negócio (reativação que ele fechou e venda direta). Já saem da linha Reposições; o Total não muda.">+ Sucesso do Cliente <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
+        <span class="hero-repo-item">+ Reposições <b id="hero-repo-val" title="Tudo que não é venda nova do Arena: reposição, reativação e venda direta (inclui o Sucesso do Cliente; a divisão por SDR está na linha Por SDR). 15/12 #6350">—</b></span>
+        <span class="hero-repo-item" id="hero-vd-item" style="display:none" title="Sucesso do Cliente: vendas em que o SDR de Sucesso do Cliente é o dono do negócio (reativação que ele fechou e venda direta) ou que um representante fechou em loja que o Paulo passou a ele (15/12). Já saem da linha Reposições; o Total não muda.">+ Sucesso do Cliente <b id="hero-vd-val">—</b><span id="hero-vd-n" style="display:none"></span></span>
         <span class="hero-repo-item hero-repo-total">Total <b id="hero-repo-total-val">—</b></span>
-        <span class="hero-repo-item" id="hero-sdr-item" title="Regra (Robert 08/12): negócio do Paulo = Paulo (Sucesso do Cliente); todo o resto é do Felipe">Por SDR · Felipe <b id="hero-sdr-felipe">—</b> · Sucesso do Cliente <b id="hero-sdr-paulo">—</b></span>
+        <span class="hero-repo-item" id="hero-sdr-item" title="Regra (Robert 08/12 e 15/12): negócio do Paulo, ou fechado por representante em loja que o Paulo passou = Sucesso do Cliente; todo o resto é do Felipe">Por SDR · Felipe <b id="hero-sdr-felipe">—</b> · Sucesso do Cliente <b id="hero-sdr-paulo">—</b></span>
       </div>
     </div>
     <div class="kchip" onclick="openPipelineModal()">
@@ -5723,6 +5723,16 @@ function rfmActivate_() {
   RFM.activate();
 }
 function refreshRfmIfActive_() { if (_rfmViewActive && window.RFM) RFM.render(); }
+// 15/12/2026: ganhos que formam o Total do cartão "Ganho no período" (Arena + reposição + venda direta), com o MESMO período e o MESMO filtro de origem (Outbound/Inbound/Ambos)
+// do hero: são as mesmas duas funções, chamadas com os mesmos argumentos. Base única de "Por SDR" e da aba Sucesso do Cliente. `intervalo` = período anterior {from,to} ou null.
+function csItens_(intervalo) {
+  const today = todayLocalStr(), rows = _rowsSdr_();
+  const eff = intervalo ? 'custom' : (_period === 'month_pick' ? 'custom' : _period);
+  const f = intervalo ? intervalo.from : _customFrom, t = intervalo ? intervalo.to : _customTo;
+  const a = computeDashboardData(rows, _originMode, eff, f, t, today);
+  const l = computeLtvData(rows, _originMode, eff, f, t, today, undefined, { vd: true });
+  return (a.recentWon || []).concat(l.recentWon || []);
+}
 // Sucesso do Cliente (07/12/2026): lê o MESMO _rawDeals (zero fonte nova, zero escrita); cs.js desenha (modo telão).
 function csActivate_() {
   const r = el('cs-root'); if (!r) return;
@@ -5730,6 +5740,7 @@ function csActivate_() {
   CS.init({ root: r, mode: 'tv', getRows: () => _rawDeals, getErr: () => window.__lbErr || null, retry: () => loadData(true),
             getPeriod: () => (_data && _data.period) ? { from: _data.period.from, to: _data.period.to, label: (_period === 'month_pick' && _monthPickLabel) ? _monthPickLabel : _data.period.label } : null,
             getPrev: () => (_data && _data.period && _data.period.type !== 'total') ? prevRangeOf(_data.period) : null,
+            getItens: (pp) => csItens_(pp),
             getAtrasado: () => !!_dadosEstado_ });
   CS.activate();
 }
@@ -7236,18 +7247,16 @@ function renderHeroRepoBreakdown_(vendasGanhoValor) {
   const vdValor = ltv.vd ? ltv.vd.valor : 0, vdN = ltv.vd ? ltv.vd.cont : 0;
   _vdVendas_ = ltv.vd ? ltv.vd.lista : [];
   el('hero-repo-row').style.display = 'flex';
-  // 11/12 (Robert #5730): linha 'Sucesso do Cliente' (nunca o nome da pessoa) = TODAS as vendas do SDR de Sucesso do Cliente (dono 1007805):
-  // reativação/reposição que ele fechou (já estava dentro de Reposições) + venda direta. Sai de Reposições para não contar duas vezes; o Total não muda.
-  const _csRepo = (ltv.recentWon || []).filter(x => !x.vd && String(x.repId || '') === VENDA_DIRETA_DONO_);
-  const csRepoValor = _csRepo.reduce((s, x) => s + (x.value || 0), 0);
-  el('hero-repo-val').textContent = fmtMoney(repoValor - csRepoValor);
-  el('hero-vd-val').textContent = fmtMoney(vdValor + csRepoValor);
-  const csN = vdN + _csRepo.length;
-  el('hero-vd-n').textContent = csN + (csN === 1 ? ' venda' : ' vendas');
+  // 15/12 (Robert #6350, print do cartão): a linha de cima NÃO separa mais o Sucesso do Cliente (ele aparecia duas vezes com o mesmo número). "+ Reposições" volta a ter TUDO
+  // (reposição dos representantes + reativação/venda do Paulo + venda direta + reposição em loja que o Paulo passou, via_cs), então Ganho + Reposições = Total, exato.
+  // A divisão Felipe x Sucesso do Cliente mora SÓ na linha "Por SDR" (cs.js vendasPorSdr, regra do dono + via_cs de 15/12 #6281). Histórico: 11/12 #5730 tinha a linha própria.
+  el('hero-repo-val').textContent = fmtMoney(repoValor + vdValor);
+  const _vdi = el('hero-vd-item'); if (_vdi) _vdi.style.display = 'none';
   el('hero-repo-total-val').textContent = fmtMoney(vendasGanhoValor + repoValor + vdValor);
   // 08/12 (Robert #5065/#5085): "Por SDR" com a regra do dono (cs.js vendasPorSdr): negócio do Paulo = Paulo; todo o resto = Felipe. Felipe + Paulo = Total do cartão.
   try {
-    const ps = (window.CS && _data && _data.period) ? CS.vendasPorSdr(_rowsSdr_(), { from: _data.period.from, to: _data.period.to }) : null;
+    // 15/12: mesma base do Total (período + origem); ver csItens_ e cs.js vendasPorSdrItens
+    const ps = (window.CS && CS.vendasPorSdrItens && _data && _data.period) ? CS.vendasPorSdrItens(csItens_(null), CS.viaCsIds(_rowsSdr_())) : null;
     const it = el('hero-sdr-item');
     if (ps && it) { it.style.display = ''; el('hero-sdr-felipe').textContent = fmtMoney(ps['976405'].valor); el('hero-sdr-paulo').textContent = fmtMoney(ps['1007805'].valor); }
     else if (it) it.style.display = 'none';

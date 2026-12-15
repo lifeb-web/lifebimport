@@ -55,7 +55,8 @@ test("venda do Paulo como closer (fora do funil SDR, dono Paulo) entra em 'via' 
   assert.equal(r.via.n, 1); assert.equal(r.via.valor, 3100); assert.equal(r.via.porRep[0].rep, "Paulo Ricardo");
   assert.equal(r.conv.pct, null, "qualificado -> venda não é medido sem o registro de repasse");
   const h = CS.html(r, null, { rotulo: "x" });
-  assert.match(h, /Vendas do Paulo como closer/); assert.match(h, /05\/12\/2026/);
+  // 15/12 (#6352): o cartão "Vendas do Paulo como closer" foi FUNDIDO em "Vendas diretas" (senão o mesmo número aparecia duas vezes); o dado r.via segue igual (asserções acima intactas) e agora também está em r.vd
+  assert.match(h, /Vendas diretas/); assert.match(h, /05\/12\/2026/); assert.ok(!/Vendas do Paulo como closer/.test(h), "sem o cartão repetido"); assert.equal(r.vd.n, 1); assert.equal(r.vd.valor, 3100);
   assert.ok(!/ligad[oa]s? por nome|Sem SDR|aproximado\)/.test(h), "nenhuma menção a ligação por nome");
   assert.deepEqual(CS.cobertura(todas, per), { ligados: 1, total: 1 }, "com a regra do dono todo ganho tem SDR");
 });
@@ -114,7 +115,7 @@ for (const [nome, html] of [["celular/PC", htmlM], ["telão", htmlT]]) {
     assert.match(html, /cs\.js\?v=/); assert.match(html, /data-v="cs"/); assert.match(html, /id="cs-root"/);
     for (const s of ["todos", "976405", "1007805", "outros"]) assert.ok(!html.includes('data-s="' + s + '"'), "chip " + s + " não pode existir");
     assert.ok(!html.includes('id="sdr-seg"') && !html.includes('id="sdr-nota"') && !html.includes("ligado pelo nome do negócio"), "linha de SDR fora do cabeçalho");
-    assert.match(html, /id="hero-sdr-item"/); assert.match(html, /id="hero-sdr-felipe"/); assert.match(html, /id="hero-sdr-paulo"/); assert.match(html, /CS\.vendasPorSdr\(/);
+    assert.match(html, /id="hero-sdr-item"/); assert.match(html, /id="hero-sdr-felipe"/); assert.match(html, /id="hero-sdr-paulo"/); assert.match(html, /CS\.vendasPorSdrItens\(/); /* 15/12: Por SDR passou a usar a base do Total (período + origem), ver tests/por_sdr_origem.test.mjs */
     assert.match(html, /id="hero-vd-val"/); assert.match(html, /\{ vd: true \}/);
     assert.match(html, /_csViewActive = view === 'cs'/);
   });
@@ -123,3 +124,135 @@ for (const [nome, html] of [["celular/PC", htmlM], ["telão", htmlT]]) {
     assert.match(html, /if \(w\.vd\) return;/, "rosca por ciclo pula venda direta");
   });
 }
+
+// ============================================================================================================================================
+// 15/12/2026 (Robert #6281) REGRA NOVA: a venda que um REPRESENTANTE fecha num negócio que o Paulo PASSOU a ele também é do Sucesso do Cliente
+// (não do Felipe), igual à do próprio Paulo. O total nunca muda. O vínculo vem do registro de repasse da Bia (KV sdr_repasse_feito_<negócio do Paulo> = id do
+// negócio novo), gravado pelo sincronizador na coluna via_cs (1) do negócio do representante. NUNCA por nome de empresa.
+// As asserções de 08/12 acima NÃO foram afrouxadas: negócio sem a marca via_cs continua do Felipe (venda de representante com o mesmo nome do qualificado do Paulo segue fora).
+// ============================================================================================================================================
+// Caso real: SDR 47451275 "DROGANOVA... (SDR)" do Paulo, ganho 10/12 (valor 0, "passou ao representante"); negócio 47647271 "DROGANOVA... — Reativação 75+",
+// dono Washington, funil 909368, R$ 1.007,74, ganho 14/12; chave KV sdr_repasse_feito_47451275 = "47647271".
+const droSdr = d({ id: 47451275, title: "DROGANOVA PRODUTOS FARMACEUTICOS LTDA (SDR)", funnel_id: "916712", owner_id: P, owner_name: "Paulo Ricardo", value: 0, end_time: "2026-12-10T14:00:00Z", created_at: "2026-11-20T10:00:00Z" });
+const droRep = d({ id: 47647271, title: "DROGANOVA PRODUTOS FARMACEUTICOS LTDA — Reativação 75+", funnel_id: "909368", owner_id: "977506", owner_name: "Washington", value: 1007.74, end_time: "2026-12-14T23:04:19Z", created_at: "2026-12-10T17:32:02Z", via_cs: 1 });
+const desce = (o) => d({ id: 9000000 + n, title: "Outra loja", funnel_id: "909368", value: 500, end_time: "2026-12-12T15:00:00Z", ...o });
+
+test("15/12 Droganova: negócio do Washington com via_cs=1 é do Sucesso do Cliente (não do Felipe); sem a marca continua do Felipe", () => {
+  assert.equal(CS.sdrDe(droRep), P);
+  assert.equal(CS.sdrDe({ ...droRep, via_cs: null }), F, "sem a marca (KV de repasses ausente/falhou/sem registro) vale a regra de 08/12: Felipe");
+  assert.equal(CS.sdrDe({ ...droRep, via_cs: undefined }), F, "linha antiga, D1 sem a coluna");
+  assert.equal(CS.sdrDe(droSdr), P, "o próprio negócio do Paulo segue do Paulo");
+});
+test("15/12 via_cs: só 1/'1'/true valem; 0, '0', '', null, texto e false não", () => {
+  for (const v of [1, "1", true]) assert.equal(CS.viaCs({ ...droRep, via_cs: v }), true, String(v));
+  for (const v of [0, "0", "", null, undefined, false, "sim", 2]) assert.equal(CS.viaCs({ ...droRep, via_cs: v }), false, String(v));
+  assert.equal(CS.viaCs(null), false);
+  assert.equal(CS.viaCs({ ...droRep, owner_id: P }), false, "dono Paulo já é do Paulo pela regra do dono; a marca não é necessária");
+});
+test("15/12 vendasPorSdr: Droganova sai do Felipe e vai ao Sucesso do Cliente; Felipe + Sucesso = total antes e depois", () => {
+  const rows = [droSdr, droRep, d({ title: "Loja Z", funnel_id: "890331", value: 2000, end_time: "2026-12-03T15:00:00Z" }), d({ title: "Paulo closer", funnel_id: "909368", owner_id: P, owner_name: "Paulo Ricardo", value: 3050.77, end_time: "2026-12-04T15:00:00Z" })];
+  const depois = CS.vendasPorSdr(rows, per);
+  const antes = CS.vendasPorSdr(rows.map((r) => ({ ...r, via_cs: null })), per);
+  assert.deepEqual(antes[P], { valor: 3050.77, n: 1 }); assert.deepEqual(antes[F], { valor: 2000 + 1007.74, n: 2 });
+  assert.equal(depois[P].valor, 3050.77 + 1007.74, "dezembro: Sucesso do Cliente R$ 3.050,77 + R$ 1.007,74 = R$ 4.058,51"); assert.equal(depois[P].n, 2);
+  assert.equal(depois[F].valor, 2000, "Felipe perde exatamente R$ 1.007,74");
+  assert.ok(Math.abs(depois[P].valor + depois[F].valor - (antes[P].valor + antes[F].valor)) < 1e-9, "total nunca muda");
+  assert.equal(Math.round((depois[P].valor) * 100) / 100, 4058.51);
+});
+test("15/12 repasse do FELIPE (negócio passado pelo Felipe) NÃO é do Sucesso do Cliente: sem via_cs fica no Felipe", () => {
+  const sdrFel = d({ title: "Loja do Felipe (SDR)", funnel_id: "916712", owner_id: F, owner_name: "Felipe", end_time: "2026-12-02T10:00:00Z" });
+  const repFel = d({ title: "Loja do Felipe — Reativação 75+", funnel_id: "909368", value: 800, end_time: "2026-12-09T10:00:00Z" });   // o sincronizador não marca (chave do Felipe)
+  const r = CS.vendasPorSdr([sdrFel, repFel], per);
+  assert.deepEqual(r[F], { valor: 800, n: 1 }); assert.deepEqual(r[P], { valor: 0, n: 0 });
+});
+test("15/12 negócio passado pelo Paulo ainda ABERTO / perdido / valor 0 / abaixo de R$ 10: não é venda, não entra em nenhuma linha", () => {
+  const rows = [droSdr, desce({ via_cs: 1, status: "ongoing", value: 900, end_time: null }), desce({ via_cs: 1, status: "lost", value: 900, lost_reason_name: "Sem interesse" }),
+    desce({ via_cs: 1, value: 0 }), desce({ via_cs: 1, value: 9.99 })];
+  assert.deepEqual(CS.vendasPorSdr(rows, per), { [F]: { valor: 0, n: 0 }, [P]: { valor: 0, n: 0 } });
+  const r = CS.calc(rows, per); assert.equal(r.viaRep.n, 0); assert.equal(r.viaRep.valor, 0);
+});
+test("15/12 filtros de período: só entra na janela do ganho (data_real_evento, senão end_time; nunca won_at); fronteiras inclusivas", () => {
+  const nov = desce({ via_cs: 1, value: 700, end_time: "2026-11-30T15:00:00Z" }), dez1 = desce({ via_cs: 1, value: 100, end_time: "2026-12-01T15:00:00Z" });
+  const dez31 = desce({ via_cs: 1, value: 200, end_time: "2026-12-31T15:00:00Z" }), jan = desce({ via_cs: 1, value: 400, end_time: "2027-01-01T15:00:00Z" });
+  const real = desce({ via_cs: 1, value: 50, end_time: "2026-11-02T10:00:00Z", data_real_evento: "2026-12-10", won_at: "2026-01-01T00:00:00Z" });
+  const rows = [nov, dez1, dez31, jan, real];
+  assert.equal(CS.vendasPorSdr(rows, per)[P].valor, 100 + 200 + 50);
+  assert.equal(CS.vendasPorSdr(rows, { from: "2026-11-01", to: "2026-11-30" })[P].valor, 700);
+  assert.equal(CS.vendasPorSdr(rows, { from: "2026-01-01", to: "2026-01-31" })[P].valor, 0);
+  assert.equal(CS.calc(rows, per).viaRep.valor, 350);
+});
+test("15/12 duas chaves apontando para o MESMO negócio: o sincronizador grava uma marca só; no Dash a venda conta uma vez", () => {
+  const x = desce({ via_cs: 1, value: 1000, end_time: "2026-12-10T10:00:00Z" });
+  assert.equal(CS.vendasPorSdr([x], per)[P].n, 1);
+  assert.equal(CS.viaCsIds([x, { ...x }]).size, 1);
+});
+test("15/12 viaCsIds: ids como texto, só marcados, vazio/nulo não quebram", () => {
+  assert.deepEqual([...CS.viaCsIds([droRep, desce({ via_cs: null }), droSdr])], ["47647271"]);
+  assert.equal(CS.viaCsIds(null).size, 0); assert.equal(CS.viaCsIds([]).size, 0);
+});
+test("15/12 filtro por SDR (se algum dia voltar): a venda passada pelo Paulo vai com o Paulo; 'todos' devolve o mesmo array; soma fecha", () => {
+  const rows = [droSdr, droRep, desce({ value: 300 })];
+  assert.equal(CS.filtraSdr(rows, "todos"), rows);
+  assert.ok(CS.filtraSdr(rows, P).includes(droRep) && !CS.filtraSdr(rows, F).includes(droRep));
+  assert.equal(CS.filtraSdr(rows, P).length + CS.filtraSdr(rows, F).length, rows.length);
+  assert.deepEqual(CS.contaPorSdr(rows, (x) => x.status === "won" && x.funnel_id === "909368"), { [F]: 1, [P]: 1 });
+});
+test("15/12 aba Sucesso do Cliente: cartão 'Vendas dos representantes em lojas que o Paulo passou' com a Droganova, link do Agendor e período anterior", () => {
+  const r = CS.calc([droSdr, droRep], per);
+  assert.equal(r.viaRep.n, 1); assert.equal(r.viaRep.valor, 1007.74); assert.equal(r.viaRep.lista[0].rep, "Washington");
+  const h = CS.html(r, CS.calc([droSdr, droRep], { from: "2026-11-01", to: "2026-11-30" }), { rotulo: "Dez" });
+  assert.match(h, /Vendas dos representantes em lojas que o Paulo passou/); assert.match(h, /DROGANOVA/); assert.match(h, /id=47647271/); assert.match(h, /14\/12\/2026/);
+  assert.match(CS.html(CS.calc([], per), null, {}), /Nenhuma venda de representante em loja passada pelo Paulo/);
+});
+test("15/12 a venda do representante NÃO entra em 'Vendas do Paulo como closer' (que é só dono Paulo) nem em Qualificados", () => {
+  const r = CS.calc([droSdr, droRep], per);
+  assert.equal(r.via.n, 0); assert.equal(r.qualificados.n, 1); assert.equal(r.qualificados.valor, 0);
+});
+for (const [nome, html] of [["celular/PC", htmlM], ["telão", htmlT]]) {
+  test(nome + ": 15/12 (#6350) hero: a divisão Felipe x Sucesso do Cliente usa só cs.js vendasPorSdr (regra única, com via_cs); a linha de cima não separa mais; cs.js com versão nova no cache", () => {
+    assert.match(html, /CS\.vendasPorSdrItens\(/); assert.ok(!/_viaCsIds/.test(html), "a cópia local da regra saiu do hero (#6350)");
+    assert.match(html, /cs\.js\?v=20261215b/);
+  });
+}
+test("15/12 sdr2.js (aba SDR) NÃO atribui venda a SDR: só negócios cujo DONO é SDR; nenhuma cópia da regra nova lá", () => {
+  const src = readFileSync(new URL("../dash/geral/sdr2.js", import.meta.url), "utf8");
+  assert.ok(!/via_cs|viaCs/.test(src));
+});
+
+// ===== 15/12/2026 (Robert #6352) aba Sucesso do Cliente: "Vendas diretas" = TODA venda do Paulo (dono 1007805) em Arena/Pós-venda/Reativação (>= R$ 10) + venda direta do funil SDR (> 0) =====
+const droSilva = d({ id: 47513786, title: "DROGA SILVA — Reativação 75+", funnel_id: "909368", owner_id: P, owner_name: "Paulo Ricardo", value: 3050.77, end_time: "2026-12-04T19:54:17Z", created_at: "2026-12-01T10:00:00Z" });
+test("15/12 #6352 Droga Silva (dono Paulo, Reativação) + Droganova (via_cs): Vendas diretas 1 · R$ 3.050,77; via representante 1 · R$ 1.007,74; total R$ 4.058,51 = Por SDR", () => {
+  const rows = [droSilva, droSdr, droRep, d({ title: "Loja Z", funnel_id: "890331", value: 2000, end_time: "2026-12-03T15:00:00Z" })];
+  const r = CS.calc(rows, per);
+  assert.equal(r.vd.n, 1); assert.equal(r.vd.valor, 3050.77); assert.equal(r.vd.lista[0].id, 47513786);
+  assert.equal(r.viaRep.n, 1); assert.equal(r.viaRep.valor, 1007.74);
+  assert.equal(r.total.n, 2); assert.equal(Math.round(r.total.valor * 100) / 100, 4058.51);
+  assert.ok(Math.abs(r.total.valor - CS.vendasPorSdr(rows, per)[P].valor) < 1e-9, "total da aba = Sucesso do Cliente do Por SDR");
+  assert.equal(r.total.n, CS.vendasPorSdr(rows, per)[P].n);
+  const h = CS.html(r, null, { rotulo: "Dez" });
+  assert.match(h, /Total do Sucesso do Cliente/); assert.match(h, /R\$\s4\.058,51/); assert.match(h, /DROGA SILVA/); assert.match(h, /DROGANOVA/);
+});
+test("15/12 #6352 venda direta do funil SDR (valor > 0) e venda do Paulo em Pós-venda/Arena também entram; nenhum negócio em duas contas", () => {
+  const sdrVd = d({ title: "Loja E", funnel_id: "916712", owner_id: P, value: 1500, end_time: "2026-12-06T15:00:00Z" });
+  const posv = d({ title: "Loja P", funnel_id: "907387", owner_id: P, owner_name: "Paulo Ricardo", value: 500, end_time: "2026-12-02T15:00:00Z" });
+  const arena = d({ title: "Loja A2", funnel_id: "890331", owner_id: P, owner_name: "Paulo Ricardo", value: 800, end_time: "2026-12-07T15:00:00Z" });
+  const rows = [sdrVd, posv, arena, droRep];
+  const r = CS.calc(rows, per);
+  assert.equal(r.vd.n, 3); assert.equal(r.vd.valor, 2800); assert.equal(r.vdSdr.n, 1);
+  assert.equal(r.total.valor, 2800 + 1007.74);
+  const ids = r.vd.lista.map((x) => x.id).concat(r.viaRep.lista.map((x) => x.id)); assert.equal(new Set(ids).size, ids.length);
+  assert.ok(Math.abs(r.total.valor - CS.vendasPorSdr(rows, per)[P].valor) < 1e-9);
+});
+test("15/12 #6352 fora das contas: aberto, perdido, valor 0, < R$ 10, outro dono sem via_cs, fora do período; 0 e null honestos", () => {
+  const rows = [d({ funnel_id: "909368", owner_id: P, status: "ongoing", value: 900 }), d({ funnel_id: "909368", owner_id: P, status: "lost", value: 900, end_time: "2026-12-03T10:00:00Z" }),
+    d({ funnel_id: "909368", owner_id: P, value: 0, end_time: "2026-12-03T10:00:00Z" }), d({ funnel_id: "909368", owner_id: P, value: 9.99, end_time: "2026-12-03T10:00:00Z" }),
+    d({ funnel_id: "909368", value: 700, end_time: "2026-12-03T10:00:00Z" }), d({ funnel_id: "909368", owner_id: P, value: 700, end_time: "2026-11-30T10:00:00Z" })];
+  const r = CS.calc(rows, per); assert.equal(r.vd.n, 0); assert.equal(r.total.n, 0); assert.equal(r.total.valor, 0);
+  assert.equal(CS.vendasPorSdr(rows, per)[P].valor, 0);
+  assert.equal(CS.calc(rows, { from: "2026-11-01", to: "2026-11-30" }).vd.valor, 700);
+});
+test("15/12 #6352 conferência dos outros cartões: Qualificados/Perdidos/Cadência só olham o funil SDR do Paulo (ganho com valor 0, perdido, em andamento); venda do Paulo no Arena não vira qualificado", () => {
+  const rows = [droSilva, droSdr, droRep];
+  const r = CS.calc(rows, per);
+  assert.equal(r.qualificados.n, 1); assert.equal(r.perdidos.n, 0); assert.equal(r.cadencia.n, 0);
+});

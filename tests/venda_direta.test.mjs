@@ -156,3 +156,14 @@ test("REPS do Dash e do telão incluem o Paulo (1007805) e os dois mapas são ig
   assert.deepEqual(a, b, "Dash e telão com a mesma lista de vendedores");
   assert.equal(Object.keys(a).length, 11, "8 representantes + Felipe + Grandes Contas + Paulo");
 });
+
+// 15/12/2026 (Robert #6281): a marca via_cs (negócio de representante passado pelo Paulo) NÃO cria venda direta nem muda a regra das 3 cópias.
+// A venda direta continua exigindo dono Paulo + funil SDR + ganho + valor > 0; a nova regra (Sucesso do Cliente via repasse) mora só em cs.js e é testada em tests/cs.test.mjs e tests/hero_cs.test.mjs.
+test("15/12: via_cs não é venda direta (página, sdr2): as 3 cópias seguem iguais e ignoram a marca", () => {
+  const viaRep = { funnel_id: "909368", status: "won", owner_id: 977506, value: 1007.74, via_cs: 1 };
+  assert.equal(ehVD_pag(viaRep), false); assert.equal(ehVD_sdr(viaRep), false);
+  assert.equal(ehVD_pag({ ...base, via_cs: 1 }), true, "dono Paulo no funil SDR continua venda direta com ou sem a marca");
+  assert.equal(ehVD_pag({ ...base, value: 0, via_cs: 1 }), false);
+  const telao = htmlT.match(/\/\/ >>> VENDA_DIRETA_REGRA[\s\S]*?\/\/ <<< VENDA_DIRETA_REGRA/)[0];
+  assert.equal(telao, bloco, "bloco VENDA_DIRETA_REGRA idêntico no Dash e no telão");
+});
