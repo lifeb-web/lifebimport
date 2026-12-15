@@ -410,7 +410,7 @@
     var lista = r.qualificados.lista.map(function (x) { return { data: x.data, valor: x.valor, loja: link(x.id, x.titulo) + ' <span class="cs-sub">qualificado</span>' }; })
       .concat(r.vd.lista.map(function (x) { return { data: x.data, valor: x.valor, loja: link(x.id, x.titulo) + '<span class="cs-tag">venda direta · Paulo</span>' }; }))
       .sort(function (a, b) { return a.data < b.data ? 1 : (a.data > b.data ? -1 : 0); });
-    h += tvCard('cs-c-qual', 'Qualificados e vendas diretas do período', '<b>' + lista.length + '</b> ' + (lista.length === 1 ? 'item' : 'itens') + ' · ' + r.qualificados.n + ' qualificados · ' + r.vd.n + ' vendas diretas',
+    h += tvCard('cs-c-qual', 'Qualificados e vendas diretas do período', '<b>' + lista.length + '</b> ' + (lista.length === 1 ? 'item' : 'itens') + ' · ' + r.qualificados.n + (r.qualificados.n === 1 ? ' qualificado' : ' qualificados') + ' · ' + r.vd.n + (r.vd.n === 1 ? ' venda direta' : ' vendas diretas'),
       !lista.length ? '<div class="cs-vazio">Nenhum qualificado nem venda direta no período (0).</div>' : tvTabela('cs-sc-qual', lista));
     h += '</div></div>';
     return h;
