@@ -317,6 +317,25 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 .mincopiar{min-height:26px!important;padding:0 9px!important;font-size:13px!important;margin-left:6px}.mincopiar.ok{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
 .minacoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.minacoes button{min-height:30px;font-size:13px;padding:3px 12px}.minpergunta{font-size:13px;font-weight:700}.minok{font-size:13px;font-weight:800;color:var(--green)}
 .mindesc summary{cursor:pointer}
+/* 15/12 (Robert #6279 e #6276): telefone nunca escondido, selo ao lado do número, barra única de ações, número NOVO em destaque e ficha oficial */
+.fone-selo,.minchip,.mintipo{display:inline-flex;align-items:center;font-size:12px;font-weight:800;line-height:1;padding:4px 8px;border-radius:9px;border:1px solid var(--border);background:var(--track);color:var(--muted);white-space:nowrap}
+.fone-selo.wa,.mintipo.wa,.minchip.ok{background:var(--green-bg);color:var(--green);border-color:var(--green-bd)}
+.minchip.novo{background:var(--purple-bt,var(--purple));color:#fff;border-color:transparent;letter-spacing:.04em}
+.minchip.alerta{background:var(--amber-bg);color:var(--amber);border-color:var(--amber)}.minchip.ruim{background:var(--red-bg);color:var(--red);border-color:var(--red)}.minchip.dono{background:transparent;color:var(--purple);border-color:var(--purple)}
+#painelLead .outros-fones{margin-top:2px}#painelLead .outros-fones-rot{margin-top:8px;font-weight:700}
+#painelLead .barra-contato{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+#painelLead .barra-contato button{margin:0}#painelLead .barra-contato .linha-cnpj{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-basis:100%}
+#painelLead .pessoa-tel-principal>span.sub:first-child{flex-basis:100%;margin:0!important}
+.mincont .minfone{color:var(--green);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.minbts{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}.minbts .mincopiar{margin-left:0}.minligar{font-size:13px;font-weight:700;color:var(--green);text-decoration:underline}.minwa{text-decoration:underline}
+.mincont.minmelhor{border:2px solid var(--purple);border-radius:10px;padding:10px 12px;margin:6px 0 8px;background:var(--card)}.mincont.minmelhor .minfone{font-size:20px}
+.minmelhor-rot{font-size:12px;font-weight:800;color:var(--purple);text-transform:uppercase;letter-spacing:.05em}
+.minporque{font-size:14px;font-weight:600}
+.minjatinha{border-top:1px solid var(--border);padding-top:8px;margin-top:4px}.minja{padding:3px 0}.minja>*{vertical-align:middle}.minja .minchip{margin:0 8px}.minja .minfone2{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.minja .mincopiar{margin-left:0}.minja .minja-vazio{visibility:hidden}
+.minof{border-top:1px solid var(--border);margin-top:8px;padding-top:8px;display:flex;flex-direction:column;gap:6px;min-width:0}.minof *{min-width:0;overflow-wrap:anywhere}
+.minof-cab{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}.minof-tit{font-size:13px;color:var(--purple)}
+.minof-l{display:grid;grid-template-columns:92px 1fr;gap:8px;font-size:14px}.minof-r{font-size:13px;font-weight:700;color:var(--muted)}
+.minof-lojas{display:flex;flex-direction:column;gap:4px}.minof-loja{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}.minof p{margin:0}
 #painelLead{z-index:80}
 .hdr-bts{display:flex;gap:6px}
 #bFecharLead{position:relative} #bFecharLead.fila-nova::after{content:'';position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--magenta);border:2px solid var(--head)} /* 17.5 (#3047): ponto discreto = há atualização da fila retida */
@@ -849,6 +868,10 @@ function foneLinha(fone, cls, wa, bonito, ligar) {
   linha.appendChild(b);
   if (ligar) { var lg = el('a', 'wa', 'Ligar'); lg.href = 'tel:+' + d; lg.setAttribute('aria-label', 'Ligar para ' + (bonito || foneFmt(fone))); lg.style.fontWeight = '600'; linha.appendChild(lg); }
   return linha;
+}
+function foneSelo(linha, t) { // 15/12 (Robert #6279): o tipo do número vira um selo AO LADO do número (antes: a palavra "whatsapp" solta embaixo)
+  var tp = String((t && t.tipo) || '').toLowerCase(); if (!tp) return; var tx = tp === 'whatsapp' ? 'WhatsApp' : tp === 'mobile' || tp === 'celular' ? 'celular' : tp === 'work' || tp === 'comercial' ? 'comercial' : tp === 'fixo' ? 'fixo' : tp;
+  var s = el('span', 'fone-selo' + (tx === 'WhatsApp' ? ' wa' : ''), tx); var a = linha.querySelector('a.wa'); linha.insertBefore(s, a ? a.nextSibling : null);
 }
 function dataBR(s, comAno) { s = String(s || ''); if (!/^\d{4}-\d{2}-\d{2}/.test(s)) return s; return s.slice(8, 10) + '/' + s.slice(5, 7) + (comAno ? '/' + s.slice(0, 4) : ''); }
 function fmtCnpj(c) { var d = soDigitos(c); return d.length === 14 ? d.slice(0, 2) + '.' + d.slice(2, 5) + '.' + d.slice(5, 8) + '/' + d.slice(8, 12) + '-' + d.slice(12) : String(c || ''); }
@@ -1536,7 +1559,8 @@ function minLimpa(j) { // resposta torta nunca quebra a tela: só entram listas 
   j.modo = tx(j.modo); j.emTeste = j.emTeste === true || j.modo === 'sombra'; j.completo = j.completo === true ? true : j.completo === false ? false : null; j.usarPendente = j.usarPendente === true; j.usarErro = tx(j.usarErro); j.avisoErro = tx(j.avisoErro); j.mensagem = tx(j.mensagem); j.motivo = tx(j.motivo);
   j.usado = j.usado && typeof j.usado === 'object' && soDigitos(j.usado.fone).length >= 8 ? { fone: soDigitos(j.usado.fone), campo: tx(j.usado.campo), em: Number(j.usado.em) || 0 } : null;
   j.procurouEm = ar(j.procurouEm).map(tx).filter(Boolean); j.socios = ar(j.socios).map(tx).filter(Boolean); j.jaTinhamos = ar(j.jaTinhamos).map(tx).filter(Boolean);
-  j.contatos = j.emTeste ? [] : ar(j.contatos).filter(function (c) { return c && typeof c === 'object' && soDigitos(c.fone).length >= 8; }).map(function (c) { return { fone: soDigitos(c.fone), tipo: tx(c.tipo), de: tx(c.de), fontes: ar(c.fontes).map(tx).filter(Boolean), confianca: tx(c.confianca) }; });
+  j.contatos = j.emTeste ? [] : ar(j.contatos).filter(function (c) { return c && typeof c === 'object' && soDigitos(c.fone).length >= 8; }).map(function (c) { return { fone: soDigitos(c.fone), tipo: tx(c.tipo), de: tx(c.de), fontes: ar(c.fontes).map(tx).filter(Boolean), confianca: tx(c.confianca), dono: c.dono === true, contadorProvavel: c.contadorProvavel === true }; });
+  var pq = {}; if (j.porque && typeof j.porque === 'object' && !Array.isArray(j.porque)) Object.keys(j.porque).slice(0, 60).forEach(function (k) { if (typeof j.porque[k] === 'string') pq[soDigitos(k)] = j.porque[k].slice(0, 300); }); j.porque = pq; j.melhor = j.melhor && typeof j.melhor === 'object' && soDigitos(j.melhor.fone).length >= 8 ? { fone: soDigitos(j.melhor.fone) } : null; j.oficial = j.oficial && typeof j.oficial === 'object' && !Array.isArray(j.oficial) ? j.oficial : null;   // 15/12: ficha oficial e o porquê de cada número; o desenho (minOficial) confere campo a campo
   j.descartados = ar(j.descartados).filter(function (x) { return x && typeof x === 'object' && soDigitos(x.fone).length >= 8; }).map(function (x) { return { fone: soDigitos(x.fone), motivo: tx(x.motivo) }; });
   j.falhas = ar(j.falhas).filter(function (x) { return x && typeof x === 'object' && tx(x.fonte); }).map(function (x) { return { fonte: tx(x.fonte), erro: tx(x.erro) }; });
   j.posicao = typeof j.posicao === 'number' && isFinite(j.posicao) ? j.posicao : null; j.etapa = tx(j.etapa); j.etapasFeitas = ar(j.etapasFeitas).map(tx); return j;
@@ -1625,10 +1649,12 @@ async function minDesfazer(id, fone) {
   if (j && j.ok) delete d.ctd[fone]; else d.ctd[fone] = { fase: 'ok', msg: j && j.erro === 'marcado_por_outro_lead' ? 'Esse número foi marcado como contador em outro lead; não desfaço por aqui.' : (minMsg(j) || 'Não consegui desfazer agora. Tente de novo.'), erroDesf: true };
   minAtualizaTela(id);
 }
-var MIN_ETAPAS = [['conferindo', 'Conferindo o que já temos'], ['receita', 'Receita e sócios'], ['maps', 'Google Maps'], ['fotos', 'Fotos da fachada'], ['guias', 'Guias e listas'], ['web', 'Busca na web'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['socios', 'Outras empresas dos sócios'], ['pronto', 'Pronto']];   // mesma ordem do servidor (minerar_pedido.js)
+var MIN_ETAPAS = [['conferindo', 'Conferindo o que já temos'], ['cnpja', 'Ficha na Receita'], ['receita', 'Receita e sócios'], ['maps', 'Google Maps'], ['fotos', 'Fotos da fachada'], ['guias', 'Guias e listas'], ['web', 'Busca na web'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['cnpjadono', 'Outras empresas do dono'], ['socios', 'Outras empresas dos sócios'], ['pronto', 'Pronto']];   // mesma ordem do servidor (minerar_pedido.js)
+var MIN_ETAPAS_OPC = { cnpja: 1, cnpjadono: 1 };
 function minProgresso(id) { // etapas que acendem conforme o servidor avança; sem `etapa` do servidor, barra por tempo (estimada, até 90% em ~2 min)
   var d = minD(id); var r = d.resp || {}; var final = !minEmAndamento(id) && d.fimAte > Date.now(); var tem = !!(r.etapa && d.estado !== 'fila' || (r.etapasFeitas && r.etapasFeitas.length)); var idx, pct;
-  var ets = MIN_ETAPAS.slice();
+  var vistas = {}; (r.etapasFeitas || []).forEach(function (f) { vistas[f] = 1; }); if (r.etapa) vistas[r.etapa] = 1;
+  var ets = MIN_ETAPAS.filter(function (e) { return !MIN_ETAPAS_OPC[e[0]] || vistas[e[0]]; });   // 15/12: as etapas do CNPJá só aparecem quando o servidor passou por elas (sem a fonte ligada a lista fica como sempre)
   if (final) { idx = ets.length - 1; pct = 100; }
   else if (d.estado === 'fila' && !d.pedindo && r.posicao == null && !tem) { idx = -1; pct = 0; }
   else if (tem) { var feitas = r.etapasFeitas || []; var ia = -1; ets.forEach(function (e, i) { if (e[0] === r.etapa) ia = i; }); if (ia < 0) { feitas.forEach(function (f) { ets.forEach(function (e, i) { if (e[0] === f && i + 1 > ia) ia = Math.min(i + 1, ets.length - 2); }); }); } idx = ia < 0 ? 0 : ia; pct = Math.min(90, Math.round((idx + 0.5) / (ets.length - 1) * 90)); if (r.etapa === 'pronto') pct = 95; var set = {}; feitas.forEach(function (f) { set[f] = 1; }); r._feitas = set; }
@@ -1650,13 +1676,22 @@ function minCopiaBtn(fone, alvo) { // 'Copiar' do número achado: só dígitos c
   var b = el('button', 'sec mincopiar', 'Copiar'); b.type = 'button'; b.setAttribute('data-min', 'copiar'); b.setAttribute('data-fone', dg); b.title = 'Copiar o número (só dígitos, com 55)'; b.setAttribute('aria-label', 'Copiar telefone ' + minFone(fone));
   b.onclick = function (ev) { if (ev) ev.stopPropagation(); copiarTexto(dg, b, alvo, { ok: 'Copiado ✓', falha: 'Selecione e copie', ms: 2000 }); }; return b;
 }
-function minLinhaContato(id, c, d) {
-  var li = el('div', 'mincont'); var conf = /^(alta|media|baixa)$/.test(c.confianca) ? c.confianca : 'baixa';
-  var topo = el('div', 'mintopo'); var nf = el('strong', 'minfone', minFone(c.fone)); topo.appendChild(nf); var cp = minCopiaBtn(c.fone, nf); if (cp) topo.appendChild(cp);
+function minChip(cls, tx, dica) { var x = el('span', 'minchip ' + cls, tx); if (dica) x.title = dica; return x; }
+function minLinhaContato(id, c, d, r) {
+  r = r || {}; var melhor = !!(r.melhor && r.melhor.fone === c.fone); var pq = r.porque && typeof r.porque === 'object' && typeof r.porque[c.fone] === 'string' ? r.porque[c.fone] : '';
+  var li = el('div', 'mincont' + (melhor ? ' minmelhor' : '')); var conf = /^(alta|media|baixa)$/.test(c.confianca) ? c.confianca : 'baixa'; li.setAttribute('data-min-fone', String(c.fone));
+  if (melhor) li.appendChild(el('div', 'minmelhor-rot', 'Melhor número para tentar agora'));
+  var topo = el('div', 'mintopo'); var nf = el('strong', 'minfone', minFone(c.fone)); topo.appendChild(nf);
+  if (c.tipo) topo.appendChild(el('span', 'mintipo' + (c.tipo === 'whatsapp' ? ' wa' : ''), c.tipo === 'whatsapp' ? 'WhatsApp' : c.tipo === 'fixo' ? 'telefone fixo' : 'celular'));
+  topo.appendChild(minChip('novo', 'NOVO', 'Este número não estava no cadastro do lead'));
   topo.appendChild(el('span', 'minsel ' + conf, 'confiança ' + (conf === 'media' ? 'média' : conf)));
-  if (c.tipo) topo.appendChild(el('span', 'mintipo', c.tipo === 'whatsapp' ? 'WhatsApp' : c.tipo === 'fixo' ? 'telefone fixo' : 'celular'));
-  if (c.tipo === 'whatsapp') { var a = el('a', 'minwa', 'Abrir no WhatsApp'); var dg = soDigitos(c.fone); a.href = 'https://wa.me/' + (dg.length <= 11 ? '55' + dg : dg); a.target = '_blank'; a.rel = 'noopener'; topo.appendChild(a); }
-  li.appendChild(topo);
+  if (c.contadorProvavel) topo.appendChild(minChip('alerta', 'provável contador', 'O cadastro na Receita foi feito por um escritório de contabilidade'));
+  else if (c.dono) topo.appendChild(minChip('dono', 'pode ser do dono', 'Celular no cadastro de outra empresa do mesmo dono'));
+  var bts = el('span', 'minbts'); var cp = minCopiaBtn(c.fone, nf); if (cp) bts.appendChild(cp); var dg = soDigitos(c.fone); var dg55 = dg.length <= 11 ? '55' + dg : dg;
+  if (c.tipo === 'whatsapp') { var a = el('a', 'minwa', 'Abrir no WhatsApp'); a.href = 'https://wa.me/' + dg55; a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('data-min', 'wa'); bts.appendChild(a); }
+  var lg = el('a', 'minligar', 'Ligar'); lg.href = 'tel:+' + dg55; lg.setAttribute('data-min', 'ligar'); lg.setAttribute('aria-label', 'Ligar para ' + minFone(c.fone)); bts.appendChild(lg);
+  topo.appendChild(bts); li.appendChild(topo);
+  if (pq) li.appendChild(el('div', 'minporque', String(pq)));
   var q = []; if (c.de) q.push('de: ' + c.de); if (c.fontes && c.fontes.length) q.push('achei em: ' + c.fontes.join(', ')); if (q.length) li.appendChild(el('div', 'sub minde', q.join(' · ')));
   var u = d.usar[c.fone]; var ct = d.ctd[c.fone]; var ac = el('div', 'minacoes');
   if (u && u.fase === 'ok') { ac.appendChild(el('span', 'minok', 'Gravado no sistema ✓')); if (u.restaurado) ac.appendChild(el('span', 'minmarca', '(recoloquei um telefone que tinha sumido do cadastro)')); }
@@ -1671,8 +1706,29 @@ function minLinhaContato(id, c, d) {
 }
 function minContatos(id, box, d, r) { // lista dos contatos (também enquanto ainda confere outra fonte)
   var cs = (r.contatos || []).filter(function (c) { return c && c.fone && !(d.ctd[c.fone] && (d.ctd[c.fone].fase === 'ok' || d.ctd[c.fone].fase === 'desf')); });
-  cs.forEach(function (c) { box.appendChild(minLinhaContato(id, c, d)); }); return cs.length;
+  var mf = r.melhor && r.melhor.fone; if (mf) cs = cs.filter(function (c) { return c.fone === mf; }).concat(cs.filter(function (c) { return c.fone !== mf; }));   // 15/12: o melhor número SEMPRE primeiro
+  cs.forEach(function (c) { box.appendChild(minLinhaContato(id, c, d, r)); }); return cs.length;
 }
+function minOficial(o) { // 15/12: ficha oficial da loja (Receita Federal pelo CNPJá): situação, MEI de hoje, dono e as outras empresas do mesmo dono. Sem e-mail e sem capital social, de propósito.
+  if (!o || typeof o !== 'object') return null; var bx = el('div', 'minof'); bx.setAttribute('data-min', 'oficial'); var txt = function (v) { return typeof v === 'string' ? v : ''; };
+  var cab = el('div', 'minof-cab'); cab.appendChild(el('strong', 'minof-tit', 'Na Receita Federal'));
+  if (o.cnpjInvalido || o.naoExiste) { bx.appendChild(cab); (Array.isArray(o.avisos) ? o.avisos : []).forEach(function (a) { if (txt(a)) bx.appendChild(el('p', 'minaviso-box', a)); }); return bx; }
+  if (txt(o.situacao)) cab.appendChild(minChip(o.ativa === true ? 'ok' : 'ruim', (o.ativa === true ? 'Empresa ' : 'Empresa ') + o.situacao.toLowerCase() + (o.ativa !== true && txt(o.situacaoDesde) ? ' desde ' + dataBR(o.situacaoDesde, true) : '')));
+  if (o.mei === true) cab.appendChild(minChip('alerta', 'É MEI hoje' + (txt(o.meiDesde) ? ' (desde ' + dataBR(o.meiDesde, true) + ')' : ''))); else if (o.mei === false) cab.appendChild(minChip('neutro', 'Não é MEI'));
+  var en = o.endereco && typeof o.endereco === 'object' ? o.endereco : {}; var onde = [txt(en.cidade), txt(en.uf)].filter(Boolean).join('/'); if (onde) cab.appendChild(minChip('neutro', onde));
+  bx.appendChild(cab);
+  if (o.ativa === false) bx.appendChild(el('p', 'minaviso-box', 'Atenção: na Receita esta empresa não está ativa. Confirme se a loja ainda funciona antes de insistir.'));
+  var socs = (Array.isArray(o.socios) ? o.socios : []).filter(function (x) { return x && txt(x.nome); });
+  if (socs.length) { var ps = el('div', 'minof-l'); ps.appendChild(el('span', 'minof-r', socs.length === 1 ? 'Dono' : 'Donos')); ps.appendChild(el('span', 'minof-v', socs.map(function (x) { return x.nome + (txt(x.papel) ? ' (' + x.papel.toLowerCase() + ')' : '') + (x.outras > 0 ? ', com mais ' + x.outras + (x.outras === 1 ? ' empresa' : ' empresas') : ''); }).join(' · '))); bx.appendChild(ps); }
+  var ljs = (Array.isArray(o.lojas) ? o.lojas : []).filter(function (x) { return x && (txt(x.nome) || txt(x.razao)); });
+  if (ljs.length) { var pl = el('div', 'minof-l'); pl.appendChild(el('span', 'minof-r', 'Mesmo dono')); var ul = el('div', 'minof-v minof-lojas');
+    ljs.forEach(function (x) { var l = el('div', 'minof-loja'); l.appendChild(el('strong', null, txt(x.nome) || x.razao)); var lo = [txt(x.cidade), txt(x.uf)].filter(Boolean).join('/'); if (lo) l.appendChild(el('span', 'sub', lo)); l.appendChild(minChip(x.ativa === true ? 'ok' : 'ruim', x.ativa === true ? 'ativa' : (txt(x.situacao) || 'inativa').toLowerCase())); if (x.mesmoRamo) l.appendChild(minChip('dono', 'mesmo ramo')); else if (txt(x.ramo)) l.appendChild(minChip('neutro', x.ramo)); if (txt(x.socio)) l.appendChild(el('span', 'sub', x.vinculo === 'filial' ? 'outra loja da mesma empresa' : 'de ' + x.socio)); ul.appendChild(l); });
+    pl.appendChild(ul); bx.appendChild(pl); }
+  (Array.isArray(o.avisos) ? o.avisos : []).forEach(function (a) { if (txt(a)) bx.appendChild(el('p', 'sub minof-aviso', a)); });
+  bx.appendChild(el('p', 'sub minof-fonte', 'De onde veio: cadastro da Receita Federal (CNPJá)' + (txt(o.atualizado) ? ', atualizado em ' + o.atualizado : '') + (txt(o.meiFonte) && o.mei != null ? ' · MEI: ' + o.meiFonte : '') + '.'));
+  return bx;
+}
+function minPoeOficial(box, r) { var o = minOficial(r && r.oficial); if (o) box.appendChild(o); }
 function minDesfazLinhas(id, box, d) { // "Marcado como contador · Desfazer"
   Object.keys(d.ctd).forEach(function (f) { var c = d.ctd[f]; if (c.fase !== 'ok' && c.fase !== 'desf') return; var li = el('div', 'mincontado'); li.appendChild(el('span', 'minmarca', 'Marcado como contador: ' + minFone(f) + ' · ')); if (c.fase === 'desf') li.appendChild(el('span', 'minmarca andando', 'Desfazendo…')); else { var b = el('button', 'link', 'Desfazer'); b.type = 'button'; b.setAttribute('data-min', 'desfazer'); b.onclick = function () { minDesfazer(id, f); }; li.appendChild(b); } if (c.erroDesf && c.msg) li.appendChild(el('span', 'minerro', ' ' + c.msg)); box.appendChild(li); });
 }
@@ -1701,7 +1757,7 @@ function minBloco(id, box) { // conteúdo do bloco da ficha
     var p0 = el('p', 'minandando', minEmAndamento(id) ? (pos ? 'Na fila, posição ' + pos : r.motivo && r.mensagem ? r.mensagem : 'Minerando… a Bia te responde no WhatsApp em 1 a 3 minutos') : 'Pronto'); p0.setAttribute('role', 'status'); box.appendChild(p0); var pb = el('div', 'minprog'); pb.id = 'minProg'; minDesenhaProg(id, pb); box.appendChild(pb); if (minEmAndamento(id)) minTick(id);
     if (!minEmAndamento(id)) return;
     if (d.demora) { var dm = el('p', 'sub', 'Está demorando mais que o normal. A Bia ainda te avisa no WhatsApp. '); var cf = el('button', 'sec', 'Conferir agora'); cf.type = 'button'; cf.setAttribute('data-min', 'conferir'); cf.onclick = function () { d.demora = false; d.ini = Date.now(); minLer(id); }; dm.appendChild(cf); box.appendChild(dm); }
-    minDesfazLinhas(id, box, d); var n = minContatos(id, box, d, r); if (n) box.appendChild(el('p', 'sub minainda', 'Ainda conferindo uma fonte…')); return;
+    minDesfazLinhas(id, box, d); var n = minContatos(id, box, d, r); if (n) box.appendChild(el('p', 'sub minainda', 'Ainda conferindo uma fonte…')); minPoeOficial(box, r); return;
   }
   if (pendente) { var pp = el('p', 'minandando', 'Gravando… conferindo' + (uPend && uPend.msg ? '. ' + uPend.msg : '')); pp.setAttribute('role', 'status'); box.appendChild(pp); }
   if (r.usarErro && !Object.keys(d.usar).some(function (f) { return d.usar[f].fase === 'erro'; }) && !r.usado) { box.appendChild(el('p', 'minerro', r.usarErro)); var fz = d.ultimoUsar || ((r.contatos || [])[0] || {}).fone; if (fz) { var bt = el('button', null, 'Tentar de novo'); bt.type = 'button'; bt.setAttribute('data-min', 'gravar'); bt.onclick = function () { minUsar(id, fz); }; box.appendChild(bt); } }
@@ -1721,11 +1777,11 @@ function minBloco(id, box) { // conteúdo do bloco da ficha
     if (!n2) box.appendChild(el('p', 'sub minnada', 'Nenhum contato novo para mostrar' + (quando ? ' · minerado em ' + quando : '') + '.'));
     if (n2 && (quando || proc)) box.appendChild(el('p', 'sub', [quando ? 'Minerado em ' + quando : '', proc ? 'procurei em: ' + proc : ''].filter(Boolean).join(' · ')));
   }
-  if (r.socios && r.socios.length) box.appendChild(el('p', 'sub', (r.socios.length === 1 ? 'Sócio: ' : 'Sócios: ') + r.socios.join(', ')));
-  if (r.jaTinhamos && r.jaTinhamos.length) { var jt = el('p', 'sub minjatinha', 'Você já tinha: '); r.jaTinhamos.forEach(function (f, i) { var sp = el('span', 'minfone2', minFone(f)); if (i) jt.appendChild(document.createTextNode(', ')); jt.appendChild(sp); var cj = minCopiaBtn(f, sp); if (cj) jt.appendChild(cj); }); box.appendChild(jt); }
+  if (r.jaTinhamos && r.jaTinhamos.length) { var jt = el('div', 'minjatinha'); r.jaTinhamos.forEach(function (f, i) { var lj = el('div', 'minja'); lj.appendChild(el('span', 'sub minjatinha-rot' + (i ? ' minja-vazio' : ''), 'Você já tinha: ')); var sp = el('span', 'minfone2', minFone(f)); lj.appendChild(sp); lj.appendChild(minChip('neutro', 'já estava no cadastro', 'Este número já está no cadastro do lead: não é novo')); var cj = minCopiaBtn(f, sp); if (cj) lj.appendChild(cj); jt.appendChild(lj); }); box.appendChild(jt); }   // 15/12 (Robert #6276): deixar claro o que é NOVO e o que já estava no cadastro
+  if (r.oficial) minPoeOficial(box, r); else if (r.socios && r.socios.length) box.appendChild(el('p', 'sub', (r.socios.length === 1 ? 'Sócio: ' : 'Sócios: ') + r.socios.join(', ')));
   var ds = (r.descartados || []).filter(function (x) { return x && x.fone; });
   Object.keys(d.ctd).forEach(function (k) { if (d.ctd[k].fase === 'ok' && !ds.some(function (x) { return x.fone === k; })) ds.push({ fone: k, motivo: 'você marcou como contador' }); });
-  if (ds.length) { var dt = el('details', 'mindesc'); dt.appendChild(el('summary', 'sub', 'Números descartados (' + ds.length + ')')); ds.forEach(function (x) { var dv = el('div', 'sub mindescl'); var sp = el('span', 'minfone2', minFone(x.fone)); dv.appendChild(sp); var cd = minCopiaBtn(x.fone, sp); if (cd) dv.appendChild(cd); if (x.motivo) dv.appendChild(document.createTextNode(' · ' + x.motivo)); dt.appendChild(dv); }); box.appendChild(dt); }
+  if (ds.length) { var dt = el('details', 'mindesc'); dt.open = true; dt.appendChild(el('summary', 'sub', 'Números descartados (' + ds.length + ')')); /* 15/12 (Robert #6279): aberto por padrão, nenhum telefone fica escondido */ ds.forEach(function (x) { var dv = el('div', 'sub mindescl'); var sp = el('span', 'minfone2', minFone(x.fone)); dv.appendChild(sp); var cd = minCopiaBtn(x.fone, sp); if (cd) dv.appendChild(cd); if (x.motivo) dv.appendChild(document.createTextNode(' · ' + x.motivo)); dt.appendChild(dv); }); box.appendChild(dt); }
 }
 function minIndispBox(id) { // a descoberta do modo falhou: aviso discreto com 'Tentar de novo' (nunca some sem dizer)
   var box = el('div', 'secao minbloco'); box.id = 'minBloco'; box.setAttribute('data-fk', 'minerar'); box.setAttribute('data-min-deal', String(id)); box.setAttribute('data-min', 'indisponivel');
@@ -1753,7 +1809,7 @@ function minFalhou(nome, e, aoFalhar, a) { try { logFalha('min: ' + nome, e); } 
 function minErroBox(box) { try { box.textContent = ''; box.appendChild(el('p', 'minerro', 'Não consegui mostrar a mineração agora. Se continuar, recarregue a página.')); } catch (e) { /* ok */ } }
 (function () { // cada função do Minerar passa a rodar dentro do seu próprio try/catch (as chamadas internas usam estes nomes)
   var vazio = function () { return ''; }; var tela = function (id) { try { minAtualizaTela(id); } catch (e) { /* ok */ } };
-  minGuardaEm = minTry('minGuardaEm', minGuardaEm); minDesliga = minTry('minDesliga', minDesliga); minDescobre = minTry('minDescobre', minDescobre); minMostraTudo = minTry('minMostraTudo', minMostraTudo); minContatos = minTry('minContatos', minContatos); minDesfazLinhas = minTry('minDesfazLinhas', minDesfazLinhas); minReconcilia = minTry('minReconcilia', minReconcilia); minParaTodos = minTry('minParaTodos', minParaTodos); minInjeta = minTry('minInjeta', minInjeta); minAplica = minTry('minAplica', minAplica); minAgenda = minTry('minAgenda', minAgenda); minTick = minTry('minTick', minTick); minDesenhaProg = minTry('minDesenhaProg', minDesenhaProg);
+  minGuardaEm = minTry('minGuardaEm', minGuardaEm); minDesliga = minTry('minDesliga', minDesliga); minDescobre = minTry('minDescobre', minDescobre); minMostraTudo = minTry('minMostraTudo', minMostraTudo); minContatos = minTry('minContatos', minContatos); minPoeOficial = minTry('minPoeOficial', minPoeOficial); minDesfazLinhas = minTry('minDesfazLinhas', minDesfazLinhas); minReconcilia = minTry('minReconcilia', minReconcilia); minParaTodos = minTry('minParaTodos', minParaTodos); minInjeta = minTry('minInjeta', minInjeta); minAplica = minTry('minAplica', minAplica); minAgenda = minTry('minAgenda', minAgenda); minTick = minTry('minTick', minTick); minDesenhaProg = minTry('minDesenhaProg', minDesenhaProg);
   minData = minTry('minData', minData, vazio); minFone = minTry('minFone', minFone, vazio);
   minLer = minTry('minLer', minLer, function (a) { var d = minD(a[0]); d.lendo = false; d.lido = true; d.leituraFalhou = true; tela(a[0]); });
   minPedir = minTry('minPedir', minPedir, function (a) { var d = minD(a[0]); d.pedindo = false; d.estado = ''; d.msg = 'Não consegui pedir a mineração agora. Tente de novo.'; tela(a[0]); });
@@ -2978,22 +3034,22 @@ function renderLead() {
   if (lead.funil === 'closer' && String(lead.observacaoSdr || '').trim()) { var ob = el('div', 'secao obs-sdr-closer'); ob.setAttribute('data-fk', 'obs-sdr-closer'); ob.appendChild(el('h3', null, 'Observação do SDR (vai para o representante)')); ob.appendChild(el('p', null, String(lead.observacaoSdr).trim())); corpo.appendChild(ob); }
   if (lead.repasse) { var bra = blocoRepasseAna(lead.repasse); if (bra) corpo.appendChild(bra); }   // 20/11 (Robert #3789): repasse da Ana em destaque no topo
   // 1) pessoas e telefones (o que o SDR mais usa)
-  var s4 = el('div', 'secao'); s4.appendChild(el('h3', null, 'Pessoas e telefones'));
+  var s4 = el('div', 'secao'); s4.appendChild(el('h3', null, 'Pessoas e telefones')); var barra = el('div', 'barra-contato'); barra.setAttribute('data-fk', 'barra-contato');   // 15/12 (Robert #6279): uma barra só para as ações do cadastro (antes: botões empilhados)
   if (!(lead.pessoas || []).length) s4.appendChild(el('p', 'sub', 'Nenhuma pessoa cadastrada.'));
   (lead.pessoas || []).forEach(function (p) {
     var bx = el('div', 'pessoa'); bx.appendChild(el('div', 'emp', (p.nome || 'Sem nome') + (p.principal ? ' (principal)' : ''))); if (p.cargo) bx.appendChild(el('div', 'sub', p.cargo)); if (p.email) bx.appendChild(el('div', 'sub', p.email));
-    // 17/11 (Robert #2647): o número PRINCIPAL aparece sozinho em destaque (1 linha); os demais números da pessoa ficam recolhidos em "Outros números" (a lista não cresce na tela a cada troca)
+    // 17/11 (Robert #2647): o número PRINCIPAL aparece em destaque (1 linha). 15/12 (Robert #6279, "cuidado ao ocultar coisas"): os demais números ficam logo abaixo, SEMPRE visíveis (antes ficavam recolhidos)
     var tels = (p.telefones || []).slice(); var ip = -1; tels.forEach(function (t, i) { if (ip < 0 && p.whatsappPrincipal && String(t.e164 || '').replace(/\D/g, '').slice(-9) === String(p.whatsappPrincipal).slice(-9)) ip = i; }); if (ip < 0 && tels.length) ip = 0;
     if (ip > 0) tels.unshift(tels.splice(ip, 1)[0]);
-    tels.slice(0, 1).forEach(function (t) { var l = foneLinha(t.e164 || t.bonito, 'pessoa-tel pessoa-tel-principal', t.whatsapp, t.bonito, true); if (l) { l.setAttribute('data-fk', 'tel-principal'); l.insertBefore(el('span', 'sub', p.principal ? 'Contato principal' : 'Principal'), l.firstChild); if (t.tipo) l.appendChild(el('span', 'sub', t.tipo)); l.firstChild.style.cssText = 'font-weight:700;margin-right:6px'; l.querySelector('a.wa').style.fontWeight = '700'; bx.appendChild(l); } });
-    if (tels.length > 1) { var dt = el('details', 'outros-fones'); dt.setAttribute('data-fk', 'outros-fones'); dt.appendChild(el('summary', 'sub', 'Outros números (' + (tels.length - 1) + ')')); tels.slice(1).forEach(function (t) { var l = foneLinha(t.e164 || t.bonito, 'pessoa-tel', t.whatsapp, t.bonito, true); if (l) { if (t.tipo) l.appendChild(el('span', 'sub', t.tipo)); dt.appendChild(l); } }); bx.appendChild(dt); }
+    tels.slice(0, 1).forEach(function (t) { var l = foneLinha(t.e164 || t.bonito, 'pessoa-tel pessoa-tel-principal', t.whatsapp, t.bonito, true); if (l) { l.setAttribute('data-fk', 'tel-principal'); l.insertBefore(el('span', 'sub', p.principal ? 'Contato principal' : 'Principal'), l.firstChild); foneSelo(l, t); l.firstChild.style.cssText = 'font-weight:700;margin-right:6px'; l.querySelector('a.wa').style.fontWeight = '700'; bx.appendChild(l); } });
+    if (tels.length > 1) { var dt = el('div', 'outros-fones'); dt.setAttribute('data-fk', 'outros-fones'); dt.appendChild(el('div', 'sub outros-fones-rot', 'Outros números (' + (tels.length - 1) + ')')); tels.slice(1).forEach(function (t) { var l = foneLinha(t.e164 || t.bonito, 'pessoa-tel', t.whatsapp, t.bonito, true); if (l) { foneSelo(l, t); dt.appendChild(l); } }); bx.appendChild(dt); }   // 15/12 (Robert #6279): telefone NUNCA fica escondido; todos os números aparecem, cada um com o seu selo
     if (!tels.length) bx.appendChild(el('div', 'sub', 'Sem telefone.'));
-    if (p.principal && ac.campos) { var bt = el('button', 'sec trocar-contato', 'Trocar contato / telefone'); bt.type = 'button'; bt.setAttribute('data-fk', 'trocar-contato'); bt.title = 'Use quando você está falando com o decisor e o cadastro tem o telefone da loja'; bt.onclick = function () { trocarContato(L, p); }; bx.appendChild(bt); }
+    if (p.principal && ac.campos) { var bt = el('button', 'sec trocar-contato', 'Trocar contato / telefone'); bt.type = 'button'; bt.setAttribute('data-fk', 'trocar-contato'); bt.title = 'Use quando você está falando com o decisor e o cadastro tem o telefone da loja'; bt.onclick = function () { trocarContato(L, p); }; barra.appendChild(bt); }
     if (!p.principal && ac.campos && ac.contatos !== false) { var br = el('button', 'lixo-contato', ''); br.type = 'button'; br.setAttribute('data-fk', 'retirar-contato'); br.setAttribute('aria-label', 'Retirar o contato ' + (p.nome || 'sem nome')); br.title = 'Retirar este contato'; br.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>'; br.onclick = function () { retirarContato(L, p); }; bx.appendChild(br); }   // lixeirinha (Robert 11/11); o contato principal fica sempre: o negócio nunca fica sem contato
     if (p.principal && ac.campos && ac.contatos !== false) { var bp = el('button', 'lixo-contato lixo-principal', ''); bp.type = 'button'; bp.setAttribute('data-fk', 'retirar-principal'); bp.setAttribute('aria-label', 'Retirar o contato principal ' + (p.nome || 'sem nome')); bp.title = 'Este é o contato principal'; bp.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg>'; bp.onclick = function () { explicarPrincipal(L, p); }; bx.appendChild(bp); }   // 12/11 (Robert): a lixeira aparece em TODO contato; no principal ela explica e leva ao "Trocar contato" (o Agendor não deixa tirar o principal)
     if (p.principal && ac.campos && ac.contatos !== false && (lead.pessoas || []).length > 1) bx.appendChild(el('div', 'sub dica-principal', 'Contato principal: não pode ser retirado (o negócio sempre fica com ao menos 1 contato).'));
     s4.appendChild(bx);
-  }); if (ac.campos && ac.contatos !== false) { var ba = el('button', 'sec trocar-contato', '+ Adicionar contato'); ba.type = 'button'; ba.setAttribute('data-fk', 'adicionar-contato'); ba.onclick = function () { adicionarContato(L, s4, ba); }; s4.appendChild(ba); } if (ac.campos && ac.contatos !== false) { var lc = el('div', 'linha-cnpj'); var cj = (lead.empresa || {}).cnpj; lc.appendChild(el('span', 'sub', cj ? 'CNPJ ' + fmtCnpj(cj) : 'Sem CNPJ cadastrado')); var bc = el('button', 'sec trocar-contato', cj ? 'Trocar CNPJ' : 'Adicionar CNPJ'); bc.type = 'button'; bc.setAttribute('data-fk', 'trocar-cnpj'); bc.onclick = function () { trocarCnpj(L); }; lc.appendChild(bc); lc.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px'; s4.appendChild(lc); } corpo.appendChild(s4);
+  }); if (ac.campos && ac.contatos !== false) { var ba = el('button', 'sec trocar-contato', '+ Adicionar contato'); ba.type = 'button'; ba.setAttribute('data-fk', 'adicionar-contato'); ba.onclick = function () { adicionarContato(L, s4, ba); }; barra.appendChild(ba); } if (ac.campos && ac.contatos !== false) { var lc = el('div', 'linha-cnpj'); var cj = (lead.empresa || {}).cnpj; lc.appendChild(el('span', 'sub', cj ? 'CNPJ ' + fmtCnpj(cj) : 'Sem CNPJ cadastrado')); var bc = el('button', 'sec trocar-contato', cj ? 'Trocar CNPJ' : 'Adicionar CNPJ'); bc.type = 'button'; bc.setAttribute('data-fk', 'trocar-cnpj'); bc.onclick = function () { trocarCnpj(L); }; lc.appendChild(bc); barra.appendChild(lc); } if (barra.firstChild) s4.appendChild(barra); corpo.appendChild(s4);
   var smin = null; try { smin = minSecao(L); } catch (eMs) { logFalha('min: bloco da ficha', eMs); } if (smin) corpo.appendChild(smin); // 10/12: Minerar + Contatos achados
   var pxa = proximaAcaoEl(L); if (pxa) corpo.appendChild(pxa);
   var ob = secaoOrigem(L); if (ob) corpo.appendChild(ob);

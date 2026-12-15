@@ -641,7 +641,9 @@ for (const modo of ["clipboard", "fallback", "tudo_falha"]) {
     if (modo === "clipboard") {
       await pg.locator("#minBloco .minjatinha button[data-min=copiar]").click(); await pausa(60);
       t("C6 'Você já tinha' copia 5562999991111", (await pg.evaluate(() => window.__copiado)).pop() === "5562999991111");
-      await pg.locator("#minBloco details.mindesc > summary").click(); await pg.locator("#minBloco .mindescl button[data-min=copiar]").click(); await pausa(60);
+      // REGRA MUDOU em 15/12/2026 (Robert #6279, "cuidado ao ocultar coisas"): a lista de descartados já vem ABERTA; antes o teste precisava clicar no título para abrir.
+      t("C1c (regra de 15/12) 'Números descartados' já vem aberto: nenhum telefone escondido", await pg.locator("#minBloco details.mindesc").evaluate((x) => x.open === true));
+      await pg.locator("#minBloco .mindescl button[data-min=copiar]").click(); await pausa(60);
       t("C7 descartado copia 556232220000", (await pg.evaluate(() => window.__copiado)).pop() === "556232220000");
       t("C8 copiar não grava nem marca contador (nenhum POST de usar/contador)", mn.usarPosts.length === 0 && mn.contPosts.length === 0, [mn.usarPosts, mn.contPosts]);
       await pg.setViewportSize({ width: 360, height: 740 }); await pausa(120);
