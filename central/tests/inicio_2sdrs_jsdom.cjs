@@ -120,10 +120,10 @@ const q = (B, s) => B.d.querySelector(s), qa = (B, s) => [...B.d.querySelectorAl
   // 8. correções do auditor (07/12)
   { const B = await boot("robert"); const l = q(B, "[data-bloco='leads']").textContent;
     ok(/Felipe \(SDR\) 2/.test(l) && /Washington 3/.test(l) && !/Felipe Cassiano/.test(l), "leads: SDR rotulado '(SDR)', fora da lista de representantes | " + l.replace(/\s+/g, " "));
-    ok(/200 conversas mais recentes/.test(q(B, "[data-bloco='paradas']").textContent), "parados: diz que o cruzamento usa as 200 conversas mais recentes");
+    ok(!/200 conversas/.test(q(B, "[data-bloco='paradas']").textContent), "parados (regra 14/12): com menos de 200 conversas NÃO repete frase técnica");
     ok(qa(B, "#conteudo button").filter((b) => b.textContent.trim() === "Atualizar").length === 1, "robert: um só 'Atualizar' no conteúdo do Início | " + qa(B, "#conteudo button").map((b) => b.textContent.trim()).join(","));
     ok(/body\.aba-inicio #btnAtualizar\{display:none\}/.test(html), "Início esconde o Atualizar do cabeçalho (no celular não quebra linha)"); }
-  { const B = await boot("robert", { agConversas: 200 }); ok(/Parcial: o cruzamento usa só as 200/.test(q(B, "[data-bloco='paradas']").textContent), "parados: 200 conversas carregadas = marca 'Parcial'"); }
+  { const B = await boot("robert", { agConversas: 200 }); ok(/Pode haver mais: conferi só as 200 conversas mais recentes/.test(q(B, "[data-bloco='paradas']").textContent), "parados (regra 14/12): 200 conversas carregadas = avisa em palavras simples que pode haver mais"); }
   for (const slug of ["felipe", "paulo"]) { const B = await boot("sdr", { slug }); ok(B.titulo() === "Sua mesa" && !/atalhos de tudo|Início e atalhos/.test(B.d.getElementById("subtitulo").textContent + B.titulo()), "sdr/" + slug + ": título 'Sua mesa' | " + B.titulo()); ok(B.d.body.classList.contains("papel-sdr"), "sdr/" + slug + ": classe papel-sdr (esconde faixa técnica e ponto 'sem dados')"); ok(qa(B, "#conteudo button").filter((b) => b.textContent.trim() === "Atualizar").length === 1, "sdr/" + slug + ": um só Atualizar"); }
   ok(/body\.papel-sdr \.strip,body\.papel-sdr \.top \.live\{display:none\}/.test(html), "css: SDR sem faixa de latência do worker nem ponto 'sem dados'");
   console.log(`inicio_2sdrs_jsdom: ${n} verificações; falhas: ${falhas.length}`); falhas.forEach((f) => console.log(" - " + f)); process.exit(falhas.length ? 1 : 0);
