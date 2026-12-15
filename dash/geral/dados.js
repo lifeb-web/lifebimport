@@ -51,18 +51,18 @@ async function _fetchViaStaticBridge_(table, query) {
 
 function _retryWaits_() { return (typeof window !== 'undefined' && window.__DASH_RETRY_MS__) || [1000, 2500, 6000]; }
 
-async function _fetchRestAll_(table, query) {
+// 15/12 (velocidade): a ponte responde 206 a qualquer pedido com `Range`, e o Cloudflare NÃO comprime 206 (deals: 2,2 MB em
+// 4-5 pedidos). Sem `Range` a mesma tabela vem em UM pedido com brotli (~167 KB). Regra de segurança (nunca mostrar dado
+// parcial): em paralelo vai uma sonda barata (`Range: 0-0` + count=exact, mesma query) que devolve o TOTAL real; se a
+// resposta inteira tiver MENOS linhas que o total, ou a sonda falhar, cai na paginação antiga (que confere o total sozinha).
+const _REST_HDR_ = () => ({ apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY });
+async function _fetchRestPaged_(table, query) {
   const PAGE = 1000;
   let all = [];
   let from = 0;
   while (true) {
     const res = await fetch(SUPABASE_URL + '/rest/v1/' + table + '?' + query, {
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
-        Range: from + '-' + (from + PAGE - 1),
-        Prefer: 'count=exact'
-      }
+      headers: Object.assign(_REST_HDR_(), { Range: from + '-' + (from + PAGE - 1), Prefer: 'count=exact' })
     });
     if (!res.ok) { const er = new Error('Supabase HTTP ' + res.status + ' (' + table + ')'); er.status = res.status; throw er; }
     const chunk = await res.json();
@@ -73,6 +73,29 @@ async function _fetchRestAll_(table, query) {
     from += PAGE;
   }
   return all;
+}
+async function _restTotal_(table, query) {
+  const res = await fetch(SUPABASE_URL + '/rest/v1/' + table + '?' + query, { headers: Object.assign(_REST_HDR_(), { Range: '0-0', Prefer: 'count=exact' }) });
+  if (!res.ok) { const er = new Error('Supabase HTTP ' + res.status + ' (' + table + ')'); er.status = res.status; throw er; }
+  const cr = res.headers.get('content-range');
+  const total = (cr && cr.indexOf('/') !== -1) ? parseInt(cr.split('/')[1], 10) : NaN;
+  if (!isFinite(total)) throw new Error('sem total (' + table + ')');
+  return total;
+}
+async function _fetchRestAll_(table, query) {
+  if (typeof window !== 'undefined' && window.__DASH_SEM_RANGE_OFF__) return _fetchRestPaged_(table, query);
+  const [res, total] = await Promise.all([
+    fetch(SUPABASE_URL + '/rest/v1/' + table + '?' + query, { headers: _REST_HDR_() }),
+    _restTotal_(table, query).catch(function (e) { if (e && e.status && e.status >= 500) throw e; return null; })
+  ]);
+  if (!res.ok) { const er = new Error('Supabase HTTP ' + res.status + ' (' + table + ')'); er.status = res.status; throw er; }
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw _marcaRede_(new Error('resposta inesperada (' + table + ')'));
+  if (total == null || rows.length < total) {
+    if (total != null) console.warn('Dash Geral: ' + table + ' veio com ' + rows.length + ' de ' + total + ' linhas; refazendo paginado.');
+    return _fetchRestPaged_(table, query);
+  }
+  return rows;
 }
 
 // Busca uma tabela inteira (paginada) na D1. Lança erro MARCADO (e.rede = true) depois das retentativas;
