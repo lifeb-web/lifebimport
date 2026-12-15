@@ -13,7 +13,7 @@
  *  - "Cadência esgotada" fica FORA da conversão, em cinza (recuperável).
  *  - Conversão: duas visões, a principal sem a cadência esgotada.
  *  - Motivo de perda "Duplicado" (29/10/2026): fora dos perdidos do SDR e da conversão (principal e geral), não vira cadência esgotada;
- *    aparece em cinza na linha "Duplicados (fora da conta)". Perdidos + esgotados + duplicados = total de fechados como perdido.
+ *    aparece em cinza na linha "Duplicados e reposição já feita (fora da conta)". Perdidos + esgotados + fora-da-conta (duplicados e reposição já feita, 15/12) = total de fechados como perdido.
  *  - Data do ganho = data_real_evento, senão end_time (como DATA); nunca won_at.
  *  - Origem = regra do Dash (origem_especial manda; senão origin).
  *  - Vendas não se repetem aqui (já estão na aba Vendas).
@@ -162,8 +162,9 @@
     return ORIGENS;
   }
   function origemLabel(k) { for (var i = 0; i < ORIGENS.length; i++) if (ORIGENS[i].key === k) return ORIGENS[i].label; return rotuloOrigem(k); }
-  // Duplicado (nome exato no Agendor: "Duplicado"; tolera caixa e acento): fora da conta dos perdidos e da conversão
-  function ehDuplicado(motivo) { return String(motivo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase() === 'duplicado'; }
+  // Fora da conta (15/12/2026, Robert #6425): motivo "Duplicado" (nome exato) ou "Reposição feita antes da qualificação" (só o Paulo usa; prefixo, porque o texto pode ganhar complemento).
+  // Tolera caixa e acento. Os dois ficam fora dos perdidos e da conversão; contam como finalizados. A flag interna segue chamando-se dup/pd/lostD.
+  function ehDuplicado(motivo) { var m = String(motivo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(); return m === 'duplicado' || m.indexOf('reposicao feita antes da qualificacao') === 0; }
   function ehSistema(motivo) { return CFG.perdaSistema.indexOf(String(motivo || '').toLowerCase()) >= 0; }
 
   // >>> VENDA_DIRETA_REGRA (06/12/2026) — copiada de bia-dash-sync-v2/src/deals_sync.js e de index.html; mudou aqui, mude lá.
@@ -736,7 +737,7 @@
     var tipFull = tip + (t.parcial ? ' Neste período o Outbound está incompleto: antes de ' + dm(t.desde) + ' o dia do clique não foi guardado.' : '') + ' Saldo no período (iniciados menos finalizados): ' + (a.n - t.fin >= 0 ? '+' : '') + num(a.n - t.fin) + '.';
     return chip('Iniciados ⓘ', num(a.n), iniSub(t), { tip: tipFull, go: 'ini', delta: delta(a.n, t.ant ? t.ant.n : null) });
   }
-  var TIP_FIN = 'Leads que saíram da cadência no período, pela data real do evento (nunca a data de ganho antiga): qualificados (ganho) + perdidos pelo SDR + cadência esgotada + duplicados. O duplicado não é decisão do SDR e fica fora da conversão, mas o lead saiu da cadência, por isso conta aqui. Segue todos os filtros da aba.';
+  var TIP_FIN = 'Leads que saíram da cadência no período, pela data real do evento (nunca a data de ganho antiga): qualificados (ganho) + perdidos pelo SDR + cadência esgotada + duplicados e reposição já feita. Esses não são decisão do SDR e ficam fora da conversão, mas o lead saiu da cadência, por isso conta aqui. Segue todos os filtros da aba.';
   function chipFinalizados(r) {
     var a = r.ag, p = r.agAnt, tot = finTotal(a);
     var comp = num(a.qc) + ' qualif. · ' + num(a.pm) + ' perd. · ' + num(a.ps) + ' esgot. · ' + num(a.pd) + ' dup.';
@@ -760,7 +761,7 @@
       chip('Qualificados', num(a.q), 'ganhos no funil SDR · dos quais <b>' + a.vdN + '</b> ' + (a.vdN === 1 ? 'venda direta' : 'vendas diretas') + ', ' + moneyBR(a.vdValor), { go: 'won', delta: delta(a.q, p ? p.q : null) }) +
       chip('Perdidos pelo SDR', num(a.pm), 'decisão do SDR (conta na conversão; sem duplicados)', { go: 'lostM', delta: delta(a.pm, p ? p.pm : null) }) +
       chip('Conversão ⓘ', convPct, 'sem esgotada e duplicados · geral: <b>' + (a.convGeral == null ? 'n/d' : pct(a.qc, a.qc + a.pm + a.ps)) + '</b>',
-        { tip: 'Principal: qualificados ÷ (qualificados + perdidos pelo SDR). Fora da conta: cadência esgotada (recuperável) e perdidos com motivo Duplicado (não é decisão do SDR). Geral: inclui também a cadência esgotada; duplicados ficam fora das duas.', delta: convDelta }) +
+        { tip: 'Principal: qualificados ÷ (qualificados + perdidos pelo SDR). Fora da conta: cadência esgotada (recuperável) e perdidos com motivo Duplicado ou Reposição feita antes da qualificação (não é decisão do SDR). Geral: inclui também a cadência esgotada; duplicados ficam fora das duas.', delta: convDelta }) +
       chip('Cadência esgotada', num(a.ps), 'sistema, recuperável (fora da conversão)', { cinza: true, go: 'lostS' }) +
       chip('Em cadência agora', num(a.ong.length), 'iniciados, nas etapas D1 a D10' + (a.fila && a.fila.length ? ' · fora ' + num(a.fila.length) + ' na fila de espera' : ''), { go: 'ong' }) +
       chip('Fim da cadência', num(a.fim.length), 'aguardando, recuperáveis', { cinza: true, go: 'fim' }) +
@@ -770,9 +771,9 @@
 
   function htmlDuplicados(r) {
     var a = r.ag, p = r.agAnt;
-    return '<div class="s2-dup" data-go="lostD" title="Perdidos com motivo Duplicado. Não são decisão do SDR: ficam fora dos perdidos e da conversão. Clique para ver a lista.">' +
-      '<span class="s2-dl">Duplicados (fora da conta)</span><b>' + num(a.pd) + '</b>' +
-      '<span>' + (a.pd ? 'perdidos como Duplicado no período · clique para ver a lista' : 'nenhum perdido como Duplicado no período') + (p ? ' · período anterior: ' + num(p.pd) : '') + '</span></div>';
+    return '<div class="s2-dup" data-go="lostD" title="Perdidos com motivo Duplicado ou Reposição feita antes da qualificação. Não são decisão do SDR: ficam fora dos perdidos e da conversão. Clique para ver a lista.">' +
+      '<span class="s2-dl">Duplicados e reposição já feita (fora da conta)</span><b>' + num(a.pd) + '</b>' +
+      '<span>' + (a.pd ? 'perdidos como Duplicado ou Reposição já feita no período · clique para ver a lista' : 'nenhum perdido como Duplicado ou Reposição já feita no período') + (p ? ' · período anterior: ' + num(p.pd) : '') + '</span></div>';
   }
   function htmlEtapas(r) {
     var h = '';
@@ -782,7 +783,7 @@
       var max = 1; linhas.forEach(function (l) { if (l.agora > max) max = l.agora; });
       h += '<div class="s2-sub" style="color:' + CFG.funis[fid].cor + '"><i class="s2-dot" style="background:' + CFG.funis[fid].cor + '"></i>' + esc(CFG.funis[fid].nome) + '</div>';
       if (!linhas.length) { h += '<div class="s2-empty">Sem negócios neste funil</div>'; return; }
-      h += '<table class="s2-tb"><thead><tr><th>Etapa</th><th>Agora</th><th>Qualif.</th><th>Perdidos</th><th>Esgot.</th><th title="Duplicados (fora da conta)">Dup.</th></tr></thead><tbody>';
+      h += '<table class="s2-tb"><thead><tr><th>Etapa</th><th>Agora</th><th>Qualif.</th><th>Perdidos</th><th>Esgot.</th><th title="Duplicados e reposição já feita (fora da conta)">Dup.</th></tr></thead><tbody>';
       linhas.forEach(function (l) {
         var fim = CFG.etapaFim.test(l.nome);
         function c(v, cls) { return '<td class="' + (v ? (cls || '') : 'z') + '">' + (v ? num(v) : '·') + '</td>'; }
@@ -924,7 +925,7 @@
       return '<tr data-go="' + c.tipo + ':' + c.key + '"><td title="' + esc(c.label) + '"><i class="s2-dot" style="background:' + c.cor + ';margin-right:5px"></i>' + esc(c.label) + '</td>' +
         cel(a.q, 'qc') + cel(a.pm, 'pc') + cel(a.ps, 'gc') + cel(a.pd, 'gc') + '<td>' + conv + '</td>' + cel(a.ong.length) + '</tr>';
     }
-    var h = '<table class="s2-tb cr"><thead><tr><th>&nbsp;</th><th>Qualif.</th><th>Perd.</th><th>Esgot.</th><th title="Duplicados (fora da conta)">Dup.</th><th>Conv.</th><th>Agora</th></tr></thead><tbody>';
+    var h = '<table class="s2-tb cr"><thead><tr><th>&nbsp;</th><th>Qualif.</th><th>Perd.</th><th>Esgot.</th><th title="Duplicados e reposição já feita (fora da conta)">Dup.</th><th>Conv.</th><th>Agora</th></tr></thead><tbody>';
     var fun = r.cruz.filter(function (c) { return c.tipo === 'funil'; }), ori = r.cruz.filter(function (c) { return c.tipo === 'origem'; });
     h += '<tr><td colspan="7" class="s2-sr s2-sub" style="padding:2px 4px 1px;color:var(--faint)">Por funil</td></tr>' + fun.map(linha).join('');
     h += '<tr><td colspan="7" class="s2-sr s2-sub" style="padding:5px 4px 1px;color:var(--faint)">Por origem</td></tr>' + ori.map(linha).join('');
@@ -947,7 +948,7 @@
     h += '<div class="s2-sub" style="color:#756f8c">Pelo sistema · recuperável</div>';
     h += '<div class="s2-mr gr" data-mot="s" title="Cadência esgotada"><span>Cadência esgotada</span><span>' + num(a.ps) + '</span><i style="width:' + Math.max(3, Math.round(a.ps / max * 100)) + '%"></i></div>';
     h += '<div class="s2-sub" style="color:#756f8c">Fora da conta · não é decisão do SDR</div>';
-    h += '<div class="s2-mr gr" data-mot="d" title="Duplicado (fora da conta)"><span>Duplicado (fora da conta)</span><span>' + num(a.pd) + '</span><i style="width:' + (a.pd ? Math.max(3, Math.round(a.pd / max * 100)) : 0) + '%"></i></div>';
+    h += '<div class="s2-mr gr" data-mot="d" title="Duplicado e reposição já feita (fora da conta)"><span>Duplicado e reposição já feita (fora da conta)</span><span>' + num(a.pd) + '</span><i style="width:' + (a.pd ? Math.max(3, Math.round(a.pd / max * 100)) : 0) + '%"></i></div>';
     return h + '</div>';
   }
 
@@ -1053,7 +1054,7 @@
   }
 
   function htmlNotas() {
-    return '<p><b>Conversão</b> = qualificados ÷ (qualificados + perdidos pelo SDR). A <b>cadência esgotada</b> é fim automático de cadência, recuperável, e fica fora da conta (o valor geral mostra como ficaria com ela). Negócios perdidos com o motivo <b>Duplicado</b> também ficam fora da conta, tanto dos perdidos quanto da conversão (principal e geral), porque não foram uma decisão do SDR; aparecem em cinza na linha Duplicados (fora da conta). Perdidos + esgotados + duplicados = total de fechados como perdido.</p>' +
+    return '<p><b>Conversão</b> = qualificados ÷ (qualificados + perdidos pelo SDR). A <b>cadência esgotada</b> é fim automático de cadência, recuperável, e fica fora da conta (o valor geral mostra como ficaria com ela). Negócios perdidos com o motivo <b>Duplicado</b> ou <b>Reposição feita antes da qualificação</b> (usado só pelo Paulo, quando o representante já fez a reposição) também ficam fora da conta, tanto dos perdidos quanto da conversão (principal e geral), porque não foram uma decisão do SDR; aparecem em cinza na linha Duplicados e reposição já feita (fora da conta). Perdidos + esgotados + duplicados = total de fechados como perdido.</p>' +
       '<p><b>Data do ganho</b> = data real do evento, senão a data de fechamento no Agendor. As <b>vendas</b> geradas ficam na aba Vendas.</p>' +
       '<p><b>Tempo até qualificar</b>: os 363 contatos migrados do GS em 20/10 ficam de fora até a data original ser importada.</p>';
   }
@@ -1245,7 +1246,7 @@
     if (kind === 'fin') return [].concat(a.won.filter(function (d) { return !d.vd; }), a.lostM, a.lostS, a.lostD).map(function (d) { return Object.assign({}, d, { rot: 'finalizado em' }); });
     return kind === 'won' ? a.won : kind === 'lostM' ? a.lostM : kind === 'lostS' ? a.lostS : kind === 'lostD' ? a.lostD : kind === 'ong' ? a.ong : kind === 'fim' ? a.fim : [];
   }
-  var TIT = { ini: 'Iniciados', fin: 'Finalizados', won: 'Qualificados', lostM: 'Perdidos pelo SDR', lostS: 'Cadência esgotada', lostD: 'Duplicados (fora da conta)', ong: 'Em cadência agora', fim: 'Fim da cadência (aguardando)' };
+  var TIT = { ini: 'Iniciados', fin: 'Finalizados', won: 'Qualificados', lostM: 'Perdidos pelo SDR', lostS: 'Cadência esgotada', lostD: 'Duplicados e reposição já feita (fora da conta)', ong: 'Em cadência agora', fim: 'Fim da cadência (aguardando)' };
   function abreLista(titulo, itens, cor) {
     var mt = document.getElementById('modal-title'), mb = document.getElementById('modal-body'), mo = document.getElementById('modal-overlay');
     if (!mt || !mb || !mo) return;
@@ -1288,7 +1289,7 @@
     if (m && S.last) {
       var k = m.getAttribute('data-mot');
       if (k === 's') return abreLista('Cadência esgotada', S.last.ag.lostS, C_CINZA);
-      if (k === 'd') return abreLista('Duplicados (fora da conta)', S.last.ag.lostD, C_CINZA);
+      if (k === 'd') return abreLista('Duplicados e reposição já feita (fora da conta)', S.last.ag.lostD, C_CINZA);
       var x = S.last.motivos[+k]; if (x) abreLista(x.motivo, x.lista, C_PERDA);
       return;
     }
@@ -1436,7 +1437,7 @@
     // distribui os cartões de OUTRO bloco (aba Agentes) em colunas, com a mesma regra do SDR (PC e tablet)
     layoutIn: function (root) { var o = S.root; S.root = root; try { medeLargura(); if (S.w !== 'p') empacota(); } finally { S.root = o; } },
     // núcleo puro, exposto para teste
-    _core: { ehVendaDireta: ehVendaDireta, setIni: function (x) { S.ini = x; }, prep: prep, calcular: calcular, dataBRT: dataBRT, origemKey: origemKey, origensDe: origensDe, rotuloOrigem: rotuloOrigem, corOrigem: corOrigem, agrega: agrega, serie: serie, periodoAnterior: periodoAnterior, atvLinhas: atvLinhas, iniDia: iniDia, iniMapa: iniMapa, agregaIni: agregaIni, serieIniFin: serieIniFin, conferir: conferir, agregaAtv: agregaAtv, janelaAtv: janelaAtv, agregaEtp: agregaEtp, etpLinhas: etpLinhas }
+    _core: { ehVendaDireta: ehVendaDireta, ehDuplicado: ehDuplicado, setIni: function (x) { S.ini = x; }, prep: prep, calcular: calcular, dataBRT: dataBRT, origemKey: origemKey, origensDe: origensDe, rotuloOrigem: rotuloOrigem, corOrigem: corOrigem, agrega: agrega, serie: serie, periodoAnterior: periodoAnterior, atvLinhas: atvLinhas, iniDia: iniDia, iniMapa: iniMapa, agregaIni: agregaIni, serieIniFin: serieIniFin, conferir: conferir, agregaAtv: agregaAtv, janelaAtv: janelaAtv, agregaEtp: agregaEtp, etpLinhas: etpLinhas }
   };
   w.SDR2 = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
