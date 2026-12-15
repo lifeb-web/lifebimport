@@ -1,0 +1,15 @@
+import { chromium } from 'playwright-core';
+import { EXE } from './telao_lib.mjs';
+import { fixtureCs } from './cs_fixture.mjs';
+const [W, H, out, pg] = [+process.argv[2] || 1600, +process.argv[3] || 810, process.argv[4] || '/tmp/x.png', process.argv[5] || '1'];
+const BASE = process.env.DASH_BASE;
+const FX = fixtureCs(); const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range' };
+const b = await chromium.launch({ executablePath: EXE }); const p = await (await b.newContext({ viewport: { width: W, height: H } })).newPage();
+await p.route(/dash-geral-bridge.*\/rest\/v1\/dash_geral_deals/, r => r.fulfill({ status: 200, headers: { ...cors, 'content-range': '0-' + (FX.deals.length - 1) + '/' + FX.deals.length }, contentType: 'application/json', body: JSON.stringify(FX.deals) }));
+await p.route(/dash-geral-bridge.*\/api\/table/, r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ rows: FX.deals }) }));
+await p.route(/dash-geral-bridge.*\/rest\/v1\/(?!dash_geral_deals)/, r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' }));
+await p.route(/gs-agendor-worker|ga4-dash-cache|bia-dash-sync/, r => r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{}' }));
+await p.goto(BASE + 'telao/index.html?rot=0&pagina=' + pg, { waitUntil: 'commit' }); await p.waitForTimeout(6500);
+const f = p.frames().find(x => x !== p.mainFrame()) || p;
+await f.evaluate(() => document.querySelector('.ochip[data-v="cs"]').click()); await p.waitForTimeout(1500);
+await f.evaluate(k => window.__pg.set(k, true), +pg); await p.waitForTimeout(800); await p.screenshot({ path: out }); await b.close();

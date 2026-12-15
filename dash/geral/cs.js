@@ -262,7 +262,37 @@
     '@media(min-width:900px){.cs-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.cs-card.w2{grid-column:span 2}.cs-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px;grid-column:1/-1}}',
     '.cs-cols{display:grid;grid-template-columns:1fr;gap:10px;grid-column:1/-1}',
     '@media(min-width:900px){.cs-cols{grid-template-columns:1fr 1fr}}',
-    '.cs-tv .cs-num{font-size:34px}.cs-tv .cs-sub,.cs-tv .cs-tab,.cs-tv .cs-bar{font-size:15px}.cs-tv .cs-lab{font-size:13px}.cs-tv .cs-aviso{font-size:14px}'
+    /* ---- TELÃO (15/12/2026): 2 páginas que trocam sozinhas (KPIs sempre na tela); listas longas rolam por páginas alinhadas (LB_SCROLL); nada some atrás do rodapé; rótulos quebram em vez de cortar ---- */
+    '.cs-root.cs-tv{flex:1;min-height:0;overflow:hidden;padding:0;gap:8px}',
+    '.cs-tv .cs-head{flex-shrink:0;gap:2px 12px}.cs-tv .cs-title{font-size:15px}.cs-tv .cs-per{font-size:12px}',
+    '.cs-tv .cs-aviso{flex-shrink:0;font-size:11px;line-height:1.35}',
+    '.cs-tv .cs-ks{flex-shrink:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}',
+    '.cs-tv .cs-k{background:var(--card,#fff);border:1px solid var(--border,#eae7f2);border-radius:12px;padding:8px 12px;min-width:0}',
+    '.cs-tv .cs-lab{font-size:10px}.cs-tv .cs-num{font-size:26px;margin-top:2px}.cs-tv .cs-num small{font-size:13px}',
+    '.cs-tv .cs-sub{font-size:11px;line-height:1.35}',
+    '.cs-tv .cs-pgs{flex:1;min-height:0;display:flex}',
+    '.cs-tv .cs-pg{flex:1;min-height:0;min-width:0;display:grid;gap:8px}',
+    '.cs-tv .cs-pg1{grid-template-columns:1fr 1fr 1fr;grid-template-rows:minmax(0,4fr) minmax(0,6fr)}.cs-tv .cs-pg2{grid-template-columns:1fr}.cs-tv .cs-wide{grid-column:1/-1}',
+    '.cs-tv .cs-card{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0;overflow:hidden}',
+    '.cs-tv .cs-ch{display:flex;align-items:center;gap:8px;padding:8px 12px 6px;flex-shrink:0}',
+    '.cs-tv .cs-ct{font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#6b6484);min-width:0}',
+    '.cs-tv .cs-cs{font-size:11px;font-weight:700;color:var(--text,#1a1626);margin-left:auto;text-align:right;min-width:0}',
+    '.cs-tv .cs-cb{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 12px 10px}',
+    '.cs-tv .cs-big{font-size:26px;font-weight:800;line-height:1.1;flex-shrink:0;margin-bottom:4px}',
+    '.cs-tv .cs-note{font-size:11px;line-height:1.35;font-weight:600;color:var(--muted,#6b6484);flex-shrink:0;margin-bottom:4px}',
+    '.cs-tv .cs-sc{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none}',
+    '.cs-tv .cs-sc::-webkit-scrollbar{display:none}',
+    '.cs-tv .cs-tab{font-size:12.5px;margin-top:0}',
+    '.cs-tv .cs-tab th{font-size:10px;position:sticky;top:0;background:var(--card,#fff);z-index:1}',
+    '.cs-tv .cs-tab td{padding:4px 4px;overflow-wrap:anywhere}',
+    '.cs-tv .cs-tab td a{overflow-wrap:anywhere}',
+    '.cs-tv .cs-tag{font-size:10px;margin-left:4px;padding:0 7px}',
+    '.cs-tv .cs-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(36px,30%) auto;gap:8px;align-items:center;font-size:12.5px;margin-top:0;padding:4px 0;border-top:1px solid var(--border,#eae7f2)}',
+    '.cs-tv .cs-bar .l{width:auto;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;line-height:1.25}',
+    '.cs-tv .cs-bar i{min-width:3px}',
+    '.cs-tv .cs-vazio{font-size:12.5px}',
+    '.cs-tv .cs-btn{font-size:12px;padding:6px 12px;margin-top:6px;align-self:flex-start}',
+    '.cs-tv .cs-indis .cs-cb{justify-content:flex-start}'
   ].join('\n');
   function injetaCss() {
     if (typeof document === 'undefined' || document.getElementById('cs-css')) return;
@@ -332,6 +362,78 @@
     return h;
   }
 
+  // ---------- TELÃO (15/12/2026, Robert: "6 vendas" com 5 linhas visíveis, blocos de baixo invisíveis, rótulos cortados) ----------
+  // Mesmos números e textos da versão do celular/PC, em 2 páginas (data-pg, motor LB_PG de legivel.js): KPIs sempre na tela.
+  //   página 1 = Perdidos, Em cadência, Indisponível; página 2 = vendas dos representantes e qualificados/vendas diretas.
+  // Lista que não cabe rola por páginas alinhadas à linha (LB_SCROLL); todo cartão tem ⤢ com a lista inteira. O número do cabeçalho é a contagem das linhas.
+  function tvCard(cls, titulo, sub, corpo) {
+    return '<div class="cs-card ' + cls + '"><div class="cs-ch"><span class="cs-ct">' + esc(titulo) + '</span>' + (sub ? '<span class="cs-cs">' + sub + '</span>' : '') + '</div><div class="cs-cb">' + corpo + '</div></div>';
+  }
+  function tvBarras(id, itens, rot, vazio) {
+    if (!itens.length) return '<div class="cs-vazio">' + vazio + '</div>';
+    var mx = Math.max.apply(null, itens.map(function (x) { return x.n; })), h = '<div class="cs-sc" id="' + id + '">';
+    itens.forEach(function (x) { h += '<div class="cs-bar"><span class="l">' + esc(rot(x)) + '</span><i style="width:' + Math.max(4, Math.round(x.n * 100 / mx)) + '%"></i><span class="n">' + x.n + '</span></div>'; });
+    return h + '</div>';
+  }
+  function tvTabela(id, linhas) {
+    var h = '<div class="cs-sc" id="' + id + '"><table class="cs-tab"><thead><tr><th>Dia</th><th>Loja</th><th class="r">R$</th></tr></thead><tbody>';
+    linhas.forEach(function (x) { h += '<tr><td>' + ddmm(x.data) + '</td><td>' + x.loja + '</td><td class="r">' + money(x.valor) + '</td></tr>'; });
+    return h + '</tbody></table></div>';
+  }
+  function htmlTv(r, prev, meta) {
+    meta = meta || {};
+    var h = '';
+    h += '<div class="cs-head"><span class="cs-title">Sucesso do Cliente · Paulo</span><span class="cs-per">' + esc(meta.rotulo || (ddmm(r.per.from) + ' a ' + ddmm(r.per.to))) + '</span></div>';
+    h += '<div class="cs-aviso">Clientes antigos (funil SDR, origem 99670). O filtro Outbound/Inbound vale para as vendas (como no cartão Ganho) e não para qualificados, perdidos e cadência. Dados do Agendor via D1' + (meta.atrasado ? ' · <b>dados atrasados</b>' : '') + '.</div>';
+    h += '<div class="cs-ks">';
+    h += '<div class="cs-k"><div class="cs-lab">Qualificados</div><div class="cs-num">' + r.qualificados.n + '</div><div class="cs-sub">passou ao representante · ' + money(r.qualificados.valor) + seta(r.qualificados.n, prev ? prev.qualificados.n : null) + '</div></div>';
+    h += '<div class="cs-k"><div class="cs-lab">Vendas diretas</div><div class="cs-num">' + r.vd.n + ' <small>· ' + money(r.vd.valor) + '</small></div><div class="cs-sub">negócios que o Paulo fechou sozinho (dono dele, qualquer funil de vendas) e venda direta do funil SDR' + seta(r.vd.n, prev ? prev.vd.n : null) + '</div></div>';
+    h += '<div class="cs-k"><div class="cs-lab">Total do Sucesso do Cliente</div><div class="cs-num">' + r.total.n + ' <small>· ' + money(r.total.valor) + '</small></div><div class="cs-sub">vendas diretas + vendas dos representantes em lojas que o Paulo passou; é o mesmo valor da linha "Por SDR" do cartão Ganho' + seta(r.total.n, prev && prev.total ? prev.total.n : null) + '</div></div>';
+    h += '<div class="cs-k"><div class="cs-lab">Tempo até qualificar</div><div class="cs-num">' + (r.tempo.n ? num1(r.tempo.media) + ' <small>dias</small>' : '—') + '</div><div class="cs-sub">' + (r.tempo.n ? 'mediana ' + num1(r.tempo.mediana) + ' · base ' + r.tempo.n + ' · aproximado: conta da criação do negócio, não do início da cadência' : 'nenhum qualificado no período') + '</div></div>';
+    h += '</div><div class="cs-pgs">';
+
+    h += '<div class="cs-pg cs-pg1" data-pg="1">';
+    h += tvCard('cs-c-perd', 'Perdidos', '<b>' + r.perdidos.n + '</b> ' + (r.perdidos.n === 1 ? 'perdido' : 'perdidos'),
+      tvBarras('cs-sc-perd', r.perdidos.porMotivo, function (m) { return m.motivo; }, 'Nenhum perdido no período'));
+    h += tvCard('cs-c-cad', 'Em cadência agora (foto de hoje)', '<b>' + r.cadencia.n + '</b> em cadência',
+      tvBarras('cs-sc-cad', r.cadencia.porEtapa, function (e) { return e.etapa; }, 'Nenhum negócio em cadência'));
+    h += '<div class="cs-card cs-indis"><div class="cs-ch"><span class="cs-ct">Indisponível no Dash</span></div><div class="cs-cb">' +
+      '<div class="cs-sub">Lojas na fila, contatadas, taxa contato → qualificado, "qualificado → venda" e a comparação com o piso histórico vivem no worker da Bia (KV) e na página Sucesso do Cliente; o D1 do Dash não tem esses dados.</div>' +
+      '<a class="cs-btn" href="' + CFG.urlPaginaCs + '" target="_blank" rel="noopener">Ver página Sucesso do Cliente</a></div></div>';
+        var vr = r.viaRep.lista.map(function (x) { return { data: x.data, valor: x.valor, loja: link(x.id, x.titulo) + ' <span class="cs-sub">' + esc(x.rep) + '</span>' }; });
+    h += tvCard('cs-c-viarep cs-wide', 'Vendas dos representantes em lojas que o Paulo passou', '<b>' + r.viaRep.n + '</b> ' + (r.viaRep.n === 1 ? 'venda' : 'vendas') + ' · ' + money(r.viaRep.valor),
+      !r.viaRep.n ? '<div class="cs-vazio">Nenhuma venda de representante em loja passada pelo Paulo no período (0).</div>' :
+        '<div class="cs-note">Conta para o Sucesso do Cliente, não para o Felipe (vínculo = registro de repasse da Bia).' + seta(r.viaRep.n, prev && prev.viaRep ? prev.viaRep.n : null) + '</div>' + tvTabela('cs-sc-viarep', vr));
+    h += '</div>';
+
+    h += '<div class="cs-pg cs-pg2" data-pg="2">';
+    var lista = r.qualificados.lista.map(function (x) { return { data: x.data, valor: x.valor, loja: link(x.id, x.titulo) + ' <span class="cs-sub">qualificado</span>' }; })
+      .concat(r.vd.lista.map(function (x) { return { data: x.data, valor: x.valor, loja: link(x.id, x.titulo) + '<span class="cs-tag">venda direta · Paulo</span>' }; }))
+      .sort(function (a, b) { return a.data < b.data ? 1 : (a.data > b.data ? -1 : 0); });
+    h += tvCard('cs-c-qual', 'Qualificados e vendas diretas do período', '<b>' + lista.length + '</b> ' + (lista.length === 1 ? 'item' : 'itens') + ' · ' + r.qualificados.n + ' qualificados · ' + r.vd.n + ' vendas diretas',
+      !lista.length ? '<div class="cs-vazio">Nenhum qualificado nem venda direta no período (0).</div>' : tvTabela('cs-sc-qual', lista));
+    h += '</div></div>';
+    return h;
+  }
+  var TV_SCROLLS = ['cs-sc-perd', 'cs-sc-cad', 'cs-sc-viarep', 'cs-sc-qual'];
+  var _tvSig = null;
+  // desenha o telão sem trocar os elementos de rolagem (a posição da lista sobrevive à renovação dos dados) e sem redesenhar quando nada mudou
+  function pintaTv(root, markup) {
+    if (_tvSig === markup && root.firstChild) return;   // nada mudou: nem redesenha nem mexe na rolagem
+    _tvSig = markup;
+    var tmp = document.createElement('div'); tmp.innerHTML = markup;
+    TV_SCROLLS.forEach(function (id) {
+      var velho = document.getElementById(id), novo = tmp.querySelector('#' + id);
+      if (velho && novo && root.contains(velho)) { velho.innerHTML = novo.innerHTML; novo.parentNode.replaceChild(velho, novo); }
+    });
+    root.replaceChildren.apply(root, Array.prototype.slice.call(tmp.childNodes));
+    registraRolagens();
+  }
+  function registraRolagens() {
+    if (typeof window === 'undefined' || !window.LB_SCROLL) return;
+    TV_SCROLLS.forEach(function (id) { if (document.getElementById(id)) window.LB_SCROLL.register(id); });
+  }
+
   var ST = null;
   // cfg: { root, mode:'m'|'tv', getRows(), getPeriod():{from,to,label}, getPrev():{from,to}|null, getErr(), isActive(), retry() }
   function init(cfg) { ST = cfg; injetaCss(); }
@@ -341,6 +443,7 @@
     var per = ST.getPeriod ? ST.getPeriod() : null;
     ST.root.className = 'cs-root' + (ST.mode === 'tv' ? ' cs-tv' : '');
     if (!rows || !per) {
+      _tvSig = null;
       var err = ST.getErr && ST.getErr();
       ST.root.innerHTML = err ? '<div class="cs-erro">Não consegui ler os dados. <button class="cs-btn" onclick="CS.retry()">Tentar de novo</button></div>' : '<div class="cs-vazio">carregando…</div>';
       return;
@@ -351,8 +454,10 @@
       var pp = ST.getPrev ? ST.getPrev() : null;
       var prev = pp ? calc(rows, pp, ST.getItens ? ST.getItens(pp) : null, via) : null;
       var cob = cobertura(rows, r.per);
-      ST.root.innerHTML = html(r, prev, { rotulo: per.label, cobertura: cob, atrasado: ST.getAtrasado ? ST.getAtrasado() : false });
+      var meta = { rotulo: per.label, cobertura: cob, atrasado: ST.getAtrasado ? ST.getAtrasado() : false };
+      if (ST.mode === 'tv') pintaTv(ST.root, htmlTv(r, prev, meta)); else ST.root.innerHTML = html(r, prev, meta);
     } catch (e) {
+      _tvSig = null;
       ST.root.innerHTML = '<div class="cs-erro">Erro ao montar a aba: ' + esc(e && e.message) + '</div>';
       if (typeof console !== 'undefined') console.error('CS render', e);
     }
@@ -360,7 +465,7 @@
   function activate() { render(); }
   function retry() { if (ST && ST.retry) ST.retry(); }
 
-  var API = { CFG: CFG, norm: norm, ehVendaDireta: ehVendaDireta, viaCs: viaCs, viaCsIds: viaCsIds, dataEvento: dataEvento, indice: indice, ligar: ligar, sdrDe: sdrDe, filtraSdr: filtraSdr, contaPorSdr: contaPorSdr, vendasPorSdr: vendasPorSdr, vendasPorSdrItens: vendasPorSdrItens, ehCsItem: ehCsItem, cobertura: cobertura, calc: calc, html: html, init: init, render: render, activate: activate, retry: retry };
+  var API = { CFG: CFG, norm: norm, ehVendaDireta: ehVendaDireta, viaCs: viaCs, viaCsIds: viaCsIds, dataEvento: dataEvento, indice: indice, ligar: ligar, sdrDe: sdrDe, filtraSdr: filtraSdr, contaPorSdr: contaPorSdr, vendasPorSdr: vendasPorSdr, vendasPorSdrItens: vendasPorSdrItens, ehCsItem: ehCsItem, cobertura: cobertura, calc: calc, html: html, htmlTv: htmlTv, init: init, render: render, activate: activate, retry: retry };
   w.CS = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

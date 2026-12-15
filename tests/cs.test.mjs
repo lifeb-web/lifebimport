@@ -211,7 +211,7 @@ test("15/12 a venda do representante NÃO entra em 'Vendas do Paulo como closer'
 for (const [nome, html] of [["celular/PC", htmlM], ["telão", htmlT]]) {
   test(nome + ": 15/12 (#6350) hero: a divisão Felipe x Sucesso do Cliente usa só cs.js vendasPorSdr (regra única, com via_cs); a linha de cima não separa mais; cs.js com versão nova no cache", () => {
     assert.match(html, /CS\.vendasPorSdrItens\(/); assert.ok(!/_viaCsIds/.test(html), "a cópia local da regra saiu do hero (#6350)");
-    assert.match(html, /cs\.js\?v=20261215b/);
+    assert.match(html, /cs\.js\?v=20261215c/);
   });
 }
 test("15/12 sdr2.js (aba SDR) NÃO atribui venda a SDR: só negócios cujo DONO é SDR; nenhuma cópia da regra nova lá", () => {
