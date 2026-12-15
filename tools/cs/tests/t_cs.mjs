@@ -130,11 +130,14 @@ if (DATA.status !== null) {
   t('09/12: classificação pela etapa real: há clientes em "Tentativas acabaram" e o funil mostra a etapa', bruto.fim_cadencia > 0 && Number.isInteger(TR.fim_cadencia) && TR.fim_cadencia === bruto.fim_cadencia, { bruto: bruto.fim_cadencia, pub: TR.fim_cadencia });
   t('funil do trabalho 07/12: contagem EXATA por etapa, inclusive 1 e 2, nunca null nem "<3" = recontagem independente pela camada por loja (bruto: ' + JSON.stringify(bruto) + ')', ETK6.every(k => Number.isInteger(TR[k]) && TR[k] === bruto[k]));
   const ver = (v, esperado) => oculto ? v === null : v === esperado;
-  t('funil do trabalho: passou ao representante = Ganho no estado_negocios_paulo (' + cont('qualificado') + ')', ver(TR.passou, cont('qualificado')));
+  // 15/12/2026: com as vendas até 15/12, lojas que o Paulo PASSOU já COMPRARAM (Drogaria Padrão, Hiper Popular, Droga Silva, Drogaria Ribeiro). Regra do funil (07/12): cada loja numa etapa só, comprou > passou.
+  // Então: passou + (qualificadas que compraram) = Ganho no estado_negocios_paulo. Antes o teste supunha que nenhuma passada tinha comprado.
+  const qualComprou = CL.filter(c => c.dealId && EST.negocios[c.dealId] && EST.negocios[c.dealId].status === 'qualificado' && c.comprou).length;
+  t('funil do trabalho: passou ao representante + passadas que já compraram = Ganho no estado_negocios_paulo (' + cont('qualificado') + ', ' + qualComprou + ' já compraram)', ver(TR.passou + qualComprou, cont('qualificado')));
   t('funil do trabalho: em cadencia = estado_negocios_paulo dos negocios da Hoje (' + cont('em_cadencia') + ')', ver(TR.em_cadencia, cont('em_cadencia') + CL.filter(c => c.dealId && !EST.negocios[c.dealId] && c.status === 'em_cadencia').length));
   const R = DATA.rotas.resultados;
-  t('funil do trabalho: passou = rotas.json resultados.passou (' + R.passou + ')', oculto ? TR.passou === null : TR.passou === R.passou);
-  t('funil do trabalho: soma das rotas (por_status.qualificado) + fora das rotas = passou', (() => { const porRota = DATA.rotas.rotas.map(r => r.por_status.qualificado); if (porRota.some(v => typeof v === 'string')) return true; const dentro = porRota.reduce((a, b) => a + b, 0); return typeof TR.passou === 'number' && dentro <= TR.passou; })());
+  t('funil do trabalho: passou + passadas que já compraram = rotas.json resultados.passou (acumulado, ' + R.passou + ')', oculto ? TR.passou === null : TR.passou + qualComprou === R.passou);
+  t('funil do trabalho: soma das rotas (por_status.qualificado) cabe em passou + passadas que já compraram', (() => { const porRota = DATA.rotas.rotas.map(r => r.por_status.qualificado); if (porRota.some(v => typeof v === 'string')) return true; const dentro = porRota.reduce((a, b) => a + b, 0); return typeof TR.passou === 'number' && dentro <= TR.passou + qualComprou; })());   // 15/12: as rotas contam a passada mesmo depois que ela comprou
   t('funil do trabalho: comprou = rotas.json resultados.comprou', oculto ? TR.comprou === null : TR.comprou === R.comprou);
   t('funil do trabalho: total = clientes com negocio do Paulo na camada por loja', TR.total === CL.filter(c => c.dealId).length && TR.total >= Object.keys(EST.negocios).length);
   t('funil do trabalho: todo negocio do estado vivo esta na camada (nenhum some do funil)', Object.keys(EST.negocios).every(id => CL.some(c => c.dealId === id)));
@@ -153,7 +156,8 @@ if (DATA.status !== null) {
   const tmpT = fs.mkdtempSync('/tmp/cs_trab_'); const sd = JSON.parse(fs.readFileSync(process.env.HOME + '/.lifeb/cs/dados/clientes_detalhe.json', 'utf8'));
   const geraT = cl => { fs.writeFileSync(tmpT + '/c.json', JSON.stringify({ ...sd, clientes: cl })); const r = spawnSync('python3', ['-I', ROOT + '/tools/cs/gerar_pagina.py', '--rfm', ROOT + '/tools/cs/dados/rfm_agregado.json', '--status', ROOT + '/tools/cs/dados/status_agendor.json', '--snapshots', ROOT + '/tools/cs/snapshots', '--detalhe', ROOT + '/tools/cs/dados/detalhe.enc', '--rotas', ROOT + '/tools/cs/dados/rotas.json', '--trabalho', tmpT + '/t.json', '--claro', tmpT + '/c.json', '--saida', tmpT + '/o.html'], { encoding: 'utf8' }); return r.status === 0 ? JSON.parse(fs.readFileSync(tmpT + '/t.json', 'utf8')) : null; };
   const comDeal = sd.clientes.filter(c => c.dealId);
-  const mut = (qtd, st) => { let n = 0; return sd.clientes.map(c => { if (c.dealId && c.status === st && n < qtd) { n++; return c; } if (c.dealId && c.status === st) return { ...c, status: 'em_cadencia' }; return c; }); };
+  // 15/12/2026: loja passada que JÁ COMPROU conta em 'comprou' (comprou > passou), então a mutação escolhe só passadas que não compraram
+  const mut = (qtd, st) => { let n = 0; return sd.clientes.map(c => { if (c.dealId && c.status === st && !c.comprou && n < qtd) { n++; return c; } if (c.dealId && c.status === st && !c.comprou) return { ...c, status: 'em_cadencia' }; return c; }); };
   const T2 = geraT(mut(2, 'qualificado'));
   t('funil do trabalho 07/12: com passou = 2 o gerador publica 2 exato (e todas as outras etapas tambem exatas, soma = total)', !!T2 && T2.passou === 2 && cel.every(k => Number.isInteger(T2[k])) && cel.reduce((a, k) => a + T2[k], 0) === T2.total && T2.total === comDeal.length);
   const T1 = geraT(mut(1, 'qualificado'));
