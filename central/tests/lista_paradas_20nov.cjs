@@ -21,7 +21,7 @@ function bia(o = {}) {
       return { json: a }; }
     if (u === "/agentes/paradas") { st.reqs.push({ u, q: url.search }); if (o.paradasModo === "501") return { status: 501, json: { ok: false, erro: "paradas_indisponivel", mensagem: "O agente ainda não tem a lista de conversas sem próximo toque." } };
       if (st.parErr > 0) { st.parErr--; return { status: 502, json: { ok: false, erro: "agente_indisponivel", mensagem: "Não consegui carregar as conversas sem próximo toque agora." } }; }
-      const cur = Number(url.searchParams.get("cursor")) || 0; const lim = Number(url.searchParams.get("limite")) || 100; const page = pars.slice(cur, cur + lim); const j = { ok: true, itens: page, total: page.length, universo: 300, visitadas: page.length, semLeitura: 0, naoVisitadas: Math.max(0, pars.length - cur - lim), geradoEm: Date.now() };
+      const cur = Number(url.searchParams.get("cursor")) || 0; if (o.parErrEm != null && cur === o.parErrEm && !st.errouEm) { st.errouEm = 1; return { status: 502, json: { ok: false, erro: "agente_indisponivel", mensagem: "Não consegui carregar as conversas sem próximo toque agora." } }; } const lim = Number(url.searchParams.get("limite")) || 100; const page = pars.slice(cur, cur + lim); const j = { ok: true, itens: page, total: page.length, universo: 300, visitadas: page.length, semLeitura: 0, naoVisitadas: Math.max(0, pars.length - cur - lim), geradoEm: Date.now() };
       if (cur + lim < pars.length) { j.truncado = true; j.proximoCursor = String(cur + lim); } return { json: j }; }
     return null; };
   return st;
@@ -76,10 +76,22 @@ const contraste = (p, sel) => p.evaluate((s) => { const e = document.querySelect
   // abrir sem o filtro: hashes antigos seguem iguais
   try { const { ctx, p } = await abrir(b, { total: 63 }, "#atendimento", { width: 1440, height: 900 }, "light", false); await p.waitForSelector("#atItens .ri"); S.ok((await p.getAttribute('#atFiltros button[data-f="todos"]', "aria-pressed")) === "true" && (await p.evaluate(() => location.hash)) === "#atendimento", "C3: #atendimento continua abrindo 'Todas'"); await ctx.close(); } catch (e) { S.F("EXCECAO C3: " + String(e.message).split("\n")[0].slice(0, 220)); }
   // 250 paradas: 'Conferir mais' por cursor, sem refazer
-  try { const { st, ctx, p } = await abrir(b, { total: 63, paradas: 250 }, "#atendimento-paradas", { width: 1440, height: 900 }, "light", false); const t = "C4: "; await p.waitForSelector("#atAviso button", { timeout: 10000 }); await p.waitForTimeout(500);
-    S.ok(/Conferir mais \(150\)/.test(await txt(p, "#atAviso")), t + "'Conferir mais (150)': " + (await txt(p, "#atAviso"))); await p.click("#atAviso button"); await p.waitForTimeout(600); await p.click("#atAviso button"); await p.waitForTimeout(600);
-    S.ok(/250 conversas ativas sem próximo toque/.test(await txt(p, "#atAviso")), t + "3 passos conferem as 250: " + (await txt(p, "#atAviso")));
-    S.ok(st.reqs.filter((r) => r.u === "/agentes/paradas").length === 3 && st.reqs.some((r) => /cursor=100/.test(r.q)) && st.reqs.some((r) => /cursor=200/.test(r.q)), t + "só 3 consultas, por cursor"); await ctx.close(); } catch (e) { S.F("EXCECAO C4: " + String(e.message).split("\n")[0].slice(0, 220)); }
+  // REGRA NOVA 14/12/2026 (Robert #6109 'Atendimentos parados: indisponível agora'): 100 de uma vez levava mais de 50 s na Ana e caía. Agora 25 por consulta e a página continua SOZINHA pelo cursor (sem clique), com teto de 24 consultas.
+  try { const { st, ctx, p } = await abrir(b, { total: 63, paradas: 250 }, "#atendimento-paradas", { width: 1440, height: 900 }, "light", false); const t = "C4: "; await p.waitForTimeout(3000);
+    const rq = st.reqs.filter((r) => r.u === "/agentes/paradas");
+    S.ok(rq.length === 10 && rq.every((r) => /limite=25/.test(r.q)), t + "10 consultas de 25, sozinha: " + JSON.stringify(rq.map((r) => r.q)));
+    S.ok([25, 50, 100, 225].every((c) => rq.some((r) => new RegExp("cursor=" + c + "(&|$)").test(r.q))), t + "segue o cursor até o fim");
+    S.ok(/250 conversas ativas sem próximo toque/.test(await txt(p, "#atAviso")), t + "as 250 aparecem sem clicar: " + (await txt(p, "#atAviso")));
+    S.ok(!/Conferir mais/.test(await txt(p, "#atAviso")), t + "sem botão 'Conferir mais' no fim"); await ctx.close(); } catch (e) { S.F("EXCECAO C4: " + String(e.message).split("\n")[0].slice(0, 220)); }
+  // auditor 14/12 B1: erro no MEIO da continuação para a cadeia e oferece tentar de novo (nunca fica 'Conferindo' para sempre)
+  try { const { st, ctx, p } = await abrir(b, { total: 63, paradas: 250, parErrEm: 75 }, "#atendimento-paradas", { width: 1440, height: 900 }, "light", false); const t = "C4c: "; await p.waitForTimeout(3000);
+    const rq = st.reqs.filter((r) => r.u === "/agentes/paradas"); S.ok(rq.length === 4, t + "para na consulta que falhou (25, 50, 75 com erro): " + rq.length);
+    S.ok(/\b75 conversas ativas sem próximo toque/.test(await txt(p, "#atAviso")) && (await p.$$eval("#atItens .ri", (x) => x.length)) > 0, t + "mostra as 75 já lidas: " + (await txt(p, "#atAviso"))); S.ok(/Tentar de novo|Conferir mais/.test(await txt(p, "#atAviso")), t + "oferece continuar: " + (await txt(p, "#atAviso")));
+    await p.click("#atAviso button"); await p.waitForTimeout(3000); S.ok(/250 conversas ativas sem próximo toque/.test(await txt(p, "#atAviso")), t + "ao tentar de novo, continua até o fim: " + (await txt(p, "#atAviso"))); await ctx.close(); } catch (e) { S.F("EXCECAO C4c: " + String(e.message).split("\n")[0].slice(0, 220)); }
+  try { const { st, ctx, p } = await abrir(b, { total: 63, paradas: 1500 }, "#atendimento-paradas", { width: 1440, height: 900 }, "light", false); const t = "C4b: "; await p.waitForTimeout(8000);
+    const rq = st.reqs.filter((r) => r.u === "/agentes/paradas");
+    S.ok(rq.length === 40, t + "teto: para em 40 consultas (1000 conversas), nunca laço sem fim: " + rq.length);
+    S.ok((await p.$$eval("#atItens .ri", (x) => x.length)) > 0, t + "mostra o que leu"); await ctx.close(); } catch (e) { S.F("EXCECAO C4b: " + String(e.message).split("\n")[0].slice(0, 220)); }
   // falha das paradas + tentar de novo; 501 (Ana antiga); vazio
   try { const { st, ctx, p } = await abrir(b, { total: 63, parErr: 1 }, "#atendimento-paradas", { width: 1440, height: 900 }, "light", false); const t = "D1: "; await p.waitForSelector("#atAviso button", { timeout: 10000 }); await p.waitForTimeout(400);
     S.ok(/Não consegui carregar as conversas sem próximo toque/.test(await txt(p, "#atAviso")), t + "falha visível: " + (await txt(p, "#atAviso"))); const av1 = await txt(p, "#atAviso"); S.ok((av1.match(/Não consegui carregar as conversas sem próximo toque/g) || []).length === 1, t + "UMA frase de erro, sem repetir: " + av1); S.ok(/Lista indisponível/.test(await txt(p, "#atItens")) && !/Não consegui/.test(await txt(p, "#atItens")), t + "lista não finge 'nenhuma': " + (await txt(p, "#atItens")).slice(0, 60));
