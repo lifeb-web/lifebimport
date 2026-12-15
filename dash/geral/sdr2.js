@@ -759,8 +759,8 @@
     if (a.migradosGanhos) tempoSub += ' · ' + a.migradosGanhos + ' migrados do GS sem data fora';
     return chipIniciados(r) + chipFinalizados(r) +
       chip('Qualificados', num(a.q), 'ganhos no funil SDR · dos quais <b>' + a.vdN + '</b> ' + (a.vdN === 1 ? 'venda direta' : 'vendas diretas') + ', ' + moneyBR(a.vdValor), { go: 'won', delta: delta(a.q, p ? p.q : null) }) +
-      chip('Perdidos pelo SDR', num(a.pm), 'decisão do SDR (conta na conversão; sem duplicados)', { go: 'lostM', delta: delta(a.pm, p ? p.pm : null) }) +
-      chip('Conversão ⓘ', convPct, 'sem esgotada e duplicados · geral: <b>' + (a.convGeral == null ? 'n/d' : pct(a.qc, a.qc + a.pm + a.ps)) + '</b>',
+      chip('Perdidos pelo SDR', num(a.pm), 'decisão do SDR (conta na conversão; sem duplicados e reposição já feita)', { go: 'lostM', delta: delta(a.pm, p ? p.pm : null) }) +
+      chip('Conversão ⓘ', convPct, 'sem esgotada, duplicados e reposição já feita · geral: <b>' + (a.convGeral == null ? 'n/d' : pct(a.qc, a.qc + a.pm + a.ps)) + '</b>',
         { tip: 'Principal: qualificados ÷ (qualificados + perdidos pelo SDR). Fora da conta: cadência esgotada (recuperável) e perdidos com motivo Duplicado ou Reposição feita antes da qualificação (não é decisão do SDR). Geral: inclui também a cadência esgotada; duplicados ficam fora das duas.', delta: convDelta }) +
       chip('Cadência esgotada', num(a.ps), 'sistema, recuperável (fora da conversão)', { cinza: true, go: 'lostS' }) +
       chip('Em cadência agora', num(a.ong.length), 'iniciados, nas etapas D1 a D10' + (a.fila && a.fila.length ? ' · fora ' + num(a.fila.length) + ' na fila de espera' : ''), { go: 'ong' }) +
@@ -792,7 +792,7 @@
       });
       h += '</tbody></table>';
     });
-    h += '<div class="s2-nt s2-xs">Agora = abertos hoje. Qualif., Perdidos, Esgot. e Dup. (duplicados, fora da conta) = o que aconteceu no período, na etapa em que o negócio estava. ' + (r.etp ? 'A passagem entre etapas está no bloco Movimento entre etapas.' : 'O movimento entre etapas aparece aqui assim que houver histórico (avisos do Agendor).') + '</div>';
+    h += '<div class="s2-nt s2-xs">Agora = abertos hoje. Qualif., Perdidos, Esgot. e Dup. (duplicados e reposição já feita, fora da conta) = o que aconteceu no período, na etapa em que o negócio estava. ' + (r.etp ? 'A passagem entre etapas está no bloco Movimento entre etapas.' : 'O movimento entre etapas aparece aqui assim que houver histórico (avisos do Agendor).') + '</div>';
     return h;
   }
 
@@ -822,7 +822,7 @@
       var cx = padL + gw * i + gw / 2;
       var hq = ih * x.q / max, hp = ih * x.pm / max;
       var rot = sr.gran === 'm' ? nomeMes(x.k + '-01') : dm(x.k);
-      var tip = rot + ': ' + x.q + ' qualificados, ' + x.pm + ' perdidos pelo SDR, ' + x.ps + ' cadência esgotada, ' + x.pd + ' duplicados (fora da conta)';
+      var tip = rot + ': ' + x.q + ' qualificados, ' + x.pm + ' perdidos pelo SDR, ' + x.ps + ' cadência esgotada, ' + x.pd + ' duplicados e reposição já feita (fora da conta)';
       s += '<g><title>' + esc(tip) + '</title>' +
         '<rect x="' + (cx - bw - 1) + '" y="' + (padT + ih - hq) + '" width="' + bw + '" height="' + Math.max(hq, x.q ? 1 : 0) + '" rx="2" fill="' + C_GANHO + '"/>' +
         '<rect x="' + (cx + 1) + '" y="' + (padT + ih - hp) + '" width="' + bw + '" height="' + Math.max(hp, x.pm ? 1 : 0) + '" rx="2" fill="' + C_PERDA + '" opacity=".8"/>';
@@ -912,7 +912,7 @@
     h += '<tr><td colspan="4" class="s2-sr s2-sub" style="padding:5px 4px 1px;color:var(--faint)">Finalizados</td></tr>';
     h += lin('Finalizados no cartão', f.cartao, f.partes, 'qualif. ' + num(f.q) + ' + perd. ' + num(f.pm) + ' + esgot. ' + num(f.ps) + ' + dup. ' + num(f.pd), f.cartao - f.partes);
     h += lin('Finalizados × contagem direta', f.cartao, f.direto, 'ganhos ' + num(f.wDir) + ' + perdidos ' + num(f.lDir) + ' com data no período', f.cartao - f.direto);
-    h += lin('Perdidos, esgotados e duplicados', f.perdasTab, f.lDir, 'soma das 3 linhas da aba × perdidos contados direto', f.perdasTab - f.lDir);
+    h += lin('Perdidos, esgotados, duplicados e reposição já feita', f.perdasTab, f.lDir, 'soma das 3 linhas da aba × perdidos contados direto', f.perdasTab - f.lDir);
     h += '<tr><td colspan="4" class="s2-nt" style="white-space:normal;border-top:0;font-weight:600">Fechados sem data de evento (fora de qualquer período): <b>' + num(f.semData) + '</b>.</td></tr>';
     return h + '</tbody></table>';
   }
