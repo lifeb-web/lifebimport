@@ -728,7 +728,7 @@ footer strong{color:#fff}
 <!-- Dossiê do SDR (Fase 1): padrão da aba SDR; ?sdr=1 volta à aba antiga -->
 <script>if (true) document.write('<script src="sdr2.js?v=20261215rapido"><\/script>');</script>
 <script>if (true) document.write('<script src="agentes.js?v=20261210a"><\/script>');</script>
-<script>if (true) document.write('<script src="rfm.js?v=20261109a"><\/script>');</script>
+<script>if (true) document.write('<script src="rfm.js?v=20261215a"><\/script>');</script>
 <script>if (true) document.write('<script src="cs.js?v=20261215c"><\/script>');</script><!-- 07/12: aba Sucesso do Cliente + filtro de vendas por SDR -->
 <script src="dados.js?v=20261215b"></script>
 <script src="origem_recon.js?v=20261119a" defer></script><!-- 19/11: cartão de conferência de origem --><!-- 17/11: política de dados compartilhada com o telão (retentativas, faixa de estado, recuperação) -->
@@ -1023,6 +1023,7 @@ footer strong{color:#fff}
         <div class="kc-row"><span class="kc-val" id="ltv-k-perdido"><span class="skel"></span></span></div>
         <span class="kc-sub">no período</span>
       </div>
+      <div class="kchip" id="ltv-k-ativa" style="grid-column:1/-1"><span class="kc-label">Carteira ativa</span><div class="kc-row"><span class="kc-val">—</span></div><span class="kc-sub">carregando…</span></div>
       <div class="kchip" style="grid-column:1/-1">
         <span class="kc-label">Ciclos Distribuídos</span>
         <div class="kc-row"><span class="kc-val" id="ltv-k-leads"><span class="skel"></span></span><span class="kc-delta" id="ltv-k-leads-delta"></span></div>
@@ -3560,6 +3561,7 @@ function renderLtvIfPossible_() {
   const ltv = computeLtvData(_rowsSdr_(), _originMode, effPeriodType, _customFrom, _customTo, today, undefined, { vd: true });
   _ltvData = ltv;
   renderLtvSection(ltv);
+  ltvCarteiraAtiva_();
   // 17/09 (Robert: "deixou a aba LTV digna de uma aba de reposição?") — hero e
   // KPIs de Vendas/Ads já tinham seta "vs período anterior" (renderDeltas());
   // LTV nunca ganhou o mesmo tratamento no topo (só o modal por vendedor já
@@ -4169,6 +4171,11 @@ function rfmActivate_() {
              isActive: () => _rfmViewActive, reps: REPS, retry: () => loadData(true),
              ticketFn: (vals) => { try { return ticketRobusto_(vals, ticketCorte_(vals)).ticket; } catch (e) { return vals.reduce((s, v) => s + v, 0) / vals.length; } } });
   RFM.activate();
+}
+// CARTEIRA ATIVA na aba LTV (15/12/2026, Robert #6450): o MESMO cálculo e os MESMOS textos da aba RFM (rfm.js, RFM.cartao). Só origem vale; período não se aplica.
+function ltvCarteiraAtiva_() {
+  if (!window.RFM || !RFM.cartao) return;
+  RFM.cartao(el('ltv-k-ativa'), { getRows: () => _rawDeals, getOrigin: () => _originMode, getErr: () => window.__lbErr || null, reps: REPS, retry: () => loadData(true) });
 }
 function refreshRfmIfActive_() { if (_rfmViewActive && window.RFM) RFM.render(); }
 

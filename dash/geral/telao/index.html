@@ -252,7 +252,7 @@ header{background:#fff;border-bottom:1px solid var(--border);padding:6px 20px;mi
 #ads-hero-row{display:none;grid-template-columns:minmax(0,1.5fr) repeat(9,minmax(0,1fr));gap:7px;height:92px;flex-shrink:0}
 /* LTV/Pós-venda (25-26/08) — mesma forma/altura do hero-row de Vendas/SDR
    (hero + 7 kchips). display:none por padrão, JS liga/desliga em setView(). */
-#ltv-hero-row{display:none;grid-template-columns:minmax(0,1.7fr) repeat(7,minmax(0,1fr));gap:8px;height:92px;flex-shrink:0}
+#ltv-hero-row{display:none;grid-template-columns:minmax(0,1.7fr) repeat(8,minmax(0,1fr));gap:8px;height:92px;flex-shrink:0}
 #ltv-hero{background:var(--card);border-radius:12px;border:1px solid var(--border);padding:10px 16px;display:flex;flex-direction:column;justify-content:center;gap:2px;position:relative;overflow:hidden;cursor:pointer;box-shadow:0 1px 2px rgba(26,22,38,.04),0 3px 10px -3px rgba(233,32,133,.16)}
 #ltv-hero::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(233,32,133,.06),transparent 60%);pointer-events:none}
 #ltv-main{display:none;grid-template-columns:22fr 46fr 32fr;gap:8px;overflow:hidden;min-height:0;flex:1}
@@ -1069,7 +1069,7 @@ body.tv-grande .rv-k-val{font-size:19px}
 <link rel="stylesheet" href="legivel.css?v=20261215c">
 <script>if (true) document.write('<script src="../sdr2.js?v=20261215rep"><\/script>');</script>
 <script>if (true) document.write('<script src="../agentes.js?v=20261210a"><\/script>');</script>
-<script>if (true) document.write('<script src="../rfm.js?v=20261109a"><\/script>');</script>
+<script>if (true) document.write('<script src="../rfm.js?v=20261215a"><\/script>');</script>
 <script>if (true) document.write('<script src="../cs.js?v=20261215c"><\/script>');</script><!-- 07/12: aba Sucesso do Cliente + filtro de vendas por SDR (mesmo motor do celular) -->
 <script src="../dados.js?v=20261215b"></script><!-- 17/11: política de dados compartilhada com o painel (retentativas, faixa de estado, recuperação) -->
 </head>
@@ -1438,6 +1438,7 @@ body.tv-grande .rv-k-val{font-size:19px}
       <div class="kc-row"><span class="kc-val" id="ltv-k-perdido"><span class="skel"></span></span></div>
       <span class="kc-sub">no período</span>
     </div>
+    <div class="kchip" id="ltv-k-ativa"><span class="kc-label">Carteira ativa</span><div class="kc-row"><span class="kc-val">—</span></div><span class="kc-sub">carregando…</span></div>
     <div class="kchip">
       <span class="kc-label">Ciclos Distrib.</span>
       <div class="kc-row"><span class="kc-val" id="ltv-k-leads"><span class="skel"></span></span><span class="kc-delta" id="ltv-k-leads-delta"></span></div>
@@ -5722,6 +5723,11 @@ function rfmActivate_() {
              ticketFn: (vals) => { try { return ticketRobusto_(vals, ticketCorte_(vals)).ticket; } catch (e) { return vals.reduce((s, v) => s + v, 0) / vals.length; } } });
   RFM.activate();
 }
+// CARTEIRA ATIVA na aba LTV (15/12/2026, Robert #6450): o MESMO cálculo e os MESMOS textos da aba RFM (rfm.js, RFM.cartao). Só origem vale; período não se aplica.
+function ltvCarteiraAtiva_() {
+  if (!window.RFM || !RFM.cartao) return;
+  RFM.cartao(el('ltv-k-ativa'), { getRows: () => _rawDeals, getOrigin: () => _originMode, getErr: () => window.__lbErr || null, reps: REPS, retry: () => loadData(true) });
+}
 function refreshRfmIfActive_() { if (_rfmViewActive && window.RFM) RFM.render(); }
 // 15/12/2026: ganhos que formam o Total do cartão "Ganho no período" (Arena + reposição + venda direta), com o MESMO período e o MESMO filtro de origem (Outbound/Inbound/Ambos)
 // do hero: são as mesmas duas funções, chamadas com os mesmos argumentos. Base única de "Por SDR" e da aba Sucesso do Cliente. `intervalo` = período anterior {from,to} ou null.
@@ -5850,6 +5856,7 @@ function renderLtvIfPossible_() {
   const ltv = computeLtvData(_rowsSdr_(), _originMode, effPeriodType, _customFrom, _customTo, today, undefined, { vd: true });
   _ltvData = ltv;
   renderLtvSectionTelao(ltv);
+  ltvCarteiraAtiva_();
   // 17/09 (mesmo achado do mobile) — hero/KPIs de Vendas/Ads já tinham seta
   // "vs período anterior" (renderDeltas()); LTV nunca ganhou o mesmo no topo.
   const isTotalPeriod = ltv.period.type === 'total';

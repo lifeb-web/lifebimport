@@ -21,7 +21,9 @@
     funis: { '890331': 'Arena', '907387': 'Pós-venda', '909368': 'Reativação +75' },
     minValor: 10,                 // ganho < R$ 10 e simbolico: nao entra (mesma regra do ticket inteligente)
     cicloMin: 30, cicloMax: 180, cicloPadrao: 75,
-    ativoDias: 90,                // "ativo" = ultima compra ha ate 90 dias (R4 e R5)
+    // CARTEIRA ATIVA (15/12/2026, Robert #6450): UNICA constante da regra. ATIVO = comprou nos ultimos 90 dias (<= 90, no dia de Brasilia):
+    // bate com R5 (0-60) + R4 (61-90) da matriz. Para mudar para 75, troque SO este numero (cartao, lista, textos e testes seguem sozinhos).
+    ativoDias: 90,
     faixas: [60, 90, 120, 150],   // limites dos dias para R5, R4, R3, R2 (acima de 150 = R1)
     movDias: 30,                  // movimento entre segmentos: hoje x 30 dias atras
     provaDias: 90,                // prova: segmentos de 90 dias atras x quem recomprou depois
@@ -248,6 +250,7 @@
     mov.lista = Object.keys(mov.fluxos).map(function (k) { return mov.fluxos[k]; }).sort(function (a, b) { return b.lista.length - a.lista.length; });
     mov.semBase = !antes.lista.length;
     out.mov = mov;
+    out.antes = antes.lista; out.antesEm = antes.asOf;   // carteira de 30 dias atras (comparativo da carteira ativa)
     out.prova = prova(rows, asOf, opts.origem, CFG.provaDias);
     return out;
   }
@@ -272,6 +275,51 @@
     a.ciclo = ciclos.length ? mediana(ciclos) : null; a.nCiclo = ciclos.length;
     a.pctAtivos = a.n ? a.ativos / a.n : null;
     return a;
+  }
+
+
+  // ---------- CARTEIRA ATIVA (15/12/2026): UMA funcao para o Dash (RFM e LTV) e o telao ----------
+  // Base = a MESMA carteira da aba RFM: clientes (cadeias de negocios) com ao menos 1 compra ganha (Arena, Pos-venda, Reativacao +75; sem SDR), SO AGENDOR,
+  // na origem escolhida no topo, sem os de restricao de pagamento. ATIVO = ultima compra ha CFG.ativoDias dias ou menos. Foto de hoje (o periodo do topo nao se aplica).
+  // Comparativo: a MESMA conta sobre a carteira de CFG.movDias dias atras (mesmos dados); se nao existe carteira naquele dia, sem seta.
+  function pctDe(a, n) { return n ? a / n : null; }
+  function ativaResumo(res, o) {
+    o = o || {};
+    var rep = o.rep ? String(o.rep) : '', seg = o.seg || '';
+    var lista = (res.clientes || []).filter(function (c) { return (!rep || c.owner === rep) && (!seg || c.seg === seg); });
+    var at = [], ina = [];
+    lista.forEach(function (c) { (c.dias <= CFG.ativoDias ? at : ina).push(c); });
+    var r = { dias: CFG.ativoDias, asOf: res.asOf, n: lista.length, ativos: at.length, pct: pctDe(at.length, lista.length), ativosLista: at, inativosLista: ina, lista: lista, ant: null, delta: null, porRep: [] };
+    // comparativo: so sem filtro de segmento (o segmento de 30 dias atras e outro, a comparacao nao faria sentido)
+    if (!seg && res.antes && res.antes.length) {
+      var la = res.antes.filter(function (c) { return !rep || c.owner === rep; });
+      var aa = la.filter(function (c) { return c.dias <= CFG.ativoDias; }).length;
+      if (la.length) { r.ant = { de: res.antesEm, n: la.length, ativos: aa, pct: aa / la.length }; if (r.pct != null) r.delta = (r.pct - r.ant.pct) * 100; }
+    }
+    // por representante (ignora o filtro de rep: mostra todos para comparar)
+    var por = {};
+    (res.clientes || []).forEach(function (c) {
+      if (seg && c.seg !== seg) return;
+      var id = (ehCampo(c.owner) || c.owner === CFG.grandes) ? c.owner : 'outros';
+      var x = por[id] = por[id] || { id: id, n: 0, ativos: 0 };
+      x.n++; if (c.dias <= CFG.ativoDias) x.ativos++;
+    });
+    r.porRep = Object.keys(por).map(function (id) { var x = por[id]; x.pct = pctDe(x.ativos, x.n); x.nome = id === 'outros' ? 'Outros responsáveis' : nomeRep(id); x.gc = id === CFG.grandes ? 1 : id === 'outros' ? 2 : 0; return x; })
+      .sort(function (a, b) { return (a.gc - b.gc) || ((b.pct || 0) - (a.pct || 0)) || (b.n - a.n); });
+    return r;
+  }
+  function infoAtiva() {
+    return 'Ativo = comprou nos últimos ' + CFG.ativoDias + ' dias. Carteira = clientes com ao menos 1 compra ganha no Agendor (Arena, Pós-venda e Reativação +75, sem SDR), na origem escolhida no topo. Só Agendor, não é a carteira inteira do ERP. É a foto de hoje: o período do topo não se aplica.';
+  }
+  function pctTxt(p) { return p == null ? '—' : nf(p * 100, 0) + '%'; }
+  // textos do cartao (os mesmos nas duas telas)
+  function textoAtiva(r) {
+    var t = { label: 'Carteira ativa', valor: pctTxt(r.pct), sub: r.n ? nf(r.ativos) + ' de ' + nf(r.n) + (r.n === 1 ? ' cliente' : ' clientes') : 'nenhum cliente neste filtro', delta: null, info: infoAtiva() };
+    if (r.delta != null) {
+      var d = Math.round(r.delta * 10) / 10;
+      t.delta = { cls: d > 0 ? 'up' : d < 0 ? 'down' : 'flat', txt: (d > 0 ? '▲ +' : d < 0 ? '▼ −' : '• ') + nf(Math.abs(d), 1) + ' pp', title: nf(CFG.movDias) + ' dias atrás (' + dmy(r.ant.de) + '): ' + pctTxt(r.ant.pct) + ' (' + nf(r.ant.ativos) + ' de ' + nf(r.ant.n) + ')' };
+    }
+    return t;
   }
 
   // ---------- estado e desenho ----------
@@ -317,6 +365,10 @@
     '.rf-kl{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--faint,#766e90)}',
     '.rf-kv{font-size:22px;font-weight:800;line-height:1.15;font-variant-numeric:proportional-nums;overflow-wrap:anywhere}',
     '.rf-kt{font-size:11px;font-weight:600;color:var(--muted,#6b6484);line-height:1.3}',
+    '.rf-dl{font-weight:800;white-space:nowrap}.rf-dl.up{color:#15803d}.rf-dl.down{color:#b91c1c}.rf-dl.flat{color:var(--muted,#6b6484)}',
+    '.rf-ii{cursor:pointer;color:var(--purple,#704B9B);font-weight:800;font-size:12px;text-transform:none}',
+    '.rf-ks-nota{grid-column:1/-1}',
+    '.rf.tv .rf-ks-nota{display:none}',
     '.rf-k.alerta{background:#fef2f2;border-color:#f3b4b4}.rf-k.alerta .rf-kv{color:#b91c1c}',
     '.rf-body{display:flex;flex-direction:column;gap:8px;min-width:0}',
     '.rf-card{container-type:inline-size;container-name:rfc;background:var(--card,#fff);border:1px solid var(--border,#eae7f2);border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(26,22,38,.04),0 4px 14px -6px rgba(26,22,38,.08)}',
@@ -409,6 +461,7 @@
     '.rf-rs b{font-size:18px;font-weight:800;line-height:1.15}.rf-rs span{font-size:10px;font-weight:700;color:var(--muted,#6b6484);line-height:1.2}',
     '.rf-rs.up b{color:#15803d}.rf-rs.dn b{color:#b91c1c}',
     /* painel de lista */
+    '#rf-ov .rf-ax{display:flex;flex-direction:column;gap:6px;padding:0 0 10px}#rf-ov .rf-tb.ax td:first-child{width:46%}#rf-ov .rf-tb.ax th:not(:first-child),#rf-ov .rf-tb.ax td:not(:first-child){width:18%}',
     '#rf-ov{display:none;position:fixed;inset:0;background:rgba(26,22,38,.55);z-index:9000;align-items:center;justify-content:center;padding:16px}',
     '#rf-ov.show{display:flex}',
     '#rf-ov .rf-pn{background:var(--card,#fff);color:var(--text,#1a1626);border-radius:16px;width:min(860px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 50px -10px rgba(26,22,38,.5);font-family:var(--font,Montserrat,sans-serif);overflow:hidden}',
@@ -475,18 +528,19 @@
   function tag(seg) { var s = SEG[seg]; return '<span class="rf-tag" style="background:' + s.c + '">' + esc(s.n) + '</span>'; }
 
   // ----- pedacos -----
-  function htmlKpis(ag) {
+  function htmlKpis(ag, res) {
     var k = [];
-    var pct = ag.pctAtivos == null ? '—' : nf(ag.pctAtivos * 100, 0) + '%';
+    var ar = ativaResumo(res, { rep: S.rep, seg: S.seg }), at = textoAtiva(ar);
+    var atSub = esc(at.sub) + (at.delta ? ' · <span class="rf-dl ' + at.delta.cls + '" title="' + esc(at.delta.title) + '">' + esc(at.delta.txt) + ' em ' + nf(CFG.movDias) + ' dias</span>' : '');
     k.push(['all', 'Clientes na carteira', nf(ag.n), 'compraram ao menos 1 vez']);
-    k.push(['ativos', 'Ativos', pct, nf(ag.ativos) + ' compraram há até ' + CFG.ativoDias + ' dias']);
+    k.push(['ativos', at.label, at.valor, atSub, '', true]);
     k.push(['all', 'Receita comprada', brl(ag.receita), nf(ag.nCompras) + ' compras (dias com pedido)']);
     k.push(['risco', 'Receita em risco', brl(ag.risco.valor), nf(ag.risco.n) + ' clientes Em risco ou Não pode perder', ag.risco.n ? 'alerta' : '']);
     k.push(['all', 'Ticket médio', ag.ticket == null ? '—' : brl(ag.ticket), 'por pedido, sem valores atípicos']);
     k.push(['ciclo', 'Ciclo de recompra', ag.ciclo == null ? '—' : nf(Math.round(ag.ciclo)) + ' dias', ag.nCiclo ? 'mediana de ' + nf(ag.nCiclo) + ' que recompraram' : 'ninguém recomprou ainda']);
     return '<div class="rf-ks">' + k.map(function (x) {
-      return '<button type="button" class="rf-k ' + (x[4] || '') + '" data-rf="kpi:' + x[0] + '"><span class="rf-kl">' + esc(x[1]) + '</span><span class="rf-kv">' + esc(x[2]) + '</span><span class="rf-kt">' + esc(x[3]) + '</span></button>';
-    }).join('') + '</div>';
+      return '<button type="button" class="rf-k ' + (x[4] || '') + '" data-rf="kpi:' + x[0] + '"><span class="rf-kl">' + esc(x[1]) + (x[5] ? ' <span class="rf-ii" data-rf="info:ativa" role="button" tabindex="0" title="' + esc(infoAtiva()) + '" aria-label="O que é carteira ativa">ⓘ</span>' : '') + '</span><span class="rf-kv">' + esc(x[2]) + '</span><span class="rf-kt">' + (x[5] ? x[3] : esc(x[3])) + '</span></button>';
+    }).join('') + (S.info.ativa ? '<div class="rf-note rf-ks-nota"><b>Carteira ativa.</b> ' + esc(infoAtiva()) + '</div>' : '') + '</div>';
   }
 
   var RLAB = { 1: ['+151', '+151 dias'], 2: ['121–150', '121–150 dias'], 3: ['91–120', '91–120 dias'], 4: ['61–90', '61–90 dias'], 5: ['0–60', '0–60 dias'] };
@@ -598,12 +652,12 @@
 
   function repsDados(res) {
     var lista = filtrada(res, 'rep'), por = {}, outros = 0;
-    function vazio(id) { return { id: id, n: 0, camp: 0, risco: 0, npp: 0, valor: 0, valorRisco: 0 }; }
+    function vazio(id) { return { id: id, n: 0, camp: 0, risco: 0, npp: 0, valor: 0, valorRisco: 0, at: 0 }; }
     lista.forEach(function (c) {
       var id = c.owner;
       if (!ehCampo(id) && id !== CFG.grandes) { outros++; return; }
       var r = por[id] = por[id] || vazio(id);
-      r.n++; r.valor += c.valor;
+      r.n++; r.valor += c.valor; if (c.dias <= CFG.ativoDias) r.at++;
       if (c.seg === 'campeoes') r.camp++;
       if (c.seg === 'risco') r.risco++;
       if (c.seg === 'naoperder') r.npp++;
@@ -619,7 +673,7 @@
     function th(k, t) { return '<th data-rf="rsort:' + k + '" aria-sort="' + (S.repSort.k === k ? (S.repSort.dir === -1 ? 'descending' : 'ascending') : 'none') + '">' + t + (S.repSort.k === k ? (S.repSort.dir === -1 ? ' ▼' : ' ▲') : '') + '</th>'; }
     function tr(r, gc) {
       var on = S.rep === r.id;
-      return '<tr data-rf="rep:' + r.id + '" class="' + (on ? 'on ' : '') + (gc ? 'gc' : '') + '"><td>' + esc(nomeRep(r.id)) + '<div class="rf-sub">' + (r.valorRisco ? esc(brl(r.valorRisco)) + ' em risco' : 'sem valor em risco') + '</div></td><td>' + nf(r.n) + '</td><td class="' + (r.camp ? 'g' : 'z') + '">' + nf(r.camp) + '</td><td class="' + (r.risco ? 'r' : 'z') + '">' + nf(r.risco) + '</td><td class="' + (r.npp ? 'p' : 'z') + '">' + nf(r.npp) + '</td></tr>';
+      return '<tr data-rf="rep:' + r.id + '" class="' + (on ? 'on ' : '') + (gc ? 'gc' : '') + '"><td>' + esc(nomeRep(r.id)) + '<div class="rf-sub">' + (r.n ? nf(r.at / r.n * 100, 0) + '% ativa · ' : '') + (r.valorRisco ? esc(brl(r.valorRisco)) + ' em risco' : 'sem risco') + '</div></td><td>' + nf(r.n) + '</td><td class="' + (r.camp ? 'g' : 'z') + '">' + nf(r.camp) + '</td><td class="' + (r.risco ? 'r' : 'z') + '">' + nf(r.risco) + '</td><td class="' + (r.npp ? 'p' : 'z') + '">' + nf(r.npp) + '</td></tr>';
     }
     var h = '<table class="rf-tb rp"><thead><tr><th data-rf="rsort:n" style="text-align:left">Rep.</th>' + th('n', 'Clientes') + th('camp', 'Campeões') + th('risco', 'Em risco') + th('npp', 'Não pode perder') + '</tr></thead><tbody>' +
       d.rows.map(function (r) { return tr(r, false); }).join('') + tr(d.gc, true) + '</tbody></table>';
@@ -690,7 +744,7 @@
     var fil = rotuloFiltro();
     var h = '<div class="rf-hd"><div class="rf-ttl">RFM · carteira de clientes · <b>só Agendor</b> <span class="rf-st' + (atraso > CFG.atrasoSyncMin || errMsg ? ' warn' : '') + '">· ' + esc(st) + (errMsg ? ' · última atualização falhou' : '') + '</span></div>' +
       '<div class="rf-fil">' + fil.map(function (t) { return '<span class="rf-chip">' + esc(t) + '</span>'; }).join('') + (fil.length ? '<button type="button" class="rf-chip sec" data-rf="limpa">Limpar filtro ✕</button>' : '') + '</div></div>';
-    h += '<div class="rf-nota">' + (tv ? 'Foto de hoje' : 'Foto da carteira de hoje (o período do topo não se aplica)') + ' · origem: ' + esc({ both: 'Ambos', inbound: 'Inbound', outbound: 'Outbound' }[origemAtual()]) + ' · Arena, Pós-venda e Reativação +75, sem SDR · ' + nf(res.clientes.length) + ' clientes' + (fil.length ? ', ' + nf(ag.n) + ' no filtro' : '') + (tv ? ' ' + htmlRestricao(res, true) : '') + '</div>';
+    h += '<div class="rf-nota">' + (tv ? 'Foto de hoje' : 'Foto da carteira de hoje (o período do topo não se aplica)') + ' · origem: ' + esc({ both: 'Ambos', inbound: 'Inbound', outbound: 'Outbound' }[origemAtual()]) + ' · Arena, Pós-venda e Reativação +75, sem SDR · ativo = comprou nos últimos ' + CFG.ativoDias + ' dias · ' + nf(res.clientes.length) + ' clientes' + (fil.length ? ', ' + nf(ag.n) + ' no filtro' : '') + (tv ? ' ' + htmlRestricao(res, true) : '') + '</div>';
     return h;
   }
 
@@ -714,7 +768,7 @@
       root.innerHTML = htmlTopo(res, ag) + (tv ? '' : htmlRestricao(res)) + msgEstado('Nenhum cliente com compra na origem escolhida.');
       return;
     }
-    var topo = htmlTopo(res, ag), kpis = htmlKpis(ag) + (tv ? '' : htmlRestricao(res));
+    var topo = htmlTopo(res, ag), kpis = htmlKpis(ag, res) + (tv ? '' : htmlRestricao(res));
     if (!lista.length) { root.innerHTML = topo + kpis + msgEstado('Nenhum cliente neste filtro.<br><button type="button" class="rf-chip" data-rf="limpa">Limpar filtro</button>'); return; }
     var agSeg = agregar(filtrada(res, 'seg'), null);       // barras de segmento ignoram o filtro de segmento
     var cMx = card('Recência × Frequência · só Agendor', 'clique numa célula', htmlMatriz(res, ag), { id: 'rf-c-mx' });
@@ -763,6 +817,8 @@
     document.documentElement.appendChild(o);   // fora do <body>: o celular aplica zoom 1,08 no body e o painel estourava a tela
     o.addEventListener('click', function (e) {
       if (e.target === o || e.target.closest('#rf-x')) return fechaOv();
+      var ba = e.target.closest('[data-rfa]');
+      if (ba) { var q = ba.getAttribute('data-rfa').split(':'); if (q[0] === 'tab') S.ov.tab = q[1]; else if (q[0] === 'rep') S.ov.rep = S.ov.rep === q[1] ? '' : q[1]; desenhaOv(); return; }
       var b = e.target.closest('[data-rfo]'); if (b) { var k = b.getAttribute('data-rfo'); if (S.ov.sort === k) S.ov.dir = -S.ov.dir; else { S.ov.sort = k; S.ov.dir = (k === 'nome' || k === 'rep') ? 1 : -1; } desenhaOv(); }
     });
     o.querySelector('#rf-q').addEventListener('input', function (e) { S.ov.q = e.target.value; desenhaOv(); });
@@ -771,18 +827,29 @@
   }
   function valorOrd(c, k) { return k === 'valor' ? c.valor : k === 'ultima' ? utc(c.ultima) : k === 'atraso' ? c.dias : k === 'n' ? c.n : k === 'nome' ? norm(c.nome) : norm(nomeRep(c.owner)); }
   function desenhaOv() {
-    var o = ensureOv(), L = S.ov, q = norm(L.q);
+    var o = ensureOv(), L = S.ov, q = norm(L.q), extra = '';
+    if (L.tipo === 'ativa') {
+      var r = ativaResumo(L.res, { rep: L.rep, seg: L.seg }), at = textoAtiva(r);
+      L.lista = L.tab === 'a' ? r.ativosLista : L.tab === 'i' ? r.inativosLista : r.lista;
+      L.titulo = 'Carteira ativa: ' + at.valor + ' (' + at.sub + ')' + (L.rep ? ' · ' + nomeRep(L.rep) : '');
+      L.sub = 'Ativo = comprou nos últimos ' + CFG.ativoDias + ' dias · só Agendor · foto de ' + dmy(r.asOf) + (at.delta ? ' · ' + at.delta.txt + ' contra ' + dmy(r.ant.de) + ' (' + pctTxt(r.ant.pct) + ')' : '');
+      extra = '<div class="rf-ax"><div class="rf-fil">' + [['a', 'Ativos (' + nf(r.ativos) + ')'], ['i', 'Inativos (' + nf(r.n - r.ativos) + ')'], ['t', 'Todos (' + nf(r.n) + ')']].map(function (x) { return '<button type="button" class="rf-chip sec' + (L.tab === x[0] ? ' on' : '') + '" data-rfa="tab:' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<table class="rf-tb rp ax"><thead><tr><th style="text-align:left;cursor:default">Representante (clique para filtrar)</th><th style="cursor:default">Ativos</th><th style="cursor:default">Carteira</th><th style="cursor:default">% ativa</th></tr></thead><tbody>' +
+        r.porRep.map(function (x) { return '<tr data-rfa="rep:' + x.id + '" class="' + (L.rep === x.id ? 'on ' : '') + (x.gc ? 'gc' : '') + '" style="cursor:pointer"><td>' + esc(x.nome) + '</td><td>' + nf(x.ativos) + '</td><td>' + nf(x.n) + '</td><td><b>' + pctTxt(x.pct) + '</b></td></tr>'; }).join('') + '</tbody></table>' +
+        '<div class="rf-note">Do mais saudável ao menos; Grandes Contas e outros responsáveis por último, fora da comparação.</div></div>';
+    }
     var itens = L.lista.filter(function (c) { return !q || norm(c.nome + ' ' + nomeRep(c.owner) + ' ' + (L.tipo === 'inad' ? 'restricao pagamento' : SEG[c.seg].n)).indexOf(q) >= 0; });
     itens.sort(function (a, b) { var x = valorOrd(a, L.sort), y = valorOrd(b, L.sort); return (x < y ? -1 : x > y ? 1 : 0) * L.dir; });
-    o.querySelector('#rf-pt').textContent = L.titulo + ' · ' + nf(itens.length) + (q ? ' de ' + nf(L.lista.length) : '');
+    o.querySelector('#rf-pt').textContent = L.tipo === 'ativa' ? L.titulo + (q ? ' · busca: ' + nf(itens.length) + ' de ' + nf(L.lista.length) : '') : L.titulo + ' · ' + nf(itens.length) + (q ? ' de ' + nf(L.lista.length) : '');
     var tot = itens.reduce(function (s, c) { return s + c.valor; }, 0);
     o.querySelector('#rf-ps').textContent = L.sub + (itens.length ? ' · ' + brl(tot) + ' comprados no total' : '');
     o.querySelector('#rf-ord').innerHTML = '<span>Ordenar:</span>' + ORDS.map(function (x) { return '<button type="button" class="rf-chip sec' + (L.sort === x[0] ? ' on' : '') + '" data-rfo="' + x[0] + '">' + x[1] + (L.sort === x[0] ? (L.dir === -1 ? ' ▼' : ' ▲') : '') + '</button>'; }).join('');
-    o.querySelector('#rf-lb').innerHTML = itens.length ? '<div class="rf-lst">' + itens.map(function (c) { return L.tipo === 'inad' ? linhaInad(c, null) : linhaCliente(c, null); }).join('') + '</div>' : '<div class="rf-empty">Nenhum cliente encontrado.</div>';
+    o.querySelector('#rf-lb').innerHTML = extra + (itens.length ? '<div class="rf-lst">' + itens.map(function (c) { return L.tipo === 'inad' ? linhaInad(c, null) : linhaCliente(c, null); }).join('') + '</div>' : '<div class="rf-empty">Nenhum cliente encontrado.</div>');
   }
-  function abreOv(titulo, sub, lista, sort, tipo) {
+  function abreOv(titulo, sub, lista, sort, tipo, extra) {
     var o = ensureOv();
     S.ov = { lista: lista.slice(), titulo: titulo, sub: sub || '', q: '', sort: sort || 'valor', dir: -1, tipo: tipo || '' };
+    if (tipo === 'ativa') { S.ov.dir = 1; S.ov.res = extra.res; S.ov.rep = extra.rep || ''; S.ov.seg = extra.seg || ''; S.ov.tab = extra.tab || 'a'; }
     o.querySelector('#rf-q').value = '';
     desenhaOv();
     S.opener = document.activeElement;
@@ -790,6 +857,7 @@
     var x = o.querySelector('#rf-x'); if (x) x.focus({ preventScroll: true });
     o.querySelector('#rf-lb').scrollTop = 0;
   }
+  function abreAtiva(res, rep, seg) { return abreOv('Carteira ativa', '', [], 'atraso', 'ativa', { res: res, rep: rep, seg: seg, tab: 'a' }); }
   function fechaOv() {
     var o = document.getElementById('rf-ov'); if (!o) return;
     o.classList.remove('show');
@@ -817,7 +885,7 @@
       return abreOv(SEG[segmentoDe(+v, +a[2])].n + ' · F' + v + ' (' + FLAB[v][1] + ') e R' + a[2] + ' (' + RLAB[a[2]][1] + ')', 'só Agendor' + (S.seg || S.rep ? ' · filtro: ' + rotuloFiltro().join(' · ') : ''), m.lista, 'valor');
     }
     if (k === 'kpi') {
-      if (v === 'ativos') return abreOv('Clientes ativos', 'compraram há até ' + CFG.ativoDias + ' dias', lista.filter(function (c) { return c.dias <= CFG.ativoDias; }), 'ultima');
+      if (v === 'ativos') return abreAtiva(res, S.rep, S.seg);
       if (v === 'risco') return abreOv('Receita em risco', 'Em risco e Não pode perder', lista.filter(function (c) { return RISCO[c.seg]; }), 'valor');
       if (v === 'ciclo') return abreOv('Clientes que recompraram', 'base do ciclo de recompra', lista.filter(function (c) { return c.cicloProprio != null; }), 'n');
       return abreOv('Clientes na carteira', 'todos os clientes do filtro', lista, 'valor');
@@ -854,6 +922,34 @@
       }
     },
     activate: function () { S.sig = ''; this.render(); },
+    // CARTEIRA ATIVA fora da aba RFM (aba LTV do Dash e do telao): o MESMO calculo (ativaResumo) e os MESMOS textos (textoAtiva).
+    // root = o <div class="kchip"> do cartao; cfg = o mesmo cfg do init (getRows, getOrigin, getErr, reps, retry). So origem (topo) vale; periodo nao.
+    cartao: function (root, cfg) {
+      if (!root) return;
+      if (!S.cfg) S.cfg = cfg;
+      injetaCss();
+      if (!root.getAttribute('data-rfc')) {
+        root.setAttribute('data-rfc', '1'); root.style.cursor = 'pointer'; root.setAttribute('role', 'button'); root.setAttribute('tabindex', '0');
+        var abre = function () { if (S.cartaoRes) abreAtiva(S.cartaoRes, '', ''); };
+        root.addEventListener('click', function (e) {
+          if (e.target.closest('[data-rfc-retry]')) { e.stopPropagation(); if (cfg.retry) cfg.retry(); return; }
+          abre();
+        });
+        root.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abre(); } });
+      }
+      var rows = cfg.getRows && cfg.getRows(), err = cfg.getErr ? cfg.getErr() : null;
+      var info = '<span class="rfc-i" title="' + esc(infoAtiva()) + '">ⓘ</span>';
+      var cab = '<span class="kc-label">Carteira ativa ' + info + '</span>';
+      if (!rows) {
+        root.innerHTML = cab + '<div class="kc-row"><span class="kc-val">—</span></div>' + (err ? '<span class="kc-sub warn">não consegui ler · <u data-rfc-retry="1">Tentar de novo</u></span>' : '<span class="kc-sub">carregando…</span>');
+        S.cartaoRes = null; return;
+      }
+      var res = calcular(); S.cartaoRes = res;
+      var r = ativaResumo(res, {}), t = textoAtiva(r), sync = res.sync, atraso = sync ? (Date.now() - Date.parse(sync)) / 60000 : null;
+      var sub = t.sub + (atraso > CFG.atrasoSyncMin ? ' · atrasado' : '') + (err ? ' · última atualização falhou' : '');
+      root.innerHTML = cab + '<div class="kc-row"><span class="kc-val">' + esc(t.valor) + '</span>' + (t.delta ? '<span class="kc-delta ' + t.delta.cls + '" title="' + esc(t.delta.title) + '">' + esc(t.delta.txt) + '</span>' : '') + '</div><span class="kc-sub' + (atraso > CFG.atrasoSyncMin || err ? ' warn' : '') + '">' + esc(sub) + (err ? ' · <u data-rfc-retry="1">Tentar de novo</u>' : '') + '</span>';
+      root.title = 'Carteira ativa: ' + t.valor + ' (' + t.sub + '). ' + t.info + (t.delta ? ' ' + t.delta.title + '.' : '');
+    },
     render: function () {
       if (!S.root) return;
       var rows = getRows(), err = S.cfg.getErr ? S.cfg.getErr() : null;
@@ -862,7 +958,7 @@
       S.sig = sig; draw();
     },
     _state: S,
-    _core: { computeRfm: computeRfm, retrato: retrato, clientes: clientes, pontuar: pontuar, faixaR: faixaR, segmentoDe: segmentoDe, dataEvento: dataEvento, agregar: agregar, prova: prova, limpaNome: limpaNome, GRADE: GRADE, SEGS: SEGS, CFG: CFG }
+    _core: { ativaResumo: ativaResumo, textoAtiva: textoAtiva, computeRfm: computeRfm, retrato: retrato, clientes: clientes, pontuar: pontuar, faixaR: faixaR, segmentoDe: segmentoDe, dataEvento: dataEvento, agregar: agregar, prova: prova, limpaNome: limpaNome, GRADE: GRADE, SEGS: SEGS, CFG: CFG }
   };
   w.RFM = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
