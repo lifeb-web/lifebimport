@@ -104,3 +104,15 @@ test("fixture congelada: R$ 9.159,62 na fatia, total igual ao de antes (em BRT d
     const l = E.computeLtvData(rows, "both", p[0], p[1], p[2], HOJE, undefined, { vd: true }); assert.equal(l.vd.valor, 0, "hoje não há venda direta do funil SDR: fatia = Por SDR exato");
   }
 });
+// 15/12 auditoria: o filtro da fatia (_sdrFiltro) não pode ficar ligado e invisível depois de sair de "Por origem" ou da aba Vendas
+for (const [qual, arq] of Object.entries(arqs)) {
+  const html = readFileSync(new URL(arq, import.meta.url), "utf8");
+  const corpo = (nome) => { const i = html.indexOf("function " + nome + "("); return html.slice(i, html.indexOf("\n}\n", i) + 3); };
+  test(qual + ": sair da visão 'Por origem' ou da aba Vendas limpa o filtro da fatia Sucesso do Cliente (como o ✕)", () => {
+    assert.match(corpo("pzSetVis_"), /origemCsSair_\(\)/); assert.match(corpo("pzMover_"), /if \(view !== 'vendas'\) origemCsSair_\(\)/);
+    const mk = (filtro) => { const est = { _sdrFiltro: filtro, cargas: 0 }; const fn = new Function("est", "const CS_PAULO_='1007805'; const _rawDeals=[1]; function loadData(){est.cargas++} let _sdrFiltro=est._sdrFiltro;" + corpo("origemCsSair_").replace(/_sdrFiltro =/g, "_sdrFiltro =") + "; const r=origemCsSair_(); est._sdrFiltro=_sdrFiltro; return r;"); est.r = fn(est); return est; };
+    const a = mk("1007805"); assert.equal(a.r, true); assert.equal(a._sdrFiltro, "todos"); assert.equal(a.cargas, 1, "recalcula o painel");
+    const b = mk("todos"); assert.equal(b.r, false); assert.equal(b.cargas, 0, "sem filtro: não mexe em nada");
+    assert.match(html, /function origemLbNome_\(/); assert.match(html, /origemLbNome_\(c\.label, tx, /);
+  });
+}
