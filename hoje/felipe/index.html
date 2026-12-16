@@ -672,6 +672,7 @@ html{overflow-x:hidden}
       <div class="seg" role="group" aria-label="Funil"><button id="fTodos" aria-pressed="true">Todos</button><button id="fOut" aria-pressed="false">Outbound</button><button id="fIn" aria-pressed="false">Inbound</button></div>
       <select id="ordem" class="tp-fil" aria-label="Ordenar"><option value="pend">Pendentes primeiro</option><option value="az">Ordem alfabética</option><option value="hora">Hora em que foi iniciado</option></select>
       <button class="sec" id="bAguard" title="Leads que você qualificou e ainda esperam representante">Aguardando representante (0)</button>
+      <button class="sec hide" id="bCong" title="Leads que você congelou até uma data">Congelados</button>
       <label class="tp-fil" id="lbEsconder"><input type="checkbox" id="esconder"> Esconder feitos (H)</label>
     </div>
     <details id="blocoIniciar" class="iniciar-faixa tp-sec">
@@ -740,6 +741,13 @@ html{overflow-x:hidden}
   <div class="barra"><span class="status-ctl" id="agResumo"></span></div>
   <div class="corpo" id="agLista"></div>
   <div class="rodape"><div class="msgacao aviso" id="agAviso" role="status" aria-live="polite"></div></div>
+</section>
+
+<section id="painelCong" class="painel hide" role="dialog" aria-modal="true" aria-label="Congelados">
+  <header><h2>Congelados</h2><div class="row"><button class="sec" id="bAtualizarCong">Atualizar</button><button class="sec" id="bFecharCong" title="Fechar (Esc)">Fechar</button></div></header>
+  <div class="barra"><span class="status-ctl" id="cgResumo"></span></div>
+  <div class="corpo" id="cgLista"></div>
+  <div class="rodape"><div class="msgacao aviso" id="cgAviso" role="status" aria-live="polite"></div></div>
 </section>
 
 <section id="modalGanho" class="painel modal hide" role="dialog" aria-modal="true" aria-labelledby="gTitulo">
@@ -912,7 +920,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-15.1';
+var PAGINA_VERSAO = '2026-12-16.1';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -1392,6 +1400,7 @@ function fadeChips() { var c = $('chips'); if (c) c.classList.toggle('tem-mais',
 function mesAtualSP() { try { var p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date(agoraMs())); return p.slice(0, 7); } catch (e) { logFalha('mes real: Intl indisponível, usa o relógio do aparelho', e); var dd = new Date(agoraMs() - 3 * 3600000); return dd.getUTCFullYear() + '-' + hh(dd.getUTCMonth() + 1); } }
 function nomeMes(m) { var k = String(m && m.mes || mesAtualSP()); var i = Number(k.slice(5, 7)) - 1; return MESES[i] || ''; } // o nome do mês vem do mês REAL (o do servidor, fuso de Brasília; sem ele, o de agora em Brasília)
 function desenharTopo(d) {
+  try { congAtualizaBotao(d); } catch (eCg) { logFalha('congelar: botão', eCg); }
   var c = contar(d); var chips = $('chips'); chips.textContent = ''; chips.removeAttribute('data-esqueleto'); chips.removeAttribute('aria-hidden'); // 17.6A: sai o esqueleto invisivel, entram os numeros de verdade
   var grp = null; function grupo(rot, titulo) { grp = el('div', 'cg'); grp.setAttribute('role', 'group'); grp.setAttribute('aria-label', titulo || rot); var l = el('span', 'gl', rot); l.setAttribute('aria-hidden', 'true'); grp.appendChild(l); chips.appendChild(grp); }
   function chip(n, t, cls, ac, quando) { var x = el(ac ? 'button' : 'div', 'chip' + (cls ? ' ' + cls : '')); x.appendChild(el('b', null, String(n))); x.appendChild(document.createTextNode(t)); if (quando) x.setAttribute('aria-label', n + ' ' + t + ' ' + quando); if (ac) { x.type = 'button'; x.onclick = ac; x.title = 'Clique para abrir a lista'; } grp.appendChild(x); return x; }
@@ -3202,6 +3211,7 @@ function renderRodape(L) {
   if (lead.status === 'ganho' && S.repPend[L.dealId]) { var br = el('button', 'forte', 'Escolher representante'); br.type = 'button'; br.onclick = function () { var pd = S.repPend[L.dealId]; L.rep = { arenaId: pd.arenaId, link: pd.link, responsaveis: pd.responsaveis, mensagem: pd.mensagem, dono: null }; mostrarGanhoModal(L); }; row.appendChild(br); }
   if (!andamento && lead.acoes && lead.acoes.reabrir && S.repPend[L.dealId] == null) { var bre = el('button', 'forte', lead.status === 'ganho' ? 'Tirar o Ganho e reabrir' : 'Reabrir lead'); bre.type = 'button'; bre.disabled = !!L.ocupado; bre.onclick = function () { reabrirLead(L); }; row.appendChild(bre); var dre = el('p', 'sub', lead.status === 'ganho' ? 'Volta para Em andamento. Só dá se ainda não foi para o time de vendas.' : 'Volta para Em andamento, na mesma etapa da cadência.'); rd.appendChild(dre); }
   if (ac.perdido && andamento) { var bp = el('button', 'sec', 'Marcar como Perdido'); bp.type = 'button'; bp.setAttribute('aria-expanded', L.perdidoAberto ? 'true' : 'false'); bp.onclick = function () { L.perdidoAberto = !L.perdidoAberto; if (L.perdidoAberto) L.vendaAberta = false; renderRodape(L); }; row.appendChild(bp); }
+  if (congOn() && ac.perdido && andamento && lead.funil !== 'closer') { var bcg = el('button', 'sec', 'Congelar'); bcg.type = 'button'; bcg.setAttribute('data-fk', 'cong-abrir'); bcg.setAttribute('aria-expanded', L.congAberto ? 'true' : 'false'); bcg.title = 'Esconde o lead até uma data e leva as tarefas abertas para esse dia'; bcg.onclick = function () { L.congAberto = !L.congAberto; if (L.congAberto) { L.perdidoAberto = false; L.vendaAberta = false; L.vdAberta = false; } renderRodape(L); }; row.appendChild(bcg); } // 16/12 Congelar lead (o Agendor não congela por API: o congelamento é da Hoje)
   var ctt = SDR_SLUG === 'paulo' ? cttEstado(L) : null; var sc = SDR_SLUG === 'paulo' && ac.solicitarContato && ac.solicitarContato.podeSolicitar === true ? ac.solicitarContato : null;   // 07/12 (Robert #4806/#4841): pedir ao representante dono da empresa o contato do decisor
   if (sc && andamento && !ctt) { var bct = el('button', 'sec', 'Solicitar contato ao representante'); bct.type = 'button'; bct.setAttribute('data-fk', 'ctt-abrir'); bct.setAttribute('aria-expanded', L.cttAberto ? 'true' : 'false'); bct.onclick = function () { L.cttAberto = !L.cttAberto; if (L.cttAberto) { L.perdidoAberto = false; L.vendaAberta = false; } renderRodape(L); }; row.appendChild(bct); }
   if (ctt) { var selo = el('div', 'selo-ctt', ctt.resp ? 'Representante ' + ctt.repNome + ' respondeu o contato em ' + (ctt.respQuando || ctt.quando) : 'Contato pedido ao representante ' + ctt.repNome + ' em ' + ctt.quando); selo.setAttribute('data-fk', 'ctt-selo'); selo.setAttribute('role', 'status'); selo.style.cssText = 'margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--bg2,#f2eefb);font-weight:700;font-size:14px'; rd.appendChild(selo);
@@ -3217,6 +3227,7 @@ function renderRodape(L) {
     var bc = el('button', 'perigo', 'Confirmar Perdido'); bc.type = 'button'; bc.style.marginTop = '6px'; bc.onclick = function () { marcarPerdido(L); };
     f.appendChild(sm); f.appendChild(nota); f.appendChild(cont); f.appendChild(bc); rd.appendChild(f);
   }
+  if (L.congAberto && congOn() && ac.perdido && andamento && lead.funil !== 'closer') rd.appendChild(painelCongelar(L));
   if (L.vendaAberta && ac.ganhoVenda && andamento) rd.appendChild(painelVenda(L));
   if (L.vdAberta && vdAtiva() && ac.vendaDireta && andamento) rd.appendChild(painelVendaDireta(L));
   if (L.perdidoAberto && ac.perdido && andamento && lead.funil === 'closer' && !(L.motivos || []).length) carregarMotivosCloser(L);
@@ -4206,6 +4217,77 @@ async function atribuirAguardando(i, r) {
 function abrirAguardando() { S.ag.aberto = true; $('painelAguard').classList.remove('hide'); $('agLista').textContent = ''; desenharAguardando(); carregarAguardando(false); if (S.ag.timer) clearInterval(S.ag.timer); S.ag.timer = setInterval(function () { if (!document.hidden && S.ag.aberto) carregarAguardando(true); }, 60000); try { $('bFecharAguard').focus(); } catch (e) { logFalha('l2139 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } }
 function fecharAguardando() { S.ag.aberto = false; $('painelAguard').classList.add('hide'); if (S.ag.timer) { clearInterval(S.ag.timer); S.ag.timer = null; } try { $('bAguard').focus(); } catch (e) { logFalha('l2140 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } }
 $('bAguard').onclick = abrirAguardando; $('bFecharAguard').onclick = fecharAguardando; $('bAtualizarAguard').onclick = function () { carregarAguardando(false, true); };
+
+// ---------- Congelar lead (16/12/2026, Robert #6570). O Agendor não congela por API: o congelamento é da Hoje (servidor: /lead/:id/congelar e /descongelar, lista em /congelados) ----------
+S.cg = { itens: [], nativos: [], aberto: false, seq: 0, timer: null, indisp: false, hoje: '' };
+function congOn() { return !!(S.dados && S.dados.congelamento && S.dados.congelamento.ativo); }
+function congMotivos() { var m = S.dados && S.dados.congelamento && S.dados.congelamento.motivos; return m && m.length ? m : ['Outro']; }
+function congAtalhos() { var m = S.dados && S.dados.congelamento && S.dados.congelamento.atalhos; return m && m.length ? m : [7, 15, 30, 60]; }
+function congMax() { var m = S.dados && S.dados.congelamento && S.dados.congelamento.maxDias; return m > 0 ? m : 180; }
+function congYmd(ms) { return new Date(ms - 3 * 3600000).toISOString().slice(0, 10); }   // dia de Brasília
+function congSoma(ymd, n) { var d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function congBr(ymd) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+function congDataOk(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '')); if (!m) return false; var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)); return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; }
+function congAtualizaBotao(d) { var b = $('bCong'); var x = d || S.dados; if (b) b.classList.toggle('hide', !(x && x.congelamento && x.congelamento.ativo)); }
+function painelCongelar(L) {
+  var f = el('div', 'secao'); f.style.marginTop = '8px'; f.setAttribute('data-fk', 'cong-form'); f.appendChild(el('h3', null, 'Congelar até quando?'));
+  f.appendChild(el('p', 'sub', 'O lead sai da sua tela, as tarefas abertas vão para o dia da volta e ele volta sozinho nesse dia.'));
+  var hoje = congYmd(Date.now()), min = congSoma(hoje, 1), max = congSoma(hoje, congMax());
+  var lab = el('p', 'sub'); lab.style.fontWeight = '700'; var atual = function () { lab.textContent = L.congAte ? 'Volta em ' + congBr(L.congAte) : 'Escolha um atalho ou uma data.'; };
+  var di = el('input'); di.type = 'date'; di.min = min; di.max = max; di.value = L.congAte || ''; di.setAttribute('aria-label', 'Data de volta (dia/mês/ano)'); di.setAttribute('data-fk', 'cong-data'); di.onchange = function () { L.congAte = di.value || ''; atual(); };
+  var at = el('div'); at.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0';
+  congAtalhos().forEach(function (n) { var b = el('button', 'sec', n + ' dias'); b.type = 'button'; b.onclick = function () { L.congAte = congSoma(hoje, n); di.value = L.congAte; atual(); }; at.appendChild(b); });
+  var sm = el('select'); sm.setAttribute('aria-label', 'Motivo do congelamento'); sm.setAttribute('data-fk', 'cong-motivo'); var o0 = el('option', null, 'Escolha o motivo...'); o0.value = ''; sm.appendChild(o0);
+  congMotivos().forEach(function (m) { var o = el('option', null, m); o.value = m; sm.appendChild(o); }); sm.value = L.congMotivo || ''; sm.onchange = function () { L.congMotivo = sm.value; };
+  var ob = el('input'); ob.type = 'text'; ob.maxLength = 300; ob.placeholder = 'Observação (opcional)'; ob.setAttribute('aria-label', 'Observação do congelamento'); ob.value = L.congObs || ''; ob.oninput = function () { L.congObs = ob.value; }; ob.style.marginTop = '6px';
+  var bc = el('button', 'forte', 'Confirmar congelamento'); bc.type = 'button'; bc.setAttribute('data-fk', 'cong-confirmar'); bc.style.marginTop = '6px'; bc.onclick = function () { congelarLead(L); };
+  atual(); f.appendChild(at); f.appendChild(di); f.appendChild(lab); f.appendChild(sm); f.appendChild(ob); f.appendChild(bc); return f;
+}
+async function congelarLead(L) {
+  if (L.ocupado || S.L !== L) return; var nome = L.lead.titulo || 'este lead'; var hoje = congYmd(Date.now());
+  if (!congDataOk(L.congAte)) { setEstado(L, 'erro', 'Escolha até quando congelar (um atalho ou uma data).'); return; }
+  if (L.congAte <= hoje) { setEstado(L, 'erro', 'A data de volta precisa ser depois de hoje.'); return; }
+  if (L.congAte > congSoma(hoje, congMax())) { setEstado(L, 'erro', 'O máximo é ' + congMax() + ' dias (até ' + congBr(congSoma(hoje, congMax())) + ').'); return; }
+  if (!L.congMotivo) { setEstado(L, 'erro', 'Escolha o motivo do congelamento.'); return; }
+  if (!window.confirm('Congelar "' + nome + '" até ' + congBr(L.congAte) + '?\n\nO lead sai da sua tela e as tarefas abertas vão para essa data. Ele volta sozinho nesse dia (ou antes, em Congelados > Descongelar).')) return;
+  var corpo = { ate: L.congAte, motivo: L.congMotivo, obs: String(L.congObs || '').trim() };
+  L.ocupado = true; S.ocultos[L.dealId] = true; redesenharTudo(); fecharLead(); msg(nome + ': congelando até ' + congBr(corpo.ate) + '… (já saiu da tela)', 'aviso');
+  var j = await chamarLead(L, '/congelar', corpo); if (!j) return; L.ocupado = false;
+  if (j.fila === true || j.pendente === true) { msg(nome + ': o Agendor está ocupado. O congelamento ficou na fila e conclui sozinho; não precisa repetir.', 'aviso'); congCarregar(true); return; }
+  if (j.ok !== false && j._status < 300 && j.confirmado !== false) { L.congAberto = false; L.congAte = ''; L.congMotivo = ''; L.congObs = ''; msg(nome + ' congelado até ' + congBr(corpo.ate) + '. Salvo ✓' + (j.notaPendente ? ' (a nota no Agendor ainda está sincronizando)' : ''), 'ok'); carregar(true, 'tarefas'); congCarregar(true); return; }
+  delete S.ocultos[L.dealId]; redesenharTudo(); msg(nome + ' voltou para a tela: ' + msgErro(j), 'erro'); S.L = L; $('painelLead').classList.remove('hide'); renderLead(); setEstado(L, 'erro', msgErro(j), function () { congelarLead(L); });
+}
+function congDesenhar() {
+  var l = $('cgLista'); l.textContent = ''; var n = S.cg.itens.length, nn = S.cg.nativos.length;
+  $('cgResumo').textContent = S.cg.indisp ? 'Não consegui ler a lista agora.' : (n || nn) ? [n ? plural(n, 'lead congelado por você', 'leads congelados por você') : '', nn ? plural(nn, 'congelado no CRM', 'congelados no CRM') : ''].filter(Boolean).join(' · ') + '.' : 'Nenhum lead congelado.';
+  S.cg.itens.forEach(function (i) {
+    var row = el('div', 'fi'); var tx = el('div', 'tx'); tx.appendChild(el('div', 'emp', i.loja || ('Negócio ' + i.dealId)));
+    tx.appendChild(el('div', 'meta', ['Volta em ' + (i.ateBr || congBr(i.ate)) + (i.diasFaltam != null ? ' (' + (i.diasFaltam === 1 ? 'falta 1 dia' : 'faltam ' + i.diasFaltam + ' dias') + ')' : ''), i.motivo || '', i.obs || '', i.pendente ? 'terminando de congelar…' : ''].filter(Boolean).join(' · ')));
+    row.appendChild(tx); var b = el('button', null, 'Descongelar'); b.type = 'button'; b.setAttribute('data-fk', 'cong-descongelar'); b.onclick = function () { congDescongelar(i); }; row.appendChild(b); l.appendChild(row);
+  });
+  S.cg.nativos.forEach(function (i) {
+    var row = el('div', 'fi'); var tx = el('div', 'tx'); tx.appendChild(el('div', 'emp', i.loja || ('Negócio ' + i.dealId)));
+    tx.appendChild(el('div', 'meta', ['congelado no CRM (descongelar lá)', i.ateBr ? 'volta em ' + i.ateBr : '', i.motivo || '', i.obs || ''].filter(Boolean).join(' · '))); row.appendChild(tx); l.appendChild(row);
+  });
+}
+async function congCarregar(silencioso) {
+  if (!S.token) return true; var meu = ++S.cg.seq; var j; try { j = await api('/congelados'); } catch (e) { logFalha('congelados: leitura', e); j = { _status: 0 }; }
+  if (j._status === 401) { sair('Senha não confere.'); return true; } if (meu !== S.cg.seq) return true;
+  if (j.ok === false || j._status >= 400 || j._status === 0) { S.cg.indisp = true; if (!silencioso) $('cgAviso').textContent = msgErro(j); if (S.cg.aberto) congDesenhar(); return true; }
+  S.cg.indisp = false; S.cg.itens = j.itens || []; S.cg.nativos = j.nativos || []; if (j.nativosIndisponivel) { S.cg.avLeit = true; $('cgAviso').textContent = 'Os congelados do CRM não puderam ser lidos agora.'; } else if (S.cg.avLeit) { S.cg.avLeit = false; $('cgAviso').textContent = ''; } if (S.cg.aberto) congDesenhar(); return true;
+}
+async function congDescongelar(i) {
+  var nome = i.loja || 'Lead'; if (!window.confirm('Descongelar "' + nome + '"? Ele volta para a sua fila e as tarefas voltam para o prazo de antes (ou para hoje, se já passou).')) return;
+  var antes = S.cg.itens.slice(); S.cg.itens = S.cg.itens.filter(function (x) { return x.dealId !== i.dealId; }); congDesenhar(); $('cgAviso').textContent = nome + ': descongelando…';
+  var j = await api('/lead/' + i.dealId + '/descongelar', {}, null, null, { idem: novaChave() });
+  if (j._status === 401) { sair('Senha não confere.'); return; }
+  if (j.fila === true || j.pendente === true) { $('cgAviso').textContent = nome + ': o Agendor está ocupado. O descongelamento conclui sozinho; não precisa repetir.'; delete S.ocultos[i.dealId]; return; }
+  if (j.ok !== false && j._status < 300 && j.confirmado !== false) { delete S.ocultos[i.dealId]; $('cgAviso').textContent = nome + ' descongelado. Voltou para a fila.'; carregar(true, 'tarefas'); congCarregar(true); return; }
+  S.cg.itens = antes; congDesenhar(); $('cgAviso').textContent = nome + ' continua congelado: ' + msgErro(j);
+}
+function abrirCongelados() { S.cg.aberto = true; $('painelCong').classList.remove('hide'); congDesenhar(); congCarregar(false); if (S.cg.timer) clearInterval(S.cg.timer); S.cg.timer = setInterval(function () { if (!document.hidden && S.cg.aberto) congCarregar(true); }, 60000); try { $('bFecharCong').focus(); } catch (e) { logFalha('congelados: foco', e); } }
+function fecharCongelados() { S.cg.aberto = false; $('painelCong').classList.add('hide'); if (S.cg.timer) { clearInterval(S.cg.timer); S.cg.timer = null; } try { $('bCong').focus(); } catch (e) { logFalha('congelados: foco', e); } }
+$('bCong').onclick = abrirCongelados; $('bFecharCong').onclick = fecharCongelados; $('bAtualizarCong').onclick = function () { congCarregar(false); };
 
 var larguraLarga = null;
 function ajustaMais() { var largo = window.innerWidth >= 700; if (largo === larguraLarga) return; larguraLarga = largo; var m = $('maisMenu'); if (m) m.open = largo; } // no computador o menu "Mais" já vem aberto; no celular fica recolhido
