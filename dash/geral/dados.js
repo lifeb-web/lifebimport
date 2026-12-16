@@ -86,7 +86,7 @@ async function _fetchRestAll_(table, query) {
   if (typeof window !== 'undefined' && window.__DASH_SEM_RANGE_OFF__) return _fetchRestPaged_(table, query);
   const [res, total] = await Promise.all([
     fetch(SUPABASE_URL + '/rest/v1/' + table + '?' + query, { headers: _REST_HDR_() }),
-    _restTotal_(table, query).catch(function (e) { if (e && e.status && e.status >= 500) throw e; return null; })
+    _restTotal_(table, query).catch(function () { return null; }) /* auditoria 15/12: sonda que falha (inclusive 5xx) nunca descarta o GET que deu certo; sem total, cai no paginado, que se confere sozinho */
   ]);
   if (!res.ok) { const er = new Error('Supabase HTTP ' + res.status + ' (' + table + ')'); er.status = res.status; throw er; }
   const rows = await res.json();

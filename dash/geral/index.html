@@ -730,7 +730,7 @@ footer strong{color:#fff}
 <script>if (true) document.write('<script src="agentes.js?v=20261210a"><\/script>');</script>
 <script>if (true) document.write('<script src="rfm.js?v=20261109a"><\/script>');</script>
 <script>if (true) document.write('<script src="cs.js?v=20261215c"><\/script>');</script><!-- 07/12: aba Sucesso do Cliente + filtro de vendas por SDR -->
-<script src="dados.js?v=20261215a"></script>
+<script src="dados.js?v=20261215b"></script>
 <script src="origem_recon.js?v=20261119a" defer></script><!-- 19/11: cartão de conferência de origem --><!-- 17/11: política de dados compartilhada com o telão (retentativas, faixa de estado, recuperação) -->
 </head>
 <body>
@@ -4617,14 +4617,15 @@ function computeAdsPrevD_(rawData, currentPeriod, dCurrent) {
 
 // 15/12: a aba Ads baixava as 6 tabelas (dash_ads_daily em 7 páginas) a CADA abertura. Agora 1x por sessão e reaproveita; baixa de
 // novo quando (a) o poll de 20 s viu o carimbo de anúncios mudar (_adsHierarchyStale_), (b) passaram 10 min, ou (c) pedido forçado.
-let _adsHierarchyAt_ = 0, _adsHierarchyStale_ = false;
+let _adsHierarchyAt_ = 0, _adsHierarchyStale_ = false, _adsStaleGen_ = 0; // _adsStaleGen_ (auditoria 15/12): carimbo novo durante um carregamento em andamento não pode ser apagado por ele
 async function loadAdsHierarchyFresh_(force) {
   if (_adsHierarchyLoading) return;
   if (!force && _adsHierarchyRaw && !_adsHierarchyStale_ && Date.now() - _adsHierarchyAt_ < 600000) return;
   _adsHierarchyLoading = true;
+  const _gen0 = _adsStaleGen_;
   try {
     _adsHierarchyRaw = await fetchAdsHierarchyRaw();
-    _adsHierarchyAt_ = Date.now(); _adsHierarchyStale_ = false;
+    _adsHierarchyAt_ = Date.now(); if (_adsStaleGen_ === _gen0) _adsHierarchyStale_ = false;
     if (_adsViewActive && _data && _data.period) {
       const d = computeAdsHierarchyData(_adsHierarchyRaw, _data.period.from, _data.period.to, _data.period.label);
       renderAdsHierarchySection(d, computeAdsPrevD_(_adsHierarchyRaw, _data.period, d));
@@ -4636,6 +4637,7 @@ async function loadAdsHierarchyFresh_(force) {
     }
   } finally {
     _adsHierarchyLoading = false;
+    if (_adsStaleGen_ !== _gen0 && _adsHierarchyStale_ && _adsViewActive) setTimeout(function () { loadAdsHierarchyFresh_(); }, 0);
   }
 }
 
@@ -6443,8 +6445,8 @@ async function backgroundPollTick_() {
       (adsStamp !== undefined && adsStamp !== _lastAdsStamp) ||
       (leadsStamp !== undefined && leadsStamp !== _lastLeadsStamp);
     if (dealsStamp !== undefined) _lastDealsStamp = dealsStamp;
-    if (adsStamp !== undefined) { if (_lastAdsStamp !== null && adsStamp !== _lastAdsStamp) { _adsHierarchyStale_ = true; if (_adsViewActive) loadAdsHierarchyFresh_(); } _lastAdsStamp = adsStamp; }
-    if (leadsStamp !== undefined) _lastLeadsStamp = leadsStamp;
+    if (adsStamp !== undefined) { if (_lastAdsStamp !== null && adsStamp !== _lastAdsStamp) { _adsHierarchyStale_ = true; _adsStaleGen_++; if (_adsViewActive) loadAdsHierarchyFresh_(); } _lastAdsStamp = adsStamp; }
+    if (leadsStamp !== undefined) { if (_lastLeadsStamp !== null && leadsStamp !== _lastLeadsStamp) { _adsHierarchyStale_ = true; _adsStaleGen_++; if (_adsViewActive) loadAdsHierarchyFresh_(); } _lastLeadsStamp = leadsStamp; } // leads por campanha também mora na hierarquia (auditoria 15/12)
     // Achado 08/09 (Robert: "deixando a aba aberta atualiza?"): com o
     // Supabase bloqueado por egress (ver
     // [[project_dash_geral_egress_incidente_0709]]), as 3 checagens acima
