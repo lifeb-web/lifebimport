@@ -486,7 +486,7 @@
 
   function rowsOf(el) {
     var c = el.children;
-    if (c.length === 1 && c[0].tagName === 'TABLE') { var tb = c[0].tBodies[0]; return tb ? Array.prototype.slice.call(tb.rows) : []; }
+    if (c.length === 1 && c[0].tagName === 'TABLE') { var tb = c[0].tBodies[0], tf = c[0].tFoot; return (tb ? Array.prototype.slice.call(tb.rows) : []).concat(tf ? Array.prototype.slice.call(tf.rows) : []); }
     return Array.prototype.slice.call(c);
   }
   function keyOf(r) { return (r.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90); }
@@ -517,6 +517,15 @@
     var out = [pages[0]]; for (var p = 1; p < pages.length; p++) if (pages[p] - out[out.length - 1] > 1) out.push(pages[p]);
     return out.length > 1 ? out : [];
   }
+  // Tabela com cabeçalho fixo: a última página é limitada pelo fim da rolagem e podia deixar uma linha pela metade debaixo do cabeçalho.
+  // Dá ao fim da lista o respiro (variável --lb-pad, no padding-bottom do CSS) que falta para a última página começar numa linha inteira.
+  function alinhaFim(st) {
+    var el = st.el, hdr = hdrH(el); if (!hdr || !el.clientHeight) return;
+    var P = parseFloat(el.style.getPropertyValue('--lb-pad')) || 0, maxBase = el.scrollHeight - el.clientHeight - P;
+    var need = 0;
+    if (maxBase > 2) { var rows = rowsOf(el); for (var k = 0; k < rows.length; k++) { var t = topOf(el, rows[k]) - hdr; if (t >= maxBase - 1) { need = Math.max(0, Math.ceil(t - maxBase)); break; } } }
+    if (Math.abs(need - P) > 0.5) el.style.setProperty('--lb-pad', need + 'px');
+  }
   function dwellFor(st) {
     var vis = Math.max(1, Math.round(st.el.clientHeight / Math.max(20, (rowsOf(st.el)[0] || { getBoundingClientRect: function () { return { height: 40 }; } }).getBoundingClientRect().height)));
     return SC * Math.min(DWELL_MAX, DWELL_MIN + DWELL_ROW * vis);
@@ -530,7 +539,7 @@
     }
     st.anchor = null;
   }
-  function setTop(st, v) { st.expect = v; st.el.scrollTop = v; }
+  function setTop(st, v) { st.el.scrollTop = v; st.expect = st.el.scrollTop; }   // 16/12: expect = posição REAL (o navegador limita ao fim da rolagem; senão o 'scroll' achava que era o usuário)
   function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
 
   function bind(st) {
@@ -549,6 +558,16 @@
     }, { passive: true });
   }
 
+  function applyAnchor(st, el, a) {
+    var rows = rowsOf(el), ok = false, vistos = {};
+    for (var i = 0; i < rows.length; i++) {
+      var k = keyOf(rows[i]);
+      if (k === a.key && (vistos[k] || 0) === a.dup) { setTop(st, Math.max(0, topOf(el, rows[i]) - a.off)); ok = true; break; }
+      vistos[k] = (vistos[k] || 0) + 1;
+    }
+    if (!ok) setTop(st, Math.min(a.pos || 0, Math.max(0, el.scrollHeight - el.clientHeight)));
+  }
+
   function register(id, opts) {
     var el = document.getElementById(id); if (!el) return;
     var st = L[id];
@@ -558,18 +577,22 @@
     if (novo) { st.el = el; st.expect = null; bind(st); }
     // restaura a posição depois de a lista ter sido redesenhada (innerHTML novo volta ao topo sozinho)
     var a = st.anchor;
-    if (a && !novo) {
-      var rows = rowsOf(el), ok = false, vistos = {};
-      for (var i = 0; i < rows.length; i++) {
-        var k = keyOf(rows[i]);
-        if (k === a.key && (vistos[k] || 0) === a.dup) { setTop(st, Math.max(0, topOf(el, rows[i]) - a.off)); ok = true; break; }
-        vistos[k] = (vistos[k] || 0) + 1;
+    // 16/12: o corpo pode ser RECRIADO com o mesmo id (o SDR redesenha a aba inteira a cada 20 s): a posição guardada (keep) vale para o elemento novo
+    if (novo && !criou && a) st.mode = 'dwell';
+    if (a && (!novo || !criou)) {
+      applyAnchor(st, el, a);
+      // elemento recriado: o layout ao redor ainda assenta nos próximos quadros (a altura do corpo muda alguns px) e o setTop acima pode ter sido
+      // limitado pela altura de agora; reaplica a MESMA âncora depois, se ninguém mexeu na lista nesse meio tempo
+      if (novo && !criou) {
+        var u0 = st.lastUser, again = function () { if (st.el !== el || st.lastUser !== u0 || st.mode === 'anim' || !el.clientHeight) return; applyAnchor(st, el, a); anchorOf(st); };
+        requestAnimationFrame(function () { requestAnimationFrame(again); }); setTimeout(again, 200); setTimeout(again, 320);   // 320: depois do ajuste do fim da lista (250 ms, abaixo)
       }
-      if (!ok) setTop(st, Math.min(a.pos || 0, Math.max(0, el.scrollHeight - el.clientHeight)));
     } else { setTop(st, 0); }
+    alinhaFim(st);
     st.pages = plan(st);
     if (!st.pages.length) { setTop(st, 0); st.anchor = null; st.mode = 'dwell'; }
     else { st.idx = 0; for (var p = st.pages.length - 1; p >= 0; p--) if (st.pages[p] <= el.scrollTop + 2) { st.idx = p; break; } anchorOf(st); if (st.mode !== 'anim') st.wait = Math.max(st.wait, 1500 * SC); }
+    setTimeout(function () { if (st.el === el && el.clientHeight) { alinhaFim(st); st.pages = plan(st); } }, 250);   // o layout ao redor assenta depois: reconfere o respiro do fim
     if (!rafId) { last = performance.now(); rafId = requestAnimationFrame(frame); }
   }
 
@@ -590,7 +613,7 @@
         if (held) continue;
         st.wait -= dt;
         if (st.wait > 0) continue;
-        var pg = plan(st); st.pages = pg;
+        alinhaFim(st); var pg = plan(st); st.pages = pg;
         if (!pg.length) { st.wait = 3000; continue; }
         var cur = el.scrollTop, nextIdx = -1;
         for (var q = 0; q < pg.length; q++) if (pg[q] > cur + 2) { nextIdx = q; break; }
@@ -602,5 +625,12 @@
     if (ids.length) rafId = requestAnimationFrame(frame);
   }
 
-  window.LB_SCROLL = { register: register, _scale: function (v) { SC = v; }, _frameHook: null, _state: L, _plan: function (id) { return L[id] ? plan(L[id]) : null; } };
+  // guarda a âncora (linha do topo) das listas ANTES de o dono redesenhar o HTML; o register seguinte, com o elemento novo de mesmo id, restaura a posição
+  function keep(list) {
+    for (var i = 0; i < list.length; i++) {
+      var st = L[list[i]]; if (!st || !st.el || !document.contains(st.el) || !st.el.clientHeight) continue;
+      anchorOf(st);
+    }
+  }
+  window.LB_SCROLL = { keep: keep, register: register, _scale: function (v) { SC = v; }, _frameHook: null, _state: L, _plan: function (id) { return L[id] ? plan(L[id]) : null; } };
 })();

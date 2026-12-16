@@ -665,7 +665,10 @@
     '.s2.tv .s2-tb td{padding:var(--tp,4px) 4px}',
     '.s2.tv .s2-tb th{font-size:9px}',
     '.s2.tv .s2-mot{gap:7px;flex:1;min-height:0;overflow:hidden}',   /* lista de motivos: rola por paginas (LB_SCROLL, id s2-mot-list) em vez de cortar */
-    '.s2.tv .s2-xpn{display:none}',   /* notas de rodape que nao cabem no cartao do telao: ficam no cartao expandido (o clone nao tem .s2.tv) */
+    '.s2.tv .s2-xpn{display:none}',
+    '.s2.tv .s2-tb-et thead th{position:sticky;top:-8px;z-index:2;background:var(--card,#fff)}',   /* cabeçalho das etapas sempre visível durante a rolagem por páginas */
+    '.s2.tv .s2-tb-et tfoot td{padding-top:6px;white-space:normal}',
+    '.s2.tv #s2-etapas-cb{padding-bottom:calc(10px + var(--lb-pad,0px))}',   /* notas de rodape que nao cabem no cartao do telao: ficam no cartao expandido (o clone nao tem .s2.tv) */
     '.s2.tv .s2-mr{font-size:11px}',
     '.s2.tv .s2-nt{font-size:10.5px}',
     '.s2.tv .s2-lg,.s2.tv .s2-cov,.s2.tv .s2-st{font-size:10.5px}',
@@ -776,8 +779,26 @@
       '<span class="s2-dl">Duplicados e reposição já feita (fora da conta)</span><b>' + num(a.pd) + '</b>' +
       '<span>' + (a.pd ? 'perdidos como Duplicado ou Reposição já feita no período · clique para ver a lista' : 'nenhum perdido como Duplicado ou Reposição já feita no período') + (p ? ' · período anterior: ' + num(p.pd) : '') + '</span></div>';
   }
-  function htmlEtapas(r) {
+  function htmlEtapas(r, tv) {
     var h = '';
+    var NOTA = 'Agora = abertos hoje. Qualif., Perdidos, Esgot. e Dup. (duplicados e reposição já feita, fora da conta) = o que aconteceu no período, na etapa em que o negócio estava. ' + (r.etp ? 'A passagem entre etapas está no bloco Movimento entre etapas.' : 'O movimento entre etapas aparece aqui assim que houver histórico (avisos do Agendor).');
+    if (tv) {
+      // telão: UMA tabela só (cabeçalho fixo + linhas de funil + linhas de etapa) para o LB_SCROLL paginar linha a linha, sem cortar linha e com o cabeçalho sempre visível
+      h = '<table class="s2-tb s2-tb-et"><thead><tr><th>Etapa</th><th>Agora</th><th>Qualif.</th><th>Perdidos</th><th>Esgot.</th><th title="Duplicados e reposição já feita (fora da conta)">Dup.</th></tr></thead><tbody>';
+      Object.keys(CFG.funis).forEach(function (fid) {
+        if (r.f.funil && r.f.funil !== fid) return;
+        var linhas = r.etapas[fid] || [];
+        var max = 1; linhas.forEach(function (l) { if (l.agora > max) max = l.agora; });
+        h += '<tr class="s2-fs"><td class="s2-sub" colspan="6" style="color:' + CFG.funis[fid].cor + '"><i class="s2-dot" style="background:' + CFG.funis[fid].cor + '"></i>' + esc(CFG.funis[fid].nome) + (linhas.length ? '' : ' · sem negócios neste funil') + '</td></tr>';
+        linhas.forEach(function (l) {
+          var fim = CFG.etapaFim.test(l.nome);
+          function c(v, cls) { return '<td class="' + (v ? (cls || '') : 'z') + '">' + (v ? num(v) : '·') + '</td>'; }
+          h += '<tr' + (fim ? ' class="gr"' : '') + '><td class="s2-etbar" style="--w:' + Math.round(l.agora / max * 100) + '%" title="' + esc(l.nome) + '">' + esc(l.nome) + '</td>' +
+            c(l.agora) + c(l.q, 'qc') + c(l.pm, 'pc') + c(l.ps, 'gc') + c(l.pd, 'gc') + '</tr>';
+        });
+      });
+      return h + '</tbody><tfoot><tr><td colspan="6" class="s2-nt s2-xs">' + NOTA + '</td></tr></tfoot></table>';
+    }
     Object.keys(CFG.funis).forEach(function (fid) {
       if (r.f.funil && r.f.funil !== fid) return;
       var linhas = r.etapas[fid] || [];
@@ -793,7 +814,7 @@
       });
       h += '</tbody></table>';
     });
-    h += '<div class="s2-nt s2-xs">Agora = abertos hoje. Qualif., Perdidos, Esgot. e Dup. (duplicados e reposição já feita, fora da conta) = o que aconteceu no período, na etapa em que o negócio estava. ' + (r.etp ? 'A passagem entre etapas está no bloco Movimento entre etapas.' : 'O movimento entre etapas aparece aqui assim que houver histórico (avisos do Agendor).') + '</div>';
+    h += '<div class="s2-nt s2-xs">' + NOTA + '</div>';
     return h;
   }
 
@@ -1024,7 +1045,7 @@
       h += '</tbody></table>';
     });
     // sem linha nenhuma (nada passou de etapa no período/filtro): em vez de um cartão só com a nota de rodapé (corpo de ~55px no telão), diz isso com todas as letras
-    if (!tem) h = '<div class="s2-empty">Nenhuma passagem entre etapas registrada neste período.</div>';
+    if (!tem) h = '<div class="s2-empty">Nenhuma passagem entre etapas no período e nos filtros escolhidos.</div>';
     return h + '<div class="s2-nt s2-xs">Histórico de etapas registrado desde ' + dmy(e.desde || '') + ' (avisos do Agendor). Antes disso não há registro de passagem por etapa.</div>';
   }
   // Cobertura: o que foi lido e o que cobre (nada some em silêncio).
@@ -1132,7 +1153,7 @@
       '<div class="s2-cov' + (cv.warn ? ' warn' : '') + '" title="O que esta aba leu e o que ela cobre">' + cv.txt + '</div>';
     var kpis = '<div class="s2-ks">' + htmlKpis(r) + '</div>' + htmlDuplicados(r);
     var fl = tv ? 'flex:1' : '';
-    var cEtapas = card('Etapas da cadência', 'onde estão e onde terminam', htmlEtapas(r), { style: fl, bodyId: tv ? 's2-etapas-cb' : '' });
+    var cEtapas = card('Etapas da cadência', 'onde estão e onde terminam', htmlEtapas(r, tv), { style: fl, bodyId: tv ? 's2-etapas-cb' : '' });
     var cMov = r.etp ? card('Movimento entre etapas', 'entradas e saídas no período', htmlEtapasMov(r), { style: tv ? 'flex:0 0 auto' : '' }) : '';
     var cGraf = card('Qualificados e perdidos', esc(r.serie.baldes.length ? dm(r.serie.de) + ' a ' + dm(r.serie.ate) : ''), htmlGrafico(r, tv), { style: tv ? 'flex:0 0 auto' : '' });
     var cCruz = card('Funil e origem', 'período selecionado', htmlCruzada(r), { style: fl });
@@ -1152,6 +1173,8 @@
     } else {
       corpo = '<div class="s2-body">' + cGraf + cIni + cAtv + cEtapas + cMov + cCruz + cMot + cGS + '</div>' + cConf + cNotas;
     }
+    // telão: guarda a posição das listas que rolam sozinhas; o HTML abaixo é recriado e o register seguinte devolve a posição (senão voltava ao topo a cada 20 s)
+    if (tv && w.LB_SCROLL && w.LB_SCROLL.keep) w.LB_SCROLL.keep(['s2-etapas-cb', 's2-mot-list']);
     root.innerHTML = topo + kpis + corpo;
     // telão: as etapas (Outbound + Inbound) não cabem juntas na altura do cartão; em vez de cortar, rola por páginas alinhadas ao bloco (motor LB_SCROLL de legivel.js)
     if (tv && w.LB_SCROLL) { w.LB_SCROLL.register('s2-etapas-cb'); w.LB_SCROLL.register('s2-mot-list'); }
