@@ -9,7 +9,7 @@ const fn = (nome) => { const m = html.match(new RegExp("^(async )?function " + n
 const tick = (ms = 8) => new Promise((r) => setTimeout(r, ms));
 const F = "5562999990000";
 async function mundo(o = {}) {
-  const dom = new JSDOM("<!doctype html><body><div id='modal' class='overlay hide'></div></body>", { url: "https://projetojlbv.com.br/central/" }); const win = dom.window, document = win.document;
+  const dom = new JSDOM("<!doctype html><body><div id='modal' class='overlay hide'></div></body>", { url: "https://projetojlbv.com.br/central/", pretendToBeVisual: true }); const win = dom.window, document = win.document;   /* 16/12: aba escondida não lê mais o repasse; o jsdom padrão é escondido */
   const m = { calls: [], toasts: [], apos: [], resp: o.resp || (() => null) };
   const sb = { document, window: win, console, Date, Math, JSON, Object, Array, String, Number, Promise, encodeURIComponent, setTimeout, clearTimeout, location: { hash: "" },
     AT: { fone: F, conv: { v: o.v || { nome: "Matheus", notas: [], log: [] } } }, $: (id) => document.getElementById(id), toast: (t) => m.toasts.push(t), sdrNome: () => "Felipe",
