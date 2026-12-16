@@ -369,6 +369,7 @@
     '.rf-ii{cursor:pointer;color:var(--purple,#704B9B);font-weight:800;font-size:12px;text-transform:none}',
     '.rf-ks-nota{grid-column:1/-1}',
     '.rf.tv .rf-ks-nota{display:none}',
+    '.rf.tv .rf-ii{display:none}',   /* telão: a nota fica oculta e a TV não tem clique/mouse, então o ⓘ seria um controle morto */
     '.rf-k.alerta{background:#fef2f2;border-color:#f3b4b4}.rf-k.alerta .rf-kv{color:#b91c1c}',
     '.rf-body{display:flex;flex-direction:column;gap:8px;min-width:0}',
     '.rf-card{container-type:inline-size;container-name:rfc;background:var(--card,#fff);border:1px solid var(--border,#eae7f2);border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column;box-shadow:0 1px 3px rgba(26,22,38,.04),0 4px 14px -6px rgba(26,22,38,.08)}',
@@ -539,7 +540,7 @@
     k.push(['all', 'Ticket médio', ag.ticket == null ? '—' : brl(ag.ticket), 'por pedido, sem valores atípicos']);
     k.push(['ciclo', 'Ciclo de recompra', ag.ciclo == null ? '—' : nf(Math.round(ag.ciclo)) + ' dias', ag.nCiclo ? 'mediana de ' + nf(ag.nCiclo) + ' que recompraram' : 'ninguém recomprou ainda']);
     return '<div class="rf-ks">' + k.map(function (x) {
-      return '<button type="button" class="rf-k ' + (x[4] || '') + '" data-rf="kpi:' + x[0] + '"><span class="rf-kl">' + esc(x[1]) + (x[5] ? ' <span class="rf-ii" data-rf="info:ativa" role="button" tabindex="0" title="' + esc(infoAtiva()) + '" aria-label="O que é carteira ativa">ⓘ</span>' : '') + '</span><span class="rf-kv">' + esc(x[2]) + '</span><span class="rf-kt">' + (x[5] ? x[3] : esc(x[3])) + '</span></button>';
+      return '<button type="button" class="rf-k ' + (x[4] || '') + '" data-rf="kpi:' + x[0] + '"><span class="rf-kl">' + esc(x[1]) + (x[5] && S.mode !== 't' ? ' <span class="rf-ii" data-rf="info:ativa" role="button" tabindex="0" title="' + esc(infoAtiva()) + '" aria-label="O que é carteira ativa">ⓘ</span>' : '') + '</span><span class="rf-kv">' + esc(x[2]) + '</span><span class="rf-kt">' + (x[5] ? x[3] : esc(x[3])) + '</span></button>';
     }).join('') + (S.info.ativa ? '<div class="rf-note rf-ks-nota"><b>Carteira ativa.</b> ' + esc(infoAtiva()) + '</div>' : '') + '</div>';
   }
 

@@ -1012,15 +1012,18 @@
   }
   function htmlEtapasMov(r) {
     var e = r.etp; if (!e) return '';
-    var h = '';
+    var h = '', tem = false;
     Object.keys(CFG.funis).forEach(function (fid) {
       if (r.f.funil && r.f.funil !== fid) return;
       var linhas = e.porFunil[fid] || []; if (!linhas.length) return;
+      tem = true;
       h += '<div class="s2-sub" style="color:' + CFG.funis[fid].cor + '"><i class="s2-dot" style="background:' + CFG.funis[fid].cor + '"></i>' + esc(CFG.funis[fid].nome) + '</div>';
       h += '<table class="s2-tb"><thead><tr><th>Etapa</th><th>Entraram</th><th>Saíram</th></tr></thead><tbody>';
       linhas.forEach(function (l) { h += '<tr' + (CFG.etapaFim.test(l.nome) ? ' class="gr"' : '') + '><td title="' + esc(l.nome) + '">' + esc(l.nome) + '</td><td class="' + (l.ent ? 'qc' : 'z') + '">' + (l.ent ? num(l.ent) : '·') + '</td><td class="' + (l.sai ? '' : 'z') + '">' + (l.sai ? num(l.sai) : '·') + '</td></tr>'; });
       h += '</tbody></table>';
     });
+    // sem linha nenhuma (nada passou de etapa no período/filtro): em vez de um cartão só com a nota de rodapé (corpo de ~55px no telão), diz isso com todas as letras
+    if (!tem) h = '<div class="s2-empty">Nenhuma passagem entre etapas registrada neste período.</div>';
     return h + '<div class="s2-nt s2-xs">Histórico de etapas registrado desde ' + dmy(e.desde || '') + ' (avisos do Agendor). Antes disso não há registro de passagem por etapa.</div>';
   }
   // Cobertura: o que foi lido e o que cobre (nada some em silêncio).
