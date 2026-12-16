@@ -143,6 +143,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .fi .mot{font-size:13px;color:var(--muted)}
 .fi .meta{font-size:13px;color:var(--muted)}
 .fi.n2{border-left-color:var(--magenta)} .fi.n3{border-left-color:#d97706} .fi.n4{border-left-color:#2563eb} .fi.atencao{background:var(--amber-bg);border-left-color:var(--amber)}
+.fi a.crm{display:inline-block;margin-top:2px;padding:6px 0;font-size:13px;font-weight:700;color:var(--purple);text-decoration:underline}
 .fi .aviso-linha{font-size:13px;color:var(--amber);font-weight:700}
 .nv{display:inline-block;font-size:13px;font-weight:800;padding:1px 7px;border-radius:9px;background:var(--track);color:var(--text);margin-right:4px}
 .nv.n2{background:var(--magenta);color:#fff} .nv.n3{background:#b45309;color:#fff} .nv.n4{background:#1d4ed8;color:#fff}
@@ -920,7 +921,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-16.2';
+var PAGINA_VERSAO = '2026-12-16.3';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -4260,15 +4261,26 @@ async function congelarLead(L) {
 function congDesenhar() {
   var l = $('cgLista'); l.textContent = ''; var n = S.cg.itens.length, nn = S.cg.nativos.length;
   $('cgResumo').textContent = S.cg.indisp ? 'Não consegui ler a lista agora.' : (n || nn) ? [n ? plural(n, 'lead congelado por você', 'leads congelados por você') : '', nn ? plural(nn, 'congelado no CRM', 'congelados no CRM') : ''].filter(Boolean).join(' · ') + '.' : 'Nenhum lead congelado.';
-  S.cg.itens.forEach(function (i) {
-    var row = el('div', 'fi'); var tx = el('div', 'tx'); tx.appendChild(el('div', 'emp', i.loja || ('Negócio ' + i.dealId)));
-    tx.appendChild(el('div', 'meta', ['Volta em ' + (i.ateBr || congBr(i.ate)) + (i.diasFaltam != null ? ' (' + (i.diasFaltam === 1 ? 'falta 1 dia' : 'faltam ' + i.diasFaltam + ' dias') + ')' : ''), i.motivo || '', i.obs || '', i.pendente ? 'terminando de congelar…' : ''].filter(Boolean).join(' · ')));
-    row.appendChild(tx); var b = el('button', null, 'Descongelar'); b.type = 'button'; b.setAttribute('data-fk', 'cong-descongelar'); b.onclick = function () { congDescongelar(i); }; row.appendChild(b); l.appendChild(row);
-  });
-  S.cg.nativos.forEach(function (i) {
-    var row = el('div', 'fi'); var tx = el('div', 'tx'); tx.appendChild(el('div', 'emp', i.loja || ('Negócio ' + i.dealId)));
-    tx.appendChild(el('div', 'meta', ['congelado no CRM (descongelar lá)', i.ateBr ? 'volta em ' + i.ateBr : '', i.motivo || '', i.obs || ''].filter(Boolean).join(' · '))); row.appendChild(tx); l.appendChild(row);
-  });
+  S.cg.itens.forEach(function (i) { l.appendChild(congLinha(i, false)); });
+  S.cg.nativos.forEach(function (i) { l.appendChild(congLinha(i, true)); });
+}
+// Uma linha da lista: loja, pessoa, telefone, cidade, funil/etapa, volta, motivo, observação, quem congelou. Tocar abre o lead aqui na Hoje; "Abrir no CRM" abre em outra aba. (16/12/2026, Robert #6635)
+function congLinha(i, nativo) {
+  var row = el('div', 'fi'); var tx = el('div', 'tx'); tx.setAttribute('data-fk', 'cong-abrir'); tx.tabIndex = 0; tx.setAttribute('role', 'button'); tx.style.cursor = 'pointer';
+  var nome = i.loja || ('Negócio ' + i.dealId); tx.setAttribute('aria-label', 'Abrir o lead ' + nome);
+  var abrir = function () { abrirLead(Number(i.dealId), tx, { empresa: nome }); };
+  tx.onclick = abrir; tx.onkeydown = function (e) { if (e.target === tx && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrir(); } };
+  tx.appendChild(el('div', 'emp', nome));
+  var cont = [i.pessoa || '', i.fone ? (foneFmt(i.fone) || i.fone) : '', i.cidade || ''].filter(Boolean).join(' · '); if (cont) tx.appendChild(el('div', 'meta', cont));
+  var fe = [i.funil || '', i.etapa || ''].filter(Boolean).join(' · '); if (fe) tx.appendChild(el('div', 'meta', fe));
+  var volta = i.ateBr || congBr(i.ate); var falta = i.diasFaltam != null ? ' (' + (i.diasFaltam === 1 ? 'falta 1 dia' : 'faltam ' + i.diasFaltam + ' dias') + ')' : '';
+  tx.appendChild(el('div', 'meta', [nativo ? 'congelado no CRM (descongelar lá)' : '', volta ? (nativo ? 'volta em ' : 'Volta em ') + volta + falta : '', i.pendente ? 'terminando de congelar…' : ''].filter(Boolean).join(' · ')));
+  var mo = [i.motivo || '', i.obs || ''].filter(Boolean).join(' · '); if (mo) tx.appendChild(el('div', 'meta', mo));
+  if (i.quemNome && !nativo) tx.appendChild(el('div', 'meta', 'Congelado por ' + i.quemNome));
+  var idCrm = Number(i.dealId); if (i.linkCrm && /^https:\/\/(web|beta|app)\.agendor\.com\.br\//.test(String(i.linkCrm)) && Number.isInteger(idCrm) && idCrm > 0) { var a = el('a', 'crm', 'Abrir no CRM'); a.href = 'https://web.agendor.com.br/negocios/' + idCrm; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('data-fk', 'cong-crm'); a.onclick = function (e) { e.stopPropagation(); }; a.onkeydown = function (e) { e.stopPropagation(); }; tx.appendChild(a); }
+  row.appendChild(tx);
+  if (!nativo) { var b = el('button', null, 'Descongelar'); b.type = 'button'; b.setAttribute('data-fk', 'cong-descongelar'); b.onclick = function () { congDescongelar(i); }; row.appendChild(b); }
+  return row;
 }
 async function congCarregar(silencioso) {
   if (!S.token) return true; var meu = ++S.cg.seq; var j; try { j = await api('/congelados'); } catch (e) { logFalha('congelados: leitura', e); j = { _status: 0 }; }
