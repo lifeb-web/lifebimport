@@ -2982,7 +2982,7 @@ function leadsUnicosLocal(periodFrom, periodTo) {
 // a resposta chegar, mesmo já tendo dado de uma visita recente guardado). Some
 // sozinho assim que o loadData() de verdade (disparado logo abaixo) substituir.
 try {
-  const _snap0 = JSON.parse(localStorage.getItem('geral_snapshot') || 'null');
+  const _snap0 = JSON.parse(localStorage.getItem('geral_snapshot_vista') || 'null') || JSON.parse(localStorage.getItem('geral_snapshot') || 'null');
   if (_snap0 && _snap0.data) {
     _data = _snap0.data;
     render(_data);
@@ -3324,12 +3324,17 @@ async function loadData(force, silent) {
     if (!secP) { if (_dadosEstado_ || _partialFail_.length) armaRecuperacao_(); else _recN_ = 0; }
     flashDot();
     // 15/12: a tela já está pintada — tira o "carregando" agora (antes só no finally, depois de anúncios/leads).
-    if (secP) await _posSecundarias_(secP);
-    // 07/09 (rede de segurança, mesmo incidente do estouro de egress): salva também os dados CRUS (não só o resultado já
-    // calculado) — se o Supabase estiver fora do ar quando a página carregar, o painel recupera de um snapshot velho e
-    // continua respondendo a troca de filtro/período/aba normalmente.
-    // 17/11: dado de emergência (ponte KV) ou velho restaurado NUNCA vira "último dado bom" (senão apagava o bom com o congelado)
-    if (!_dadosEstado_) dadosSalvarSnapshot_('geral_snapshot', () => ({ data: curr, rawDeals: _rawDeals, adsRawDaily: _adsRawDaily, leadsRawDaily: _leadsRawDaily, savedAt: Date.now() }), () => ({ data: curr, savedAt: Date.now(), compacto: true }));
+    if (secP) {
+      await _posSecundarias_(secP);
+      // 07/09 (rede de segurança, mesmo incidente do estouro de egress): salva também os dados CRUS (não só o resultado
+      // já calculado) — se o Supabase estiver fora do ar quando a página carregar, o painel recupera de um snapshot velho
+      // e continua respondendo a troca de filtro/período/aba normalmente.
+      // 15/12: só quando chegou dado NOVO da rede (não a cada clique de filtro: eram 2,4 MB de JSON.stringify síncrono em
+      // cada render), e FORA do caminho da pintura (ocioso). O recorte da tela (pequeno) vai à parte, ver _salvaVista_.
+      // 17/11: dado de emergência (ponte KV) ou velho restaurado NUNCA vira "último dado bom" (senão apagava o bom com o congelado)
+      if (!_dadosEstado_) _salvaSnapshotOcioso_(() => dadosSalvarSnapshot_('geral_snapshot', () => ({ data: curr, rawDeals: _rawDeals, adsRawDaily: _adsRawDaily, leadsRawDaily: _leadsRawDaily, savedAt: Date.now() }), () => ({ data: curr, savedAt: Date.now(), compacto: true })));
+    }
+    if (!_dadosEstado_) _salvaVista_(curr);
   } catch(e) {
     // 🔴 17/11 — falha em 3 degraus, sempre com a faixa #dados-banner (política em dados.js, igual no telão):
     //  1) dado bom em memória: mantém + faixa "dados de HH:MM";  2) último dado bom salvo: restaura e recalcula pelos
@@ -3393,6 +3398,15 @@ function _posSecundarias_(secP) {
       if (_dadosEstado_ || _partialFail_.length) armaRecuperacao_(); else _recN_ = 0;
     } catch (e) { dadosErroDeCodigo_(e); }
   });
+}
+function _salvaSnapshotOcioso_(fn) {
+  const run = () => { try { fn(); } catch (e) { console.warn('snapshot não salvo:', e && e.message); } };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 4000 }); else setTimeout(run, 300);
+}
+// Recorte pequeno da tela (período/origem + números já calculados) — é o que o painel reexibe ao abrir, antes da rede.
+// Gravado a cada pintura (poucos KB) porque o recorte muda a cada clique; os dados crus (MB) não.
+function _salvaVista_(curr) {
+  _salvaSnapshotOcioso_(() => { try { localStorage.setItem('geral_snapshot_vista', JSON.stringify({ data: curr, savedAt: Date.now() })); } catch (_) {} });
 }
 
 // ── INVESTIMENTO / CAC / CPL / ROAS / ACOS — filtrado pelo MESMO período
