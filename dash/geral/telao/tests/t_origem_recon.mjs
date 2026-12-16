@@ -34,11 +34,18 @@ try {
     await p.goto(BASE, { waitUntil: 'domcontentloaded' });
     await p.waitForSelector('#origem-recon .rc-chip', { timeout: 60000 });
     await p.waitForTimeout(1500);
+    // 16/12: o chip "origem a confirmar" segue o PERÍODO da rosca (mocks são de novembro): escolhe "Total" para os 2 aparecerem; depois confere que no mês atual caem para 0
+    await p.click('.pchip[data-p="total"]'); await p.waitForFunction(() => document.querySelector('#origem-recon .rc-chip b') && document.querySelector('#origem-recon .rc-conf'), null, { timeout: 60000 }); await p.waitForTimeout(1200);
+    const conf = await p.$eval('#origem-recon .rc-conf', e => e.textContent); console.log(nome, 'conferência:', conf);
+    ok(/Rosca do período: \d+ venda/.test(conf) && /soma das fatias fecha/.test(conf) && /nenhuma venda aparece em duas fatias/.test(conf), nome + ': linha de conferência da rosca ausente/errada: ' + conf);
     const txt = await p.$$eval('#origem-recon .rc-chip', els => els.map(e => e.querySelector('b').textContent + '|' + e.querySelector('span').textContent));
     console.log(nome, JSON.stringify(txt));
-    ok(txt[0].startsWith('2|'), nome + ': sem origem confirmada deveria ser 2 (07001 provisória + 07002 sem linha), veio ' + txt[0]);
+    ok(txt[0].startsWith('2|'), nome + ': origem a confirmar deveria ser 2 (07001 provisória + 07002 sem linha), veio ' + txt[0]);
     ok(txt[1].startsWith('6|'), nome + ': mudaram nos últimos 7 dias deveria ser 6, veio ' + txt[1]);
     ok(txt[2].startsWith('10|'), nome + ': aguardando decisão deveria ser 10, veio ' + txt[2]);
+    await p.click('.pchip[data-p="month"]'); await p.waitForTimeout(1500);
+    ok((await p.$eval('#origem-recon .rc-chip b', e => e.textContent)) === '0', nome + ': no mês atual o chip "a confirmar" deveria cair para 0 (mocks são de novembro)');
+    await p.click('.pchip[data-p="total"]'); await p.waitForTimeout(1500);
     const ov = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
     ok(ov.sw <= ov.cw + 1, nome + ': rolagem horizontal ' + ov.sw + '>' + ov.cw);
     const cartao = await p.$('#origem-recon'); await cartao.scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
