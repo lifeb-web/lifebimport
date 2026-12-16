@@ -24,7 +24,7 @@
   function dataGanho(g) {
     var o = Object.assign({ status: 'won' }, g);
     // Arena: o painel usa closed_at efetivo (end_time/won_at), NÃO data_real_evento (que é do Pós-venda). Mesma regra aqui para o chip fechar com a rosca.
-    try { if (typeof _effectiveClosedAt === 'function') return _effectiveClosedAt(o); } catch (_) {}
+    try { if (typeof _effectiveClosedAt === 'function') { var e = _effectiveClosedAt(o); if (e) return e; } } catch (_) {}
     return g.end_time || g.closed_at || g.data_real_evento || null;
   }
   function noPeriodo(g, periodo) {

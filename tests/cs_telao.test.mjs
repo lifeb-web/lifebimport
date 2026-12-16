@@ -47,5 +47,5 @@ test("legivel.js conhece a aba cs (2 páginas) e os cartões do cs.js; cache-bus
   const lj = readFileSync(new URL("../dash/geral/telao/legivel.js", import.meta.url), "utf8");
   assert.match(lj, /PAGES = \{[^}]*cs: 2/); assert.match(lj, /\.cs-card/); assert.match(lj, /\.cs-ch\[data-x\]/);
   const t = readFileSync(new URL("../dash/geral/telao/index.html", import.meta.url), "utf8"), m = readFileSync(new URL("../dash/geral/index.html", import.meta.url), "utf8");
-  assert.match(t, /cs\.js\?v=20261215c/); assert.match(m, /cs\.js\?v=20261215c/); assert.match(t, /legivel\.js\?v=20261216b/); assert.match(t, /legivel\.css\?v=20261216a/);
+  assert.match(t, /cs\.js\?v=20261215c/); assert.match(m, /cs\.js\?v=20261215c/); assert.match(t, /legivel\.js\?v=20261216b/); assert.match(t, /legivel\.css\?v=20261216c/);
 });

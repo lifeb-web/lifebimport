@@ -13,7 +13,7 @@ const eff = (d) => { const sh = d.end_time && /T00:00:00(\.\d+)?(Z|\+00:00)$/.te
 const rows = (semOrigem) => fixtura().map((d) => { const o = Object.assign({}, d, { closed_at: eff(d) }); return o; }).map((o, i) => { if (semOrigem && (i === 0 || i === 9)) o.origin = null; return o; });
 const INJETA = `(args) => { _period = 'custom'; _customFrom = '2026-12-01'; _customTo = '2026-12-16'; _originMode = 'both'; _rawDeals = args.rows; return loadData(false); }`;
 const MEDE = `() => {
-  const out = { itens: [...document.querySelectorAll('#origem-legend .orig-item')].filter(i => i.offsetParent).map(i => i.querySelector('.orig-i-name').textContent.trim()) };
+  const out = { itens: [...document.querySelectorAll('#origem-legend .orig-item')].filter(i => i.offsetParent).map(i => i.querySelector('.orig-i-name').firstChild.textContent.trim()) };
   out.centro = (document.querySelector('#origem-donut .orig-t2') || {}).textContent;
   out.foot = (document.getElementById('origem-foot') || {}).textContent;
   const lg = document.querySelector('#origem-legend'); out.cortado = [...document.querySelectorAll('#origem-legend .orig-i-name, #origem-legend .orig-i-l2, #origem-legend .orig-i-pc')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && /(hidden|clip)/.test(getComputedStyle(e).overflowX) && getComputedStyle(e).textOverflow === 'ellipsis').map(e => e.textContent.trim().slice(0, 20));
