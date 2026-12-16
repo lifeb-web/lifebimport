@@ -1066,7 +1066,7 @@
     extra = extra || {};
     // 30/10: cartão nunca é desenhado oco (só moldura e título): sem conteúdo, não existe
     if (!String(corpo || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim() && !/<(svg|canvas|img|table|button)/i.test(corpo || '')) return '';
-    return '<div class="s2-card' + (extra.cls ? ' ' + extra.cls : '') + '"' + (extra.style ? ' style="' + extra.style + '"' : '') + '><div class="s2-ch"><span class="s2-ct">' + titulo + '</span><span class="s2-cs">' + (sub || '') + '</span></div><div class="s2-cb">' + corpo + '</div></div>';
+    return '<div class="s2-card' + (extra.cls ? ' ' + extra.cls : '') + '"' + (extra.style ? ' style="' + extra.style + '"' : '') + '><div class="s2-ch"><span class="s2-ct">' + titulo + '</span><span class="s2-cs">' + (sub || '') + '</span></div><div class="s2-cb"' + (extra.bodyId ? ' id="' + extra.bodyId + '"' : '') + '>' + corpo + '</div></div>';
   }
 
   // Seletor de agente (11/11): Felipe (padrão, intocado) ou Ana (SDR virtual de WhatsApp, agentes.js)
@@ -1131,7 +1131,7 @@
       '<div class="s2-cov' + (cv.warn ? ' warn' : '') + '" title="O que esta aba leu e o que ela cobre">' + cv.txt + '</div>';
     var kpis = '<div class="s2-ks">' + htmlKpis(r) + '</div>' + htmlDuplicados(r);
     var fl = tv ? 'flex:1' : '';
-    var cEtapas = card('Etapas da cadência', 'onde estão e onde terminam', htmlEtapas(r), { style: fl });
+    var cEtapas = card('Etapas da cadência', 'onde estão e onde terminam', htmlEtapas(r), { style: fl, bodyId: tv ? 's2-etapas-cb' : '' });
     var cMov = r.etp ? card('Movimento entre etapas', 'entradas e saídas no período', htmlEtapasMov(r), { style: tv ? 'flex:0 0 auto' : '' }) : '';
     var cGraf = card('Qualificados e perdidos', esc(r.serie.baldes.length ? dm(r.serie.de) + ' a ' + dm(r.serie.ate) : ''), htmlGrafico(r, tv), { style: tv ? 'flex:0 0 auto' : '' });
     var cCruz = card('Funil e origem', 'período selecionado', htmlCruzada(r), { style: fl });
@@ -1152,6 +1152,8 @@
       corpo = '<div class="s2-body">' + cGraf + cIni + cAtv + cEtapas + cMov + cCruz + cMot + cGS + '</div>' + cConf + cNotas;
     }
     root.innerHTML = topo + kpis + corpo;
+    // telão: as etapas (Outbound + Inbound) não cabem juntas na altura do cartão; em vez de cortar, rola por páginas alinhadas ao bloco (motor LB_SCROLL de legivel.js)
+    if (tv && w.LB_SCROLL) w.LB_SCROLL.register('s2-etapas-cb');
     root.querySelector('.s2-ks').addEventListener('click', onClick);
     root.querySelector('.s2-dup').addEventListener('click', onClick);
   }
