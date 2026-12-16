@@ -602,7 +602,9 @@
       for (var n = 0; n < ids.length; n++) {
         var st = L[ids[n]], el = st.el;
         if (!document.contains(el)) { delete L[ids[n]]; ids.splice(n, 1); n--; continue; }
-        if (!el.clientHeight || el.offsetParent === null) continue;               // escondida (outra página) ou sem tamanho
+        if (!el.clientHeight || el.offsetParent === null) { st.vis = false; continue; }   // escondida (outra página) ou sem tamanho
+        // acabou de aparecer (troca de página do telão): o layout ainda assenta; reconfere o fim da lista e dá a pausa de leitura antes de rolar
+        if (!st.vis) { st.vis = true; alinhaFim(st); st.pages = plan(st); st.wait = Math.max(st.wait, 1500 * SC); (function (s2) { setTimeout(function () { if (s2.el.clientHeight) { alinhaFim(s2); s2.pages = plan(s2); } }, 250); })(st); continue; }
         if (el.closest('.expand-overlay') || document.documentElement.classList.contains('xp-open')) continue;   // com o painel aberto, a grade por trás fica parada
         var held = st.hover || st.focus || (ts - st.lastUser) < RESUME * SC;
         if (st.mode === 'anim') {

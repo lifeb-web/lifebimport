@@ -668,7 +668,8 @@
     '.s2.tv .s2-xpn{display:none}',
     '.s2.tv .s2-tb-et thead th{position:sticky;top:-8px;z-index:2;background:var(--card,#fff)}',   /* cabeçalho das etapas sempre visível durante a rolagem por páginas */
     '.s2.tv .s2-tb-et tfoot td{padding-top:6px;white-space:normal}',
-    '.s2.tv #s2-etapas-cb{padding-bottom:calc(10px + var(--lb-pad,0px))}',   /* notas de rodape que nao cabem no cartao do telao: ficam no cartao expandido (o clone nao tem .s2.tv) */
+    '.s2.tv #s2-etapas-cb,.s2.tv #s2-mov-cb,.s2.tv #s2-cruz-cb{padding-bottom:calc(10px + var(--lb-pad,0px))}',
+    '.s2.tv #s2-etapas-cb,.s2.tv #s2-mov-cb,.s2.tv #s2-cruz-cb,.s2.tv #s2-mot-list{overflow-anchor:none}',   /* o LB_SCROLL manda na posição; o ajuste automático do navegador a deslocava */   /* notas de rodape que nao cabem no cartao do telao: ficam no cartao expandido (o clone nao tem .s2.tv) */
     '.s2.tv .s2-mr{font-size:11px}',
     '.s2.tv .s2-nt{font-size:10.5px}',
     '.s2.tv .s2-lg,.s2.tv .s2-cov,.s2.tv .s2-st{font-size:10.5px}',
@@ -939,7 +940,7 @@
     return h + '</tbody></table>';
   }
 
-  function htmlCruzada(r) {
+  function htmlCruzada(r, tv) {
     function linha(c) {
       var a = c.a;
       var conv = (a.qc + a.pm) ? pct(a.qc, a.qc + a.pm) : 'n/d';
@@ -947,11 +948,12 @@
       return '<tr data-go="' + c.tipo + ':' + c.key + '"><td title="' + esc(c.label) + '"><i class="s2-dot" style="background:' + c.cor + ';margin-right:5px"></i>' + esc(c.label) + '</td>' +
         cel(a.q, 'qc') + cel(a.pm, 'pc') + cel(a.ps, 'gc') + cel(a.pd, 'gc') + '<td>' + conv + '</td>' + cel(a.ong.length) + '</tr>';
     }
-    var h = '<table class="s2-tb cr"><thead><tr><th>&nbsp;</th><th>Qualif.</th><th>Perd.</th><th>Esgot.</th><th title="Duplicados e reposição já feita (fora da conta)">Dup.</th><th>Conv.</th><th>Agora</th></tr></thead><tbody>';
+    var h = '<table class="s2-tb cr' + (tv ? ' s2-tb-et' : '') + '"><thead><tr><th>&nbsp;</th><th>Qualif.</th><th>Perd.</th><th>Esgot.</th><th title="Duplicados e reposição já feita (fora da conta)">Dup.</th><th>Conv.</th><th>Agora</th></tr></thead><tbody>';
     var fun = r.cruz.filter(function (c) { return c.tipo === 'funil'; }), ori = r.cruz.filter(function (c) { return c.tipo === 'origem'; });
     h += '<tr><td colspan="7" class="s2-sr s2-sub" style="padding:2px 4px 1px;color:var(--faint)">Por funil</td></tr>' + fun.map(linha).join('');
     h += '<tr><td colspan="7" class="s2-sr s2-sub" style="padding:5px 4px 1px;color:var(--faint)">Por origem</td></tr>' + ori.map(linha).join('');
-    h += '</tbody></table><div class="s2-nt s2-xs">Origem pela regra do Dash. Clique numa linha para filtrar a aba.</div>';
+    // telão: a nota vai no tfoot (dentro da tabela que rola); fora do telão continua logo abaixo
+    h += tv ? '</tbody><tfoot><tr><td colspan="7" class="s2-nt s2-xs">Origem pela regra do Dash. Clique numa linha para filtrar a aba.</td></tr></tfoot></table>' : '</tbody></table><div class="s2-nt s2-xs">Origem pela regra do Dash. Clique numa linha para filtrar a aba.</div>';
     return h;
   }
 
@@ -1032,8 +1034,21 @@
     h += '<div class="s2-nt' + (tv ? ' s2-xs s2-xpn' : '') + '">' + (a.media != null && !ap.ativo ? '<b>' + dec1(a.media) + '</b> por dia com atividade (' + a.diasAtivos + (a.diasAtivos === 1 ? ' dia' : ' dias') + '). ' : '') + '<b>Fechadas junto</b> = tarefas encerradas no mesmo instante em que o negócio foi ganho ou perdido; não são trabalho do dia. <b>Ligação</b> conta como tarefa normal, igual às demais (WhatsApp, e-mail, pesquisa, outras).</div>';
     return h;
   }
-  function htmlEtapasMov(r) {
+  function htmlEtapasMov(r, tv) {
     var e = r.etp; if (!e) return '';
+    var NOTA = 'Histórico de etapas registrado desde ' + dmy(e.desde || '') + ' (avisos do Agendor). Antes disso não há registro de passagem por etapa.';
+    var tem0 = Object.keys(CFG.funis).some(function (fid) { return (!r.f.funil || r.f.funil === fid) && (e.porFunil[fid] || []).length; });
+    if (tv && tem0) {
+      // telão: UMA tabela (cabeçalho fixo + linhas de funil + linhas de etapa, nota no tfoot) para o LB_SCROLL paginar linha a linha
+      var t = '<table class="s2-tb s2-tb-et"><thead><tr><th>Etapa</th><th>Entraram</th><th>Saíram</th></tr></thead><tbody>';
+      Object.keys(CFG.funis).forEach(function (fid) {
+        if (r.f.funil && r.f.funil !== fid) return;
+        var linhas = e.porFunil[fid] || []; if (!linhas.length) return;
+        t += '<tr class="s2-fs"><td class="s2-sub" colspan="3" style="color:' + CFG.funis[fid].cor + '"><i class="s2-dot" style="background:' + CFG.funis[fid].cor + '"></i>' + esc(CFG.funis[fid].nome) + '</td></tr>';
+        linhas.forEach(function (l) { t += '<tr' + (CFG.etapaFim.test(l.nome) ? ' class="gr"' : '') + '><td title="' + esc(l.nome) + '">' + esc(l.nome) + '</td><td class="' + (l.ent ? 'qc' : 'z') + '">' + (l.ent ? num(l.ent) : '·') + '</td><td class="' + (l.sai ? '' : 'z') + '">' + (l.sai ? num(l.sai) : '·') + '</td></tr>'; });
+      });
+      return t + '</tbody><tfoot><tr><td colspan="3" class="s2-nt s2-xs">' + NOTA + '</td></tr></tfoot></table>';
+    }
     var h = '', tem = false;
     Object.keys(CFG.funis).forEach(function (fid) {
       if (r.f.funil && r.f.funil !== fid) return;
@@ -1046,7 +1061,7 @@
     });
     // sem linha nenhuma (nada passou de etapa no período/filtro): em vez de um cartão só com a nota de rodapé (corpo de ~55px no telão), diz isso com todas as letras
     if (!tem) h = '<div class="s2-empty">Nenhuma passagem entre etapas no período e nos filtros escolhidos.</div>';
-    return h + '<div class="s2-nt s2-xs">Histórico de etapas registrado desde ' + dmy(e.desde || '') + ' (avisos do Agendor). Antes disso não há registro de passagem por etapa.</div>';
+    return h + '<div class="s2-nt s2-xs">' + NOTA + '</div>';
   }
   // Cobertura: o que foi lido e o que cobre (nada some em silêncio).
   function coberturaInfo(r) {
@@ -1128,14 +1143,22 @@
     return ids.length === 1 ? CFG.sdrs[ids[0]] : 'todos os SDRs';
   }
 
-  function frescor() {
-    var max = null; S.rows.forEach(function (d) { if (d.synced && (!max || d.synced > max)) max = d.synced; });
+  // rows = negócios do SDR; g = carimbo GLOBAL da sincronização dos negócios (ou null); err = última leitura falhou; agora = Date.now()
+  function frescorDe(rows, g, err, agora) {
+    var max = null; rows.forEach(function (d) { if (d.synced && (!max || d.synced > max)) max = d.synced; });
+    // 16/12: a frescor vem do carimbo GLOBAL da sincronização dos negócios (o mesmo que o painel usa no poll: maior synced_at de toda a tabela).
+    // Só com os negócios do funil SDR, de madrugada (ninguém mexe em negócio) parecia "atrasado" mesmo com a sincronização saudável.
+    if (g && !isNaN(Date.parse(g)) && (!max || Date.parse(g) > Date.parse(max))) max = g;
     if (!max) return { txt: 'sem sincronização lida', warn: true };
-    var min = (Date.now() - Date.parse(max)) / 60000;
-    if (S.err) return { txt: 'Agendor · sincronizado em ' + instBRT(max) + ' · a última atualização falhou', warn: true, falha: true };
+    var min = (agora - Date.parse(max)) / 60000;
+    if (err) return { txt: 'Agendor · sincronizado em ' + instBRT(max) + ' · a última atualização falhou', warn: true, falha: true };
     return { txt: 'Agendor · sincronizado em ' + instBRT(max), warn: min > CFG.atrasoSyncMin };
   }
-
+  function frescor() {
+    var g = null; try { g = S.cfg && S.cfg.getSyncStamp ? S.cfg.getSyncStamp() : null; } catch (e) { g = null; }
+    return frescorDe(S.rows, g, S.err, Date.now());
+  }
+  var LISTAS_ROLAM = ['s2-etapas-cb', 's2-mov-cb', 's2-cruz-cb', 's2-mot-list'];   // corpos do telão que rolam por páginas (LB_SCROLL)
   function draw() {
     var root = S.root; if (!root) return;
     var per = S.cfg && S.cfg.getPeriod ? S.cfg.getPeriod() : null;
@@ -1154,9 +1177,9 @@
     var kpis = '<div class="s2-ks">' + htmlKpis(r) + '</div>' + htmlDuplicados(r);
     var fl = tv ? 'flex:1' : '';
     var cEtapas = card('Etapas da cadência', 'onde estão e onde terminam', htmlEtapas(r, tv), { style: fl, bodyId: tv ? 's2-etapas-cb' : '' });
-    var cMov = r.etp ? card('Movimento entre etapas', 'entradas e saídas no período', htmlEtapasMov(r), { style: tv ? 'flex:0 0 auto' : '' }) : '';
+    var cMov = r.etp ? card('Movimento entre etapas', 'entradas e saídas no período', htmlEtapasMov(r, tv), { style: tv ? 'flex:0 0 auto' : '', bodyId: tv ? 's2-mov-cb' : '' }) : '';
     var cGraf = card('Qualificados e perdidos', esc(r.serie.baldes.length ? dm(r.serie.de) + ' a ' + dm(r.serie.ate) : ''), htmlGrafico(r, tv), { style: tv ? 'flex:0 0 auto' : '' });
-    var cCruz = card('Funil e origem', 'período selecionado', htmlCruzada(r), { style: fl });
+    var cCruz = card('Funil e origem', 'período selecionado', htmlCruzada(r, tv), { style: fl, bodyId: tv ? 's2-cruz-cb' : '' });
     var cMot = card('Motivos de perda', 'período selecionado', htmlMotivos(r), { style: fl });
     var cIni = card('Iniciados e finalizados', r.ini ? esc(dm(r.ini.serie.de) + ' a ' + dm(r.ini.serie.ate)) : '', htmlIniFin(r, tv), { cls: 's2-ini', style: tv ? 'flex:0 0 auto' : '' });
     var cConf = tv ? '' : '<details class="s2-det s2-card s2-conf"><summary style="padding:9px 12px">Conferência: iniciados e finalizados</summary><div class="s2-cb">' + htmlConferencia(r) + '</div></details>';
@@ -1174,10 +1197,10 @@
       corpo = '<div class="s2-body">' + cGraf + cIni + cAtv + cEtapas + cMov + cCruz + cMot + cGS + '</div>' + cConf + cNotas;
     }
     // telão: guarda a posição das listas que rolam sozinhas; o HTML abaixo é recriado e o register seguinte devolve a posição (senão voltava ao topo a cada 20 s)
-    if (tv && w.LB_SCROLL && w.LB_SCROLL.keep) w.LB_SCROLL.keep(['s2-etapas-cb', 's2-mot-list']);
+    if (tv && w.LB_SCROLL && w.LB_SCROLL.keep) w.LB_SCROLL.keep(LISTAS_ROLAM);
     root.innerHTML = topo + kpis + corpo;
     // telão: as etapas (Outbound + Inbound) não cabem juntas na altura do cartão; em vez de cortar, rola por páginas alinhadas ao bloco (motor LB_SCROLL de legivel.js)
-    if (tv && w.LB_SCROLL) { w.LB_SCROLL.register('s2-etapas-cb'); w.LB_SCROLL.register('s2-mot-list'); }
+    if (tv && w.LB_SCROLL) LISTAS_ROLAM.forEach(function (id) { w.LB_SCROLL.register(id); });
     root.querySelector('.s2-ks').addEventListener('click', onClick);
     root.querySelector('.s2-dup').addEventListener('click', onClick);
   }
@@ -1468,7 +1491,7 @@
     // distribui os cartões de OUTRO bloco (aba Agentes) em colunas, com a mesma regra do SDR (PC e tablet)
     layoutIn: function (root) { var o = S.root; S.root = root; try { medeLargura(); if (S.w !== 'p') empacota(); } finally { S.root = o; } },
     // núcleo puro, exposto para teste
-    _core: { ehVendaDireta: ehVendaDireta, ehDuplicado: ehDuplicado, setIni: function (x) { S.ini = x; }, prep: prep, calcular: calcular, dataBRT: dataBRT, origemKey: origemKey, origensDe: origensDe, rotuloOrigem: rotuloOrigem, corOrigem: corOrigem, agrega: agrega, serie: serie, periodoAnterior: periodoAnterior, atvLinhas: atvLinhas, iniDia: iniDia, iniMapa: iniMapa, agregaIni: agregaIni, serieIniFin: serieIniFin, conferir: conferir, agregaAtv: agregaAtv, janelaAtv: janelaAtv, agregaEtp: agregaEtp, etpLinhas: etpLinhas }
+    _core: { frescorDe: frescorDe, ehVendaDireta: ehVendaDireta, ehDuplicado: ehDuplicado, setIni: function (x) { S.ini = x; }, prep: prep, calcular: calcular, dataBRT: dataBRT, origemKey: origemKey, origensDe: origensDe, rotuloOrigem: rotuloOrigem, corOrigem: corOrigem, agrega: agrega, serie: serie, periodoAnterior: periodoAnterior, atvLinhas: atvLinhas, iniDia: iniDia, iniMapa: iniMapa, agregaIni: agregaIni, serieIniFin: serieIniFin, conferir: conferir, agregaAtv: agregaAtv, janelaAtv: janelaAtv, agregaEtp: agregaEtp, etpLinhas: etpLinhas }
   };
   w.SDR2 = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

@@ -5,7 +5,10 @@
 //    um conjunto sintetico maior (linhas clonadas). uso: node t_sdr_rolagem.mjs [W H]  (sem args: 1920x1080 e 1366x768)
 import { abrir, ir, per, ori, pagina } from './telao_lib.mjs';
 const FORM = process.argv[2] ? [[+process.argv[2], +process.argv[3]]] : [[1920, 1080], [1366, 768]];
-const ALVOS = [['s2-etapas-cb', 2], ['s2-mot-list', 3]];
+const ALVOS = [['s2-etapas-cb', 2], ['s2-mov-cb', 2], ['s2-cruz-cb', 2], ['s2-mot-list', 3]];
+// ids que PRECISAM rolar com os dados da rodada (os demais so entram na checagem de posicao se rolarem). Fixture padrao: etapas e motivos;
+// com DASH_FIXTURES apontando para uma pasta cujo mock_etp.json tem movimento no periodo, defina DASH_EXIGE=todos.
+const EXIGE = new Set(process.env.DASH_EXIGE === 'todos' ? ['s2-etapas-cb', 's2-mov-cb', 's2-mot-list'] : ['s2-etapas-cb', 's2-mot-list']);
 let falhas = 0; const falha = m => { falhas++; console.log('  FALHOU: ' + m); };
 for (const [W, H] of FORM) {
   const { b, p, f } = await abrir(W, H);
@@ -20,9 +23,12 @@ for (const [W, H] of FORM) {
     await f().evaluate(() => window.SDR2.render()); await p.waitForTimeout(900);
     const dep = await f().evaluate(id => { const e = document.getElementById(id); return { top: e.scrollTop, novo: e !== window.__old }; }, id);
     const ok1 = a.n > 1 && dep.novo && Math.abs(dep.top - antes) <= 2 && antes > 2;
+    const semRol = a.n <= 1 && !EXIGE.has(id);
     console.log(`${W}x${H} ${id}: paginas=${a.n} scrollTop antes=${Math.round(antes)} depois do render=${Math.round(dep.top)} elemento recriado=${dep.novo}`);
-    if (a.n <= 1) falha(`${id}: nao ha rolagem para testar (paginas=${a.n})`); else if (!dep.novo) falha(`${id}: o elemento nao foi recriado (teste sem valor)`); else if (!ok1) falha(`${id} ${W}x${H}: a posicao pulou no redesenho (${Math.round(antes)} -> ${Math.round(dep.top)})`);
+    if (semRol) console.log('  (sem rolagem com estes dados: posicao nao testada; vale so a checagem de linhas cortadas abaixo)'); else if (a.n <= 1) falha(`${id}: nao ha rolagem para testar (paginas=${a.n})`); else if (!dep.novo) falha(`${id}: o elemento nao foi recriado (teste sem valor)`); else if (!ok1) falha(`${id} ${W}x${H}: a posicao pulou no redesenho (${Math.round(antes)} -> ${Math.round(dep.top)})`);
     // --- 2) nenhuma linha cortada
+    const temTab = await f().evaluate(id => { const e = document.getElementById(id); return !!e.querySelector('tbody') || id === 's2-mot-list'; }, id);
+    if (!temTab) { console.log('  (sem tabela com estes dados, so mensagem de vazio: checagem de linhas nao se aplica)'); continue; }
     for (const sint of [0, 1]) {
       if (sint) await f().evaluate(id => { const e = document.getElementById(id); const tb = e.querySelector('tbody'); const alvo = tb || e; const mol = [...alvo.children].filter(r => !r.classList.contains('s2-fs') && !r.classList.contains('s2-sub')); if (!mol.length) return; for (let i = 0; i < 14; i++) alvo.appendChild(mol[i % mol.length].cloneNode(true)); LB_SCROLL.register(id); }, id);
       const r = await f().evaluate(id => {
