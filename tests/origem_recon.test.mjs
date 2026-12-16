@@ -42,6 +42,11 @@ for (const [qual, h] of Object.entries(html)) {
     const ids = b.canais.flatMap((c) => c.wins.map((w) => String(w.id))); assert.equal(new Set(ids).size, ids.length);
   });
 }
+for (const [qual, h] of Object.entries(html)) test(qual + ": venda sem origem que passou pelo Paulo vai para Sucesso do Cliente e NÃO entra no aviso 'contada em Outbound'", () => {
+  const E = carrega(h); const rows = comEfetivo(E, fixtura()); const per = E.getPeriodDatesClient("month", null, null, HOJE);
+  const sem = rows.map((d) => ({ ...d })); sem.find((d) => d.via_cs === 1).origin = null;
+  const bd = E.computeOrigemBreakdown(sem, per.from, per.to, HOJE); assert.equal(bd.semOrigem.cont, 0); assert.equal(bd.canais.find((c) => c.key === "cs").cont, 7);
+});
 test("Dash e telão: o código de origem/rodapé é IDÊNTICO (mesmas categorias no celular, PC e TV)", () => {
   const f = (h, a, b) => h.slice(h.indexOf(a), h.indexOf(b, h.indexOf(a)));
   for (const [a, b] of [["function computeOrigemBreakdown", "function origemMoneyShort_"], ["function origemFootHTML_", "\n}\n"], ["const ORIGEM_CANAIS_ = [", "const ORIGEM_ESPECIAIS_"]])

@@ -2747,6 +2747,8 @@ function computeOrigemBreakdown(allRows, from, to, todayStr) {
     });
     slot.wins.sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)));
   }
+  // a venda sem origem que o Paulo passou foi para a fatia Sucesso do Cliente (não está em Outbound): sai desta contagem para o aviso "contada em Outbound" nunca mentir
+  { const csS = canais.find(c => c.key === 'cs'); if (csS && csS.wins.length && semOrigem.wins.length) { const csIds = new Set(csS.wins.map(w => String(w.id))); semOrigem.wins = semOrigem.wins.filter(w => !csIds.has(String(w.id))); semOrigem.cont = semOrigem.wins.length; semOrigem.valor = semOrigem.wins.reduce((s, w) => s + (parseFloat(w.value) || 0), 0); } }
   return {
     from, to, canais, semOrigem,
     totalValor: canais.reduce((s, c) => s + c.valor, 0),
