@@ -726,7 +726,7 @@ footer strong{color:#fff}
 @media (max-width:360px){#origem-recon .rc-chips{grid-template-columns:1fr}}
 </style>
 <!-- Dossiê do SDR (Fase 1): padrão da aba SDR; ?sdr=1 volta à aba antiga -->
-<script>if (true) document.write('<script src="sdr2.js?v=20261215rep"><\/script>');</script>
+<script>if (true) document.write('<script src="sdr2.js?v=20261215rapido"><\/script>');</script>
 <script>if (true) document.write('<script src="agentes.js?v=20261210a"><\/script>');</script>
 <script>if (true) document.write('<script src="rfm.js?v=20261109a"><\/script>');</script>
 <script>if (true) document.write('<script src="cs.js?v=20261215c"><\/script>');</script><!-- 07/12: aba Sucesso do Cliente + filtro de vendas por SDR -->
@@ -2773,6 +2773,9 @@ async function fetchRawDeals() {
   const fresh = await _fetchTablePage_('dash_geral_deals', query);
   if (cold) { _lastDealsSyncedAt_ = null; _needCold_.deals = false; }
   fresh.forEach(d => {
+    // 15/12: a aba SDR reaproveita estes negócios em vez de baixar de novo, mas ela usa origin/closed_at CRUS (sem as
+    // regras do painel abaixo). Guarda o cru em propriedade não enumerável (não vai pro snapshot nem pro JSON).
+    try { Object.defineProperty(d, '__sdr0', { value: { origin: d.origin, closed_at: d.closed_at }, enumerable: false, writable: true, configurable: true }); } catch (_) {}
     if (espOrigem_(d)) d.origin = 'outbound'; // 🆕 03/10: SuperAgos conta como OUTBOUND em tudo (destaque só na rosca de Vendas)
     d.closed_at = _effectiveClosedAt(d);
     if (d.synced_at && (!_lastDealsSyncedAt_ || d.synced_at > _lastDealsSyncedAt_)) _lastDealsSyncedAt_ = d.synced_at;
@@ -4100,6 +4103,23 @@ function restorePeriodBeforeSpecial_() {
 // no dado da 1ª visita, mas nunca gasta rede sozinho sem alguém realmente
 // olhar a aba.
 const SDR2_ON = true; // 29/10: dossiê é a única aba SDR (a antiga lia as tabelas dash_sdr_* do GS, vazias e em remoção; ?sdr=1 não volta mais)
+// 15/12: a aba SDR lia dash_geral_deals DE NOVO (~1 MB) a cada abertura. Os mesmos negócios já estão em _rawDeals (mantido fresco
+// pelo poll de 20 s): devolve a mesma projeção (mesmas colunas, mesmo funil, ordem id crescente, valores crus) ou null (sem
+// _rawDeals, ou linha vinda do snapshot sem o cru guardado) — aí a aba busca na rede como sempre.
+const _SDR_COLS_ = 'id,frozen,title,stage_id,stage_name,funnel_id,owner_id,origin,origem_especial,status,created_at,end_time,lost_at,closed_at,data_real_evento,lost_reason_name,value,synced_at'.split(',');
+function sdrDealsEmMemoria_(funis) {
+  if (!_rawDeals || _dadosEstado_ === 'emergencia' || _forceBridge_) return null;
+  const fs = new Set((funis || []).map(String)); const out = [];
+  for (const d of _rawDeals) {
+    if (!fs.has(String(d.funnel_id))) continue;
+    if (!d.__sdr0) return null;
+    const o = {}; _SDR_COLS_.forEach(c => { o[c] = d[c]; });
+    o.origin = d.__sdr0.origin; o.closed_at = d.__sdr0.closed_at;
+    out.push(o);
+  }
+  out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out;
+}
 // Dossiê do SDR (padrão): monta o painel novo dentro de #sdr-view e esconde o antigo. Mesmo motor do telão (sdr2.js).
 function sdr2Activate_() {
   const v = el('sdr-view'); if (!v) return;
@@ -4109,7 +4129,7 @@ function sdr2Activate_() {
     r = document.createElement('div'); r.id = 's2-root'; v.appendChild(r);
   }
   if (!window.SDR2) { r.innerHTML = '<div class="sdr-empty">Não consegui carregar o módulo do SDR.</div>'; return; }
-  SDR2.init({ root: r, mode: 'm', getPeriod: () => (_data && _data.period) ? _data.period : null, getOrigin: () => _originMode,
+  SDR2.init({ root: r, mode: 'm', getPeriod: () => (_data && _data.period) ? _data.period : null, getOrigin: () => _originMode, getDeals: sdrDealsEmMemoria_,
               bridge: SUPABASE_URL, key: SUPABASE_ANON_KEY, isActive: () => _sdrViewActive,
               onAgent: (a) => { const t = a === 'ana' ? 'SDR (Ana)' : 'SDR (Felipe e Paulo)'; el('footer-mode').textContent = t; el('h-title-text').textContent = t; } });
   SDR2.activate();
@@ -4595,11 +4615,16 @@ function computeAdsPrevD_(rawData, currentPeriod, dCurrent) {
   return computeAdsHierarchyData(rawData, range.from, range.to, '');
 }
 
-async function loadAdsHierarchyFresh_() {
+// 15/12: a aba Ads baixava as 6 tabelas (dash_ads_daily em 7 páginas) a CADA abertura. Agora 1x por sessão e reaproveita; baixa de
+// novo quando (a) o poll de 20 s viu o carimbo de anúncios mudar (_adsHierarchyStale_), (b) passaram 10 min, ou (c) pedido forçado.
+let _adsHierarchyAt_ = 0, _adsHierarchyStale_ = false;
+async function loadAdsHierarchyFresh_(force) {
   if (_adsHierarchyLoading) return;
+  if (!force && _adsHierarchyRaw && !_adsHierarchyStale_ && Date.now() - _adsHierarchyAt_ < 600000) return;
   _adsHierarchyLoading = true;
   try {
     _adsHierarchyRaw = await fetchAdsHierarchyRaw();
+    _adsHierarchyAt_ = Date.now(); _adsHierarchyStale_ = false;
     if (_adsViewActive && _data && _data.period) {
       const d = computeAdsHierarchyData(_adsHierarchyRaw, _data.period.from, _data.period.to, _data.period.label);
       renderAdsHierarchySection(d, computeAdsPrevD_(_adsHierarchyRaw, _data.period, d));
@@ -6418,7 +6443,7 @@ async function backgroundPollTick_() {
       (adsStamp !== undefined && adsStamp !== _lastAdsStamp) ||
       (leadsStamp !== undefined && leadsStamp !== _lastLeadsStamp);
     if (dealsStamp !== undefined) _lastDealsStamp = dealsStamp;
-    if (adsStamp !== undefined) _lastAdsStamp = adsStamp;
+    if (adsStamp !== undefined) { if (_lastAdsStamp !== null && adsStamp !== _lastAdsStamp) { _adsHierarchyStale_ = true; if (_adsViewActive) loadAdsHierarchyFresh_(); } _lastAdsStamp = adsStamp; }
     if (leadsStamp !== undefined) _lastLeadsStamp = leadsStamp;
     // Achado 08/09 (Robert: "deixando a aba aberta atualiza?"): com o
     // Supabase bloqueado por egress (ver

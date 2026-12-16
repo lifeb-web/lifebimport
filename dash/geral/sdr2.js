@@ -1385,7 +1385,9 @@
     if (S.loading) return Promise.resolve();
     if (!force && S.raw && Date.now() - S.lastFetch < 20000) return Promise.resolve();
     S.loading = true;
-    return Promise.all([lerNegocios(), lerGsEntrada()]).then(function (x) {
+    // 15/12: o painel pode entregar os negócios que já tem em memória (cfg.getDeals) — evita baixar ~1 MB a cada abertura da aba.
+    var mem = null; try { mem = S.cfg.getDeals ? S.cfg.getDeals(Object.keys(CFG.funis)) : null; } catch (e) { mem = null; }
+    return Promise.all([mem ? Promise.resolve({ rows: mem, total: mem.length, dupes: 0 }) : lerNegocios(), lerGsEntrada()]).then(function (x) {
       var d = x[0]; S.raw = d.rows; S.total = d.total; S.dupes = d.dupes; S.gs = x[1];
       S.rows = prep(d.rows, x[1]); S.err = null; S.lastFetch = Date.now();
       S.byId = {}; S.etapaNome = {};
