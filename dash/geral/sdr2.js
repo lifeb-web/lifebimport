@@ -664,7 +664,8 @@
     '.s2.tv .s2-tb{font-size:11px}',
     '.s2.tv .s2-tb td{padding:var(--tp,4px) 4px}',
     '.s2.tv .s2-tb th{font-size:9px}',
-    '.s2.tv .s2-mot{gap:7px}',
+    '.s2.tv .s2-mot{gap:7px;flex:1;min-height:0;overflow:hidden}',   /* lista de motivos: rola por paginas (LB_SCROLL, id s2-mot-list) em vez de cortar */
+    '.s2.tv .s2-xpn{display:none}',   /* notas de rodape que nao cabem no cartao do telao: ficam no cartao expandido (o clone nao tem .s2.tv) */
     '.s2.tv .s2-mr{font-size:11px}',
     '.s2.tv .s2-nt{font-size:10.5px}',
     '.s2.tv .s2-lg,.s2.tv .s2-cov,.s2.tv .s2-st{font-size:10.5px}',
@@ -806,7 +807,7 @@
   function svgChart(r, tv) {
     var sr = r.serie, b = sr.baldes;
     if (!b.length) return '<div class="s2-empty">Sem qualificados nem perdas neste período</div>';
-    var W = tv ? 440 : (S.cw || 340), H = tv ? alturaGraf() : 160, padL = 24, padR = 4, padT = 14, padB = 20;
+    var W = tv ? 440 : (S.cw || 340), H = tv ? alturaGraf() - 72 : 160, padL = 24, padR = 4, padT = 14, padB = 20;
     var max = 1; b.forEach(function (x) { if (x.q > max) max = x.q; if (x.pm > max) max = x.pm; });
     max = Math.max(max, 2);
     var iw = W - padL - padR, ih = H - padT - padB, gw = iw / b.length;
@@ -938,7 +939,7 @@
     var max = 1; m.forEach(function (x) { if (x.n > max) max = x.n; });
     if (a.ps > max) max = Math.max(max, a.ps);
     if (a.pd > max) max = a.pd;
-    var h = '<div class="s2-mot">';
+    var h = '<div class="s2-mot"' + (S.mode === 't' ? ' id="s2-mot-list"' : '') + '>';
     if (!m.length && !a.ps && !a.pd) return '<div class="s2-empty">Sem perdas neste período</div>';
     h += '<div class="s2-sub" style="color:#b91c1c;padding-top:0">Decididos pelo SDR · ' + num(a.pm) + '</div>';
     if (!m.length) h += '<div class="s2-st">nenhuma perda manual no período</div>';
@@ -969,7 +970,7 @@
     if (per && tp.n && tp.n < HIST_GS.length) h += '<tr style="font-weight:800" class="s2-gsin"><td>Meses do período</td><td>' + num(tp.q) + '</td><td>' + num(tp.pm) + '</td><td>' + num(tp.pa) + '</td><td>' + num(tp.at) + '</td></tr>';
     h += '</tbody></table>';
     var nota = !per ? '' : (tp.n ? 'Em destaque: meses que tocam o período (somados inteiros, o GS só tem totais mensais). ' : 'Nenhum mês do GS toca o período escolhido. ');
-    return h + '<div class="s2-nt s2-gsnote" style="color:#756f8c">' + nota + 'Congelado em 19/10, não atualiza e não responde aos filtros de funil, origem e SDR. Sistema anterior: cada passo era um registro (inclusive e-mail e pesquisa), por isso não compare 1:1 com o Agendor. A partir de 20/10 vale o Agendor.<br><b>Como ler:</b> Qualificados = viraram ganho · Perdidos pelo SDR = marcados à mão · Cadência esgotada = perdidos pelo sistema ao fim da cadência · Atividades registradas = passos finalizados no GS (inclui e-mail e pesquisa).</div>';
+    return h + '<div class="s2-nt s2-gsnote s2-xpn" style="color:#756f8c">' + nota + 'Congelado em 19/10, não atualiza e não responde aos filtros de funil, origem e SDR. Sistema anterior: cada passo era um registro (inclusive e-mail e pesquisa), por isso não compare 1:1 com o Agendor. A partir de 20/10 vale o Agendor.<br><b>Como ler:</b> Qualificados = viraram ganho · Perdidos pelo SDR = marcados à mão · Cadência esgotada = perdidos pelo sistema ao fim da cadência · Atividades registradas = passos finalizados no GS (inclui e-mail e pesquisa).</div>';
   }
 
   function svgAtv(r, tv) {
@@ -1006,8 +1007,8 @@
     h += '<tr style="font-weight:800"><td>' + (ap.ativo ? 'Total parcial' : 'Total') + '</td><td>' + num(a.feitas) + '</td><td class="gc">' + num(a.junto) + '</td><td class="mn">' + num(a.manuais || 0) + '</td></tr></tbody></table>';
     h += svgAtv(r, tv);
     var bq = t.jn.bruto;
-    h += '<div class="s2-nt' + (tv ? ' s2-xs' : '') + '" title="' + esc(TIP_LIDAS) + '"><b>Lidas no Agendor: ' + num(bq.lidas) + ' tarefas</b> <span class="s2-i">ⓘ</span> (sem filtros) = ' + num(bq.sdr) + ' feitas pelo SDR · ' + num(bq.junto) + ' fechadas junto · ' + num(bq.nc) + ' notas/migração GS · ' + num(bq.out) + ' de outras pessoas · ' + num(bq.sis) + ' do Sistema · ' + num(bq.fora) + ' fora dos funis SDR · ' + num(bq.pend) + ' a atribuir. Só as feitas pelo SDR contam como atividade; o restante não é trabalho do SDR.</div>';
-    h += '<div class="s2-nt' + (tv ? ' s2-xs' : '') + '">' + (a.media != null && !ap.ativo ? '<b>' + dec1(a.media) + '</b> por dia com atividade (' + a.diasAtivos + (a.diasAtivos === 1 ? ' dia' : ' dias') + '). ' : '') + '<b>Fechadas junto</b> = tarefas encerradas no mesmo instante em que o negócio foi ganho ou perdido; não são trabalho do dia. <b>Ligação</b> conta como tarefa normal, igual às demais (WhatsApp, e-mail, pesquisa, outras).</div>';
+    h += '<div class="s2-nt' + (tv ? ' s2-xs s2-xpn' : '') + '" title="' + esc(TIP_LIDAS) + '"><b>Lidas no Agendor: ' + num(bq.lidas) + ' tarefas</b> <span class="s2-i">ⓘ</span> (sem filtros) = ' + num(bq.sdr) + ' feitas pelo SDR · ' + num(bq.junto) + ' fechadas junto · ' + num(bq.nc) + ' notas/migração GS · ' + num(bq.out) + ' de outras pessoas · ' + num(bq.sis) + ' do Sistema · ' + num(bq.fora) + ' fora dos funis SDR · ' + num(bq.pend) + ' a atribuir. Só as feitas pelo SDR contam como atividade; o restante não é trabalho do SDR.</div>';
+    h += '<div class="s2-nt' + (tv ? ' s2-xs s2-xpn' : '') + '">' + (a.media != null && !ap.ativo ? '<b>' + dec1(a.media) + '</b> por dia com atividade (' + a.diasAtivos + (a.diasAtivos === 1 ? ' dia' : ' dias') + '). ' : '') + '<b>Fechadas junto</b> = tarefas encerradas no mesmo instante em que o negócio foi ganho ou perdido; não são trabalho do dia. <b>Ligação</b> conta como tarefa normal, igual às demais (WhatsApp, e-mail, pesquisa, outras).</div>';
     return h;
   }
   function htmlEtapasMov(r) {
@@ -1153,7 +1154,7 @@
     }
     root.innerHTML = topo + kpis + corpo;
     // telão: as etapas (Outbound + Inbound) não cabem juntas na altura do cartão; em vez de cortar, rola por páginas alinhadas ao bloco (motor LB_SCROLL de legivel.js)
-    if (tv && w.LB_SCROLL) w.LB_SCROLL.register('s2-etapas-cb');
+    if (tv && w.LB_SCROLL) { w.LB_SCROLL.register('s2-etapas-cb'); w.LB_SCROLL.register('s2-mot-list'); }
     root.querySelector('.s2-ks').addEventListener('click', onClick);
     root.querySelector('.s2-dup').addEventListener('click', onClick);
   }
