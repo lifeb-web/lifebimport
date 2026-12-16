@@ -3242,6 +3242,7 @@ async function loadData(force, silent) {
   }
   if (!window.__dadosJsOk) { window.__dadosJsOk = 1; try { sessionStorage.removeItem('dash_dados_reload'); } catch (_) {} } // dados.js presente: zera a contagem
   const mySeq = ++_reqSeq;
+  let cleaned = false; // 'ocupado' já limpo depois da pintura?
   let secP = null; // promessa dos dados secundários (anúncios/leads) deste carregamento, se houve busca de rede
   // Só precisa tocar a rede em duas situações: cold start (ainda não tem
   // snapshot cru nenhum) ou pedido explícito de refresh (force=true, botão
@@ -3269,9 +3270,7 @@ async function loadData(force, silent) {
       if (_forceBridge_) { _dadosEstado_ = 'emergencia'; _markAllCold_(); }
       else { _dadosEstado_ = null; _lastGoodAt_ = Date.now(); } // dadosMarcarBom_() completo roda quando anúncios/leads terminam
     }
-    else if (!silent) {
-      await new Promise(r => setTimeout(r, 150)); // respiro mínimo pro pulso ser visível
-    }
+    // 15/12: sem espera artificial (era 150 ms "pro pulso ser visível"): o pulso agora é só visual, depois da pintura (ver finally).
     if (mySeq !== _reqSeq) return secP ? _posSecundarias_(secP) : undefined; // uma troca de filtro mais nova já está em voo (anúncios/leads ainda fecham o ciclo)
 
     const today = todayLocalStr();
@@ -3324,6 +3323,7 @@ async function loadData(force, silent) {
     if (!secP) { if (_dadosEstado_ || _partialFail_.length) armaRecuperacao_(); else _recN_ = 0; }
     flashDot();
     // 15/12: a tela já está pintada — tira o "carregando" agora (antes só no finally, depois de anúncios/leads).
+    _limpaOcupado_(mySeq, !!secP); cleaned = true;
     if (secP) {
       await _posSecundarias_(secP);
       // 07/09 (rede de segurança, mesmo incidente do estouro de egress): salva também os dados CRUS (não só o resultado
@@ -3379,10 +3379,20 @@ async function loadData(force, silent) {
     // verdade. O poll agora é uma cadeia independente (scheduleBackgroundPoll,
     // criada 1x no bootstrap do script) — nunca é tocada aqui, sempre roda no
     // próprio ritmo não importa quantos filtros alguém clicar no meio do caminho.
-    if (mySeq === _reqSeq) {
-      el('lb').classList.remove('on'); el('main').classList.remove('refreshing');
-    }
+    if (!cleaned) _limpaOcupado_(mySeq, true);
   }
+}
+
+// 15/12: "ocupado" (barra #lb + dim do #main). Busca de rede: sai assim que pinta (a barra some, o dim some). Troca de
+// filtro local (sem rede): o dim fica um pulso curto (~60 ms) DEPOIS da pintura — só visual, nunca atrasa os números
+// (antes: setTimeout de 150 ms ANTES de calcular). Robert 15/07 queria ver que o filtro foi aplicado: o pulso continua.
+let _pulsoT_ = null;
+function _limpaOcupado_(mySeq, imediato) {
+  if (mySeq !== _reqSeq) return;
+  el('lb').classList.remove('on');
+  if (imediato) { clearTimeout(_pulsoT_); el('main').classList.remove('refreshing'); return; }
+  clearTimeout(_pulsoT_);
+  _pulsoT_ = setTimeout(() => { if (mySeq === _reqSeq) el('main').classList.remove('refreshing'); }, 60);
 }
 
 // Fechamento do ciclo de rede quando anúncios/leads terminam (já com a tela principal pintada): marca "dado bom", repinta
