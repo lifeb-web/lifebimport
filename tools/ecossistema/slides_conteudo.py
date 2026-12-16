@@ -186,6 +186,7 @@ def todos():
     A(slide("hoje3", "Página Hoje: o que o SDR vê", C, hoje3, "dense", "hoje"))
     hoje2 = g([
         cat("Cuidados", ["Clique repetido nunca duplica; sem internet, a ação espera numa caixa de saída", "Ação que bate no limite do Agendor fica numa fila e é tentada de novo, com teto de tentativas e alerta", "Chave de emergência desliga a gravação pela página"], "shield"),
+        cat("Congelar lead (16/12/2026)", ["Botão no lead: 7, 15, 30 ou 60 dias, ou data até 180, com motivo; o lead sai da tela e volta sozinho no dia", "Tarefas abertas vão para o dia da volta; lista Congelados com Descongelar", "Congelado direto no CRM também some da página Hoje até o CRM descongelar"], "shield"),
         cat("Regras da gestão (17/11/2026)", ["Ação do SDR instantânea e nunca revertida na tela; erro só com confirmação do servidor e botão de repetir (livro local de ações, no ar na versão 2026-11-18.6B)", "Distribuição continua manual, pelo SDR: nenhuma regra automática por cidade ou região", "Cabeçalho recolhível e colunas que se ajustam à tela; raia Closer (no ar na versão 2026-11-18.6B)"], "lock"),
     ], 2) + band("Qualificar pela página Hoje cria o negócio no funil certo, pela Bia. Planejado: Hoje 2.0, lendo de um espelho dos dados (hoje só em teste). Na página: Página Hoje.")
     A(slide("hoje2", "Página Hoje: cuidados, regras da gestão e o que vem", C, hoje2, "dense", "hoje"))
