@@ -40,8 +40,8 @@
     (ganhos || []).forEach(function (g) {
       var f = fx[String(g.id)];
       var dentro = noPeriodo(g, periodo);
-      if (!f) { semOrigemTotal++; if (dentro) semOrigem.push({ id: g.id, title: g.title, value: g.value, data: g.data_real_evento || g.end_time, origem: g.origin, motivo: 'ainda não gravada no registro de origem' }); return; }
-      if (Number(f.confirmada) !== 1 && !f.decisao_origin) { semOrigemTotal++; if (dentro) semOrigem.push({ id: g.id, title: g.title, value: g.value, data: g.data_real_evento || g.end_time, origem: f.origin, especial: f.especial, motivo: FONTE_TXT[f.fonte] || ('fonte fraca: ' + f.fonte) }); }
+      if (!f) { semOrigemTotal++; if (dentro) semOrigem.push({ id: g.id, title: g.title, value: g.value, data: dataGanho(g), origem: g.origin, motivo: 'ainda não gravada no registro de origem' }); return; }
+      if (Number(f.confirmada) !== 1 && !f.decisao_origin) { semOrigemTotal++; if (dentro) semOrigem.push({ id: g.id, title: g.title, value: g.value, data: dataGanho(g), origem: f.origin, especial: f.especial, motivo: FONTE_TXT[f.fonte] || ('fonte fraca: ' + f.fonte) }); }
     });
     (fixas || []).forEach(function (f) { if (Number(f.pendente) === 1) aguardando.push({ id: f.deal_id, title: f.title, origem: f.origin, especial: f.especial, motivo: f.pendente_motivo || 'aguardando decisão', data: f.fixed_at }); });
     var porDeal = {};
@@ -118,9 +118,9 @@
     var h = '<div class="orig-card rc-card"><div class="orig-hd"><span class="orig-title">Conferência de origem</span><span class="rc-sub" id="rc-sub"></span></div>';
     if (_st.erro && !_st.dados) {
       h += '<div class="rc-aviso">' + (_st.erro === 'sem_tabela' ? 'O registro de origem congelada ainda não foi ativado no servidor. Nada muda nos números até lá.' : 'Não consegui ler a conferência agora. Tento de novo sozinho em alguns minutos.') + '</div></div>';
-      box.innerHTML = h; return;
+      box.__h = null; box.innerHTML = h; return;
     }
-    if (!_st.dados) { box.innerHTML = h + '<div class="rc-aviso">Carregando…</div></div>'; return; }
+    if (!_st.dados) { box.__h = null; box.innerHTML = h + '<div class="rc-aviso">Carregando…</div></div>'; return; }
     var r = _st.dados;
     h += '<div class="rc-chips">' +
       chip('rc-a', r.semOrigem.length, r.semOrigem.length === 1 ? 'venda do período com origem a confirmar' : 'vendas do período com origem a confirmar', 'sem', 'Ganhos do Arena do período que já estão na rosca, mas cuja origem ainda não foi confirmada no campo do Agendor') +

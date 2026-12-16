@@ -34,9 +34,9 @@ for (const [qual, h] of Object.entries(html)) {
   });
   test(qual + ": venda SEM origem (null) fica contada onde a regra manda, MAS aparece declarada (bd.semOrigem + aviso no rodapé), igual nos dois arquivos; total não muda", () => {
     const rows = comEfetivo(E, fixtura()); const per = E.getPeriodDatesClient("month", null, null, HOJE);
-    const sem = rows.map((d) => ({ ...d })); const alvo = sem.find((d) => d.funnel_id === "890331" && d.value === 1050); alvo.origin = null; const alvo2 = sem.find((d) => d.funnel_id === "907387" && d.value === 821.09); alvo2.origin = "";
+    const sem = rows.map((d) => ({ ...d })); const alvo = sem.find((d) => d.funnel_id === "890331" && d.value === 1050); alvo.origin = null; const alvo2 = sem.find((d) => d.funnel_id === "890331" && d.value === 2147.57); alvo2.origin = "";
     const a = E.computeOrigemBreakdown(rows, per.from, per.to, HOJE), b = E.computeOrigemBreakdown(sem, per.from, per.to, HOJE);
-    assert.equal(b.semOrigem.cont, 2); assert.ok(Math.abs(b.semOrigem.valor - (1050 + 821.09)) < 1e-6);
+    assert.equal(b.semOrigem.cont, 2); assert.ok(Math.abs(b.semOrigem.valor - (1050 + 2147.57)) < 1e-6);
     assert.equal(b.totalCont, a.totalCont, "a rosca continua fechando com o hero"); assert.ok(Math.abs(b.totalValor - a.totalValor) < 1e-6);
     assert.match(E.origemFootHTML_(b), /2 vendas sem origem registrada .*contadas em Outbound/); assert.doesNotMatch(E.origemFootHTML_(a), /sem origem registrada/);
     const ids = b.canais.flatMap((c) => c.wins.map((w) => String(w.id))); assert.equal(new Set(ids).size, ids.length);
@@ -46,6 +46,13 @@ for (const [qual, h] of Object.entries(html)) test(qual + ": venda sem origem qu
   const E = carrega(h); const rows = comEfetivo(E, fixtura()); const per = E.getPeriodDatesClient("month", null, null, HOJE);
   const sem = rows.map((d) => ({ ...d })); sem.find((d) => d.via_cs === 1).origin = null;
   const bd = E.computeOrigemBreakdown(sem, per.from, per.to, HOJE); assert.equal(bd.semOrigem.cont, 0); assert.equal(bd.canais.find((c) => c.key === "cs").cont, 7);
+});
+for (const [qual, h] of Object.entries(html)) test(qual + ": Reposição/Reativação com origem null NÃO gera 'contada em Outbound' (fatia não depende de origem)", () => {
+  const E = carrega(h); const rows = comEfetivo(E, fixtura()); const per = E.getPeriodDatesClient("month", null, null, HOJE);
+  const sem = rows.map((d) => ({ ...d })); sem.filter((d) => d.funnel_id === "907387").forEach((d) => { d.origin = null; }); sem.find((d) => d.funnel_id === "909368" && !d.via_cs).origin = "";
+  const a = E.computeOrigemBreakdown(rows, per.from, per.to, HOJE), bd = E.computeOrigemBreakdown(sem, per.from, per.to, HOJE);
+  assert.equal(bd.semOrigem.cont, 0); assert.doesNotMatch(E.origemFootHTML_(bd), /sem origem registrada|contada/);
+  assert.equal(bd.canais.find((c) => c.key === "reposicao").cont, a.canais.find((c) => c.key === "reposicao").cont); assert.ok(Math.abs(bd.totalValor - a.totalValor) < 1e-6);
 });
 test("Dash e telão: o código de origem/rodapé é IDÊNTICO (mesmas categorias no celular, PC e TV)", () => {
   const f = (h, a, b) => h.slice(h.indexOf(a), h.indexOf(b, h.indexOf(a)));

@@ -2713,13 +2713,13 @@ function computeOrigemBreakdown(allRows, from, to, todayStr) {
   // 16/12/2026 (dono: "tem venda sem origem ou contada em dobro?"): a regra acima põe origem ausente em Outbound para a rosca fechar com o hero. Isso é uma SUPOSIÇÃO e
   // nunca pode ficar invisível: conta (e lista) as vendas do período cuja origem NÃO é inbound nem outbound (null, vazia, texto estranho) e que não são SuperAgos/Recuperação.
   // Só informa (bd.semOrigem); não muda fatia, total nem filtro. Hoje o sync da D1 sempre grava origem, então o normal é 0.
-  const semO_ = allRows.filter(d => !espOrigem_(d) && d.origin !== 'inbound' && d.origin !== 'outbound');
+  const semO_ = allRows.filter(d => ACQ_STAGE_IDS.has(String(d.stage_id)) && !espOrigem_(d) && d.origin !== 'inbound' && d.origin !== 'outbound');
   const semOrigem = { cont: 0, valor: 0, wins: [] };
   if (semO_.length) {
     const sA = computeDashboardData(semO_.map(d => Object.assign({}, d, { origin: 'outbound' })), 'outbound', 'custom', from, to, todayStr);
-    const sL = computeLtvData(semO_, 'both', 'custom', from, to, todayStr);
-    semOrigem.cont = (sA.kpis.ganhoCont || 0) + (sL.kpis.ganhoCont || 0); semOrigem.valor = (sA.kpis.ganhoValor || 0) + (sL.kpis.ganhoValor || 0);
-    semOrigem.wins = (sA.recentWon || []).concat(sL.recentWon || []);
+    // só o Arena: Pós-venda/Reativação ficam em Reposição/Reativação, fatias que NÃO dependem de origem (o aviso "contadas em Outbound" seria falso para elas)
+    semOrigem.cont = sA.kpis.ganhoCont || 0; semOrigem.valor = sA.kpis.ganhoValor || 0;
+    semOrigem.wins = sA.recentWon || [];
   }
   const src = { outbound: out, superagos: sa, recuperacao: rec, inbound: inn, reposicao: rep, reativacao: rea, cs: { kpis: { ganhoValor: 0, ganhoCont: 0 }, recentWon: [] } };
   const canais = ORIGEM_CANAIS_.map(c => {
