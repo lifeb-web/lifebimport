@@ -1066,7 +1066,7 @@ body.tv-grande .rv-k-val{font-size:19px}
 }
 </style>
 <!-- Dossiê do SDR (Fase 1): padrão da aba SDR; ?sdr=1 volta à aba antiga -->
-<link rel="stylesheet" href="legivel.css?v=20261215c">
+<link rel="stylesheet" href="legivel.css?v=20261215d">
 <script>if (true) document.write('<script src="../sdr2.js?v=20261215rep"><\/script>');</script>
 <script>if (true) document.write('<script src="../agentes.js?v=20261210a"><\/script>');</script>
 <script>if (true) document.write('<script src="../rfm.js?v=20261215a"><\/script>');</script>
@@ -2680,13 +2680,15 @@ const ORIGEM_CANAIS_ = [
   { key: 'recuperacao', label: 'Recuperação',    color: '#0e9aa0', tx: '#0b7a80', sub: 'outbound · recuperação de leads' },
   { key: 'inbound',    label: 'Inbound',         color: '#E92085', tx: '#c2185b', sub: 'anúncios · Meta' },
   { key: 'reposicao',  label: 'Reposição',       color: '#1baf7a', tx: '#0f8a5e', sub: 'funil Pós-venda' },
-  { key: 'reativacao', label: 'Reativação', color: '#eda100', tx: '#a86f00', sub: 'funil Reativação +75 dias' }
+  { key: 'reativacao', label: 'Reativação', color: '#eda100', tx: '#a86f00', sub: 'funil Reativação +75 dias' },
+  // 15/12/2026 (Robert #6452): fatia própria do Sucesso do Cliente = vendas que passaram pelo Paulo (via_cs + dono Paulo). Sai das outras fatias; o total da rosca NÃO muda.
+  { key: 'cs',         label: 'Sucesso do Cliente', color: '#8bbf1f', tx: '#5c8a0d', sub: 'vendas via Paulo (SDR)' }
 ];
 // 🆕 06/10 (Robert: "Recuperação conta como Outbound em tudo, com fatia própria na rosca"): canais com origem_especial que são OUTBOUND.
 const ORIGEM_ESPECIAIS_ = ['superagos', 'recuperacao'];
 const espOrigem_ = d => { const v = String(d.origem_especial || '').toLowerCase(); return ORIGEM_ESPECIAIS_.indexOf(v) >= 0 ? v : null; };
 const ehOutEsp_ = k => ORIGEM_ESPECIAIS_.indexOf(k) >= 0;
-const ehFiltro_ = k => k === 'outbound' || k === 'inbound' || ehOutEsp_(k);
+const ehFiltro_ = k => k === 'outbound' || k === 'inbound' || k === 'cs' || ehOutEsp_(k);
 let _origemMode = 'v'; // 'v' = valor (R$) · 'n' = nº de vendas
 let _origemData = null; // último cálculo (usado pelo modal e pelo toggle)
 let _origemHover = null;
@@ -2707,7 +2709,7 @@ function computeOrigemBreakdown(allRows, from, to, todayStr) {
   const inn = computeDashboardData(rowsOut, 'inbound',  'custom', from, to, todayStr);
   const rep = computeLtvData(allRows.filter(d => !ORIGEM_REATIV_STAGE_.has(String(d.stage_id))), 'both', 'custom', from, to, todayStr);
   const rea = computeLtvData(allRows.filter(d => ORIGEM_REATIV_STAGE_.has(String(d.stage_id))), 'both', 'custom', from, to, todayStr);
-  const src = { outbound: out, superagos: sa, recuperacao: rec, inbound: inn, reposicao: rep, reativacao: rea };
+  const src = { outbound: out, superagos: sa, recuperacao: rec, inbound: inn, reposicao: rep, reativacao: rea, cs: { kpis: { ganhoValor: 0, ganhoCont: 0 }, recentWon: [] } };
   const canais = ORIGEM_CANAIS_.map(c => {
     const k = src[c.key].kpis;
     return {
@@ -2716,6 +2718,23 @@ function computeOrigemBreakdown(allRows, from, to, todayStr) {
       wins: src[c.key].recentWon || []
     };
   });
+  // 15/12/2026 (Robert #6452): fatia "Sucesso do Cliente". Venda que passou pelo Paulo (marca via_cs do D1, ou negócio com dono Paulo) SAI da fatia onde estava e entra aqui:
+  // as vendas só MUDAM de fatia, o total da rosca não muda. A venda direta do funil SDR (que a rosca nunca contou, 06/12) continua fora; por isso esta fatia pode ficar abaixo do "Por SDR · Sucesso do Cliente" do cartão Ganho
+  // (que soma a venda direta), na diferença exata da venda direta do período. Regra única de quem é CS: cs.js (viaCsIds + dono). Sem cs.js, sem fatia (falha fechada: a rosca fica como antes).
+  const csMod_ = (typeof window !== 'undefined' && window.CS) || (typeof CS !== 'undefined' ? CS : null);
+  if (csMod_ && csMod_.viaCsIds && csMod_.CFG) {
+    const via = csMod_.viaCsIds(allRows), paulo = String(csMod_.CFG.paulo);
+    const ehCs = w => !w.vd && (String(w.repId == null ? '' : w.repId) === paulo || via.has(String(w.id)));
+    const slot = canais.find(c => c.key === 'cs'); slot.novos = 0;
+    canais.forEach(c => {
+      if (c.key === 'cs') return;
+      const fica = [];
+      c.wins.forEach(w => { if (ehCs(w)) { const v = parseFloat(w.value) || 0; slot.wins.push(w); slot.valor += v; slot.cont++; c.valor -= v; c.cont--; if (c.key !== 'reposicao' && c.key !== 'reativacao') slot.novos += v; } else fica.push(w); });
+      c.wins = fica;
+      if (c.cont <= 0) { c.cont = 0; c.valor = 0; }
+    });
+    slot.wins.sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)));
+  }
   return {
     from, to, canais,
     totalValor: canais.reduce((s, c) => s + c.valor, 0),
@@ -2729,7 +2748,15 @@ function origemMoneyShort_(v) {
 
 // Canal selecionado = filtro de origem ativo (só Outbound/Inbound existem como
 // filtro de origem; Reposição/Reativação são funis próprios, vistos na aba LTV).
-function origemSel_() { if (pzVis_() !== 'orig') return _pzSel; return (_originMode === 'outbound' || _originMode === 'inbound') ? _originMode : null; }
+function origemSel_() { if (pzVis_() !== 'orig') return _pzSel; if (_sdrFiltro === CS_PAULO_) return 'cs'; return (_originMode === 'outbound' || _originMode === 'inbound') ? _originMode : null; }
+const CS_PAULO_ = '1007805'; // Sucesso do Cliente = Paulo (mesmo id de cs.js CFG.paulo); filtro de painel da fatia "Sucesso do Cliente"
+// Fatia "Sucesso do Cliente": filtra o painel só com negócios do Paulo ou passados por ele (via_cs) = o mesmo filtro por SDR do cs.js (filtraSdr). Mutuamente exclusivo com Outbound/Inbound.
+function origemCsFiltrar_() {
+  if (_sdrFiltro === CS_PAULO_) { _sdrFiltro = 'todos'; if (_rawDeals) loadData(false); return; }
+  if (_originMode !== 'both') { const b = document.querySelector('.ochip[data-o="both"]'); if (b) setOrigin(b); }
+  _sdrFiltro = CS_PAULO_;
+  if (_rawDeals) loadData(false);
+}
 
 // SuperAgos é Outbound: com o filtro Outbound ligado as 2 fatias ficam em destaque juntas.
 function origemSelCasa_(sel, key) { return sel === key || (sel === 'outbound' && ehOutEsp_(key)); }
@@ -2837,8 +2864,8 @@ function origemDonutSVG_(bd, mode, hoverKey, animate) {
 // 07/10: ticket do canal sem vendas atípicas, com o corte do conjunto das vendas de aquisição do período (mesma regra do KPI). Reposição/Reativação: média simples.
 function ticketCanal_(bd, c) {
   const vals = x => (x.wins || []).map(w => w.value);
-  if (c.key === 'reposicao' || c.key === 'reativacao') return c.valor / c.cont;
-  if (bd._tkCorte === undefined) bd._tkCorte = ticketCorte_(bd.canais.filter(x => x.key !== 'reposicao' && x.key !== 'reativacao').flatMap(vals));
+  if (c.key === 'reposicao' || c.key === 'reativacao' || c.key === 'cs') return c.valor / c.cont;
+  if (bd._tkCorte === undefined) bd._tkCorte = ticketCorte_(bd.canais.filter(x => x.key !== 'reposicao' && x.key !== 'reativacao' && x.key !== 'cs').flatMap(vals));
   const r = ticketRobusto_(vals(c), bd._tkCorte);
   return r.ticket > 0 ? r.ticket : c.valor / c.cont;
 }
@@ -2875,8 +2902,9 @@ function origemLegendHTML_(bd, prev, mode) {
 
 function origemFootHTML_(bd) {
   const cv_ = k => (bd.canais.find(c => c.key === k) || { valor: 0 }).valor; // por chave (a ordem das fatias mudou com SuperAgos)
-  const novos = cv_('outbound') + cv_('superagos') + cv_('recuperacao') + cv_('inbound');
-  const recor = cv_('reposicao') + cv_('reativacao');
+  const csC_ = bd.canais.find(c => c.key === 'cs') || { valor: 0, novos: 0 }; // Sucesso do Cliente volta para onde estava: o que veio da Aquisição é novo cliente, o resto recorrência (as 2 linhas continuam somando o total)
+  const novos = cv_('outbound') + cv_('superagos') + cv_('recuperacao') + cv_('inbound') + (csC_.novos || 0);
+  const recor = cv_('reposicao') + cv_('reativacao') + (csC_.valor - (csC_.novos || 0));
   const t = bd.totalValor;
   const pn = t > 0 ? Math.round((novos / t) * 100) : 0;
   return `<span>Novos clientes <b>${origemMoneyShort_(novos)}</b>${t > 0 ? ' (' + pn + '%)' : ''}</span><span>Recorrência <b>${origemMoneyShort_(recor)}</b>${t > 0 ? ' (' + (100 - pn) + '%)' : ''}</span>`;
@@ -3068,6 +3096,8 @@ function setOrigemMode(m) {
 // e motivos de perda deles).
 function origemFiltrar_(key) {
   if (pzVis_() !== 'orig') { _pzSel = _pzSel === key ? null : key; paintOrigem_(); return; } // visões por representante/venda nova: selecionar a fatia, não filtrar o painel
+  if (key === 'cs') { origemCsFiltrar_(); return; }
+  if (_sdrFiltro === CS_PAULO_) _sdrFiltro = 'todos'; // outra fatia ou Reposição/Reativação: sai do filtro Sucesso do Cliente (o clique abaixo recalcula)
   if (ehFiltro_(key)) {
     const k2 = ehOutEsp_(key) ? 'outbound' : key; // SuperAgos é outbound: filtra Outbound (as 2 fatias acendem juntas)
     const alvo = (_originMode === k2) ? 'both' : k2;
@@ -4938,6 +4968,7 @@ function tickClock() {
 setInterval(tickClock, 10000); tickClock();
 
 function setOrigin(btn) {
+  if (_sdrFiltro === CS_PAULO_) _sdrFiltro = 'todos'; // 15/12: escolher origem no topo sai do filtro da fatia Sucesso do Cliente (o loadData(false) abaixo recalcula)
   // achado 02/08 (auditoria): seletor global pegava TODOS os .ochip da página,
   // inclusive o toggle Vendas/SDR (que passou a existir hoje) — clicar
   // Outbound/Inbound/Ambos com a aba SDR aberta apagava o destaque visual do
