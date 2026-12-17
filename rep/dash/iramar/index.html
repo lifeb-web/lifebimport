@@ -526,6 +526,18 @@
     .skel-line.w80 { width:80%; } .skel-line.w50 { width:50%; }
     .skel-btn  { height:42px; border-radius:10px; }
 
+    /* PERGUNTA DE GANHO (17/12): painel fixo, criado por JS com textContent */
+    #ganho-pergunta { position:fixed; left:8px; right:8px; bottom:12px; z-index:9995; max-width:460px; margin:0 auto; background:#fff; border:2px solid var(--purple); border-radius:14px; padding:14px; box-shadow:0 8px 28px rgba(0,0,0,.35); font-family:var(--font); }
+    #ganho-pergunta .gp-pergunta { font-size:14px; font-weight:700; color:#1f1635; margin-bottom:8px; }
+    #ganho-pergunta .gp-titulo { font-size:12px; color:#6b6480; margin-bottom:6px; }
+    #ganho-pergunta input { width:100%; box-sizing:border-box; padding:10px; font-size:16px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; }
+    #ganho-pergunta .gp-erro { color:#b0134a; font-size:12px; font-weight:700; margin-bottom:8px; }
+    #ganho-pergunta .gp-botoes { display:flex; gap:8px; justify-content:flex-end; }
+    #ganho-pergunta button { padding:9px 16px; border-radius:8px; border:none; font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; }
+    #ganho-pergunta .gp-sim { background:var(--purple); color:#fff; }
+    #ganho-pergunta .gp-nao { background:#eee9f6; color:#1f1635; }
+    #ganho-pergunta button[disabled] { opacity:.6; pointer-events:none; }
+
     /* TOAST */
     #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(16px); background:#1f1635; color:#fff; padding:10px 20px; border-radius:24px; font-size:13px; font-weight:600; opacity:0; transition:opacity .25s, transform .25s; pointer-events:none; white-space:nowrap; z-index:9999; max-width:calc(100vw - 32px); display:flex; align-items:center; gap:6px; }
     #toast.show { opacity:1; transform:translateX(-50%) translateY(0); pointer-events:auto; }
@@ -1279,8 +1291,10 @@ async function _obTentar(op) {
     if (res.ok && data && data.ok === true) return { r: 'ok', data };
     const msg = (data && (data.erro || data.error || data.aviso)) || ('Erro ' + res.status);
     if (res.ok) return { r: 'retry', erro: 'Resposta inválida do servidor' };      // 200 sem {ok:true} nunca conta como gravado
+    // 17/12: recusa do Agendor no Ganho (502 com motivo) aparece NA HORA pro rep, sem ficar em retry escondido.
+    if (res.status === 502 && op.path === '/status' && op.body && op.body.acao === 'ganho' && data && data.erro) return { r: 'definitivo', erro: msg, status: 502 };
     if (res.status === 429 || res.status === 408 || res.status >= 500) return { r: 'retry', erro: msg };
-    return { r: 'definitivo', erro: msg };
+    return { r: 'definitivo', erro: msg, requerValor: !!(data && data.requerValor), status: res.status };
   } finally { clearTimeout(tid); }
 }
 function _obConcluir(op, resultado) {
@@ -1296,7 +1310,7 @@ function _obConcluir(op, resultado) {
     // refazer — não prende no aviso permanente.
     _outbox = _outbox.filter(o => o.id !== op.id);
     _obApagar(op); _obBanner();
-    w.reject(new Error(resultado.erro));
+    const _e = new Error(resultado.erro); _e.requerValor = !!resultado.requerValor; _e.status = resultado.status; w.reject(_e);
   } else {
     // Já tinha seguido em frente (ou veio de outra aba/sessão): guarda e avisa até reportar.
     op.st = 'falhou'; op.erro = resultado.erro;
@@ -2280,6 +2294,8 @@ async function finishTask(row, taskId, observacao) {
         renderLeads(_rawLeads, row);
         const _cardNovo = document.querySelector(`.lead-card[data-row="${row}"]`);
         if (_cardNovo) _revealComDestaque(_cardNovo);
+        // 17/12: relato de venda → o servidor pergunta se é Ganho (só pergunta; nunca marca sozinho).
+        if (data && data.perguntaGanho) abrirPerguntaGanho(row, data.perguntaGanho, data.valorSugerido);
       } catch (err) {
         console.error('finishTask failed:', err);
         if (_card) _card.classList.remove('lc-salvando');
@@ -2287,6 +2303,76 @@ async function finishTask(row, taskId, observacao) {
       }
     },
   });
+}
+
+// ── PERGUNTA DE GANHO APÓS RELATO DE VENDA (17/12) ────────────────────────────────────────────────
+// /task/finish devolve perguntaGanho/valorSugerido quando o relato parece venda. Painel na própria
+// página (nunca confirm()). TODO texto do servidor/usuário entra com textContent — nunca innerHTML.
+function fecharPerguntaGanho() {
+  const el = document.getElementById('ganho-pergunta');
+  if (el) el.remove();
+}
+function abrirPerguntaGanho(row, pergunta, valorSugerido) {
+  fecharPerguntaGanho();
+  const el = document.createElement('div');
+  el.id = 'ganho-pergunta';
+  el.setAttribute('role', 'dialog');
+  el.dataset.row = String(row);
+  const q = document.createElement('div'); q.className = 'gp-pergunta'; q.textContent = String(pergunta || 'Quer marcar essa venda como GANHO? Informe o valor:');
+  const inp = document.createElement('input');
+  inp.id = 'gp-valor'; inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = '0,00'; inp.autocomplete = 'off';
+  const sug = Number(valorSugerido);
+  if (Number.isFinite(sug) && sug > 0) { inp.value = String(Math.round(sug * 100)); spPreview(inp, row); }
+  inp.addEventListener('input', () => spPreview(inp, row));
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarPerguntaGanho(row); } });
+  const erro = document.createElement('div'); erro.className = 'gp-erro'; erro.id = 'gp-erro'; erro.style.display = 'none';
+  const bts = document.createElement('div'); bts.className = 'gp-botoes';
+  const nao = document.createElement('button'); nao.type = 'button'; nao.className = 'gp-nao'; nao.id = 'gp-nao'; nao.textContent = 'Agora não';
+  nao.addEventListener('click', fecharPerguntaGanho);
+  const sim = document.createElement('button'); sim.type = 'button'; sim.className = 'gp-sim'; sim.id = 'gp-sim'; sim.textContent = 'Marcar ganho';
+  sim.addEventListener('click', () => confirmarPerguntaGanho(row));
+  bts.appendChild(nao); bts.appendChild(sim);
+  el.appendChild(q); el.appendChild(inp); el.appendChild(erro); el.appendChild(bts);
+  document.body.appendChild(el);
+  setTimeout(() => { try { inp.focus(); } catch (_) {} }, 350);
+}
+async function confirmarPerguntaGanho(row) {
+  const el = document.getElementById('ganho-pergunta');
+  if (!el || el.dataset.enviando === '1') return;
+  const inp = document.getElementById('gp-valor');
+  const erro = document.getElementById('gp-erro');
+  const sim = document.getElementById('gp-sim');
+  const nao = document.getElementById('gp-nao');
+  const mostrarErro = (msg) => { if (erro) { erro.textContent = msg; erro.style.display = ''; } };
+  const n = parseMoney(inp ? inp.value : '');
+  if (isNaN(n) || n <= 0) { mostrarErro('Informe o valor da venda (maior que zero) para marcar como Ganho.'); if (inp) inp.focus(); return; }
+  if (erro) erro.style.display = 'none';
+  el.dataset.enviando = '1';
+  if (sim) { sim.disabled = true; sim.textContent = 'Enviando…'; }
+  if (nao) nao.disabled = true;
+  try {
+    const data = await apiPost('/status', { dealId: row, acao: 'ganho', valor: n });
+    if (!data || data.ok !== true) throw new Error('Resposta inválida do servidor');
+    if (data.queued) {
+      // Sem confirmação do servidor: o card fica; o painel fecha porque o pedido já está guardado na fila.
+      fecharPerguntaGanho();
+      showToast('⏳ Ganho enviado, aguardando confirmação do servidor — o card continua aqui até confirmar');
+      return;
+    }
+    const idx = _rawLeads.findIndex(l => l.row === row);
+    if (idx !== -1 && data.lead) _rawLeads[idx] = _obAplicarPendencias([_transformarLeadAgendor(data.lead)])[0];
+    fecharPerguntaGanho();
+    setLeadTs(row);
+    showToast('🎉 Negócio marcado como Ganho');
+    _removeLeadToHistory(row);   // só aqui (ok:true confirmado) o card sai da lista
+  } catch (err) {
+    console.error('confirmarPerguntaGanho failed:', err);
+    el.dataset.enviando = '';
+    if (sim) { sim.disabled = false; sim.textContent = 'Marcar ganho'; }
+    if (nao) nao.disabled = false;
+    mostrarErro(err && err.message ? err.message : 'Não foi possível marcar o ganho. Tente de novo.');
+    if (err && err.requerValor && inp) inp.focus();
+  }
 }
 
 // ── REAGENDAR (🆕 23/09, Robert: "temos o botão de concluir a tarefa, mas não temos de
@@ -2633,14 +2719,28 @@ async function submitStatusPrompt(row) {
       executar: async () => {
         try {
           const data = await apiPost('/status', { dealId: row, acao: 'ganho', valor: n });
+          if (!data || data.ok !== true) throw new Error('Resposta inválida do servidor');
+          if (data.queued) {
+            // Salvo no aparelho, servidor ainda não confirmou: o card NÃO sai da lista (só com ok confirmado).
+            if (_card) _card.classList.remove('lc-salvando');
+            showToast('⏳ Ganho enviado, aguardando confirmação do servidor — o card continua aqui até confirmar');
+            return;
+          }
           const idx = _rawLeads.findIndex(l => l.row === row);
-          if (idx !== -1 && data && data.lead) _rawLeads[idx] = _obAplicarPendencias([_transformarLeadAgendor(data.lead)])[0];
+          if (idx !== -1 && data.lead) _rawLeads[idx] = _obAplicarPendencias([_transformarLeadAgendor(data.lead)])[0];
           setLeadTs(row);
           showToast('🎉 Negócio marcado como Ganho');
           enterConcludingMode(row);
         } catch (err) {
           console.error('submitStatusPrompt ganho failed:', err);
           if (_card) _card.classList.remove('lc-salvando');
+          if (err && err.requerValor) {
+            // Servidor pediu o valor: reabre o campo de valor no próprio card, com o motivo em português.
+            openGanhoPrompt(row);
+            const _lbl = document.getElementById('sp-label-' + row);
+            if (_lbl) _lbl.textContent = '💰 ' + (err.message || 'Informe o valor da venda (maior que zero) para marcar como Ganho.');
+            return;
+          }
           showErrorToast('Erro ao marcar ganho: ' + err.message, { acao: 'marcar Ganho', dealId: row });
         }
       },
