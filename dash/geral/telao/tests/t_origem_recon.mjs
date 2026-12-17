@@ -15,7 +15,7 @@ casos.flip_28out.forEach((c, i) => {
   if (i < 6) eventos.push({ deal_id: 90000000 + c.id, em: new Date(agora - (i + 1) * dia).toISOString(), tipo: 'crm_mudou', de_origin: c.snapshot_15out, para_origin: c.hoje, fonte: 'origem_deal', funnel_id: c.funil, title: 'Cliente ' + String(c.id).padStart(5, '0'), value: c.valor, nota: '' });
 });
 eventos.push({ deal_id: 1, em: new Date(agora - 30 * dia).toISOString(), tipo: 'crm_mudou', de_origin: 'inbound', para_origin: 'outbound', funnel_id: '890331', title: 'antigo', value: 1 }); // fora da janela
-const ganhos = [{ id: 7001, title: 'Cliente 07001', value: 3200, origin: 'outbound', status: 'won', data_real_evento: '2026-11-17' }, { id: 7002, title: 'Cliente 07002', value: 1800, origin: 'outbound', status: 'won', end_time: '2026-11-16T10:00:00Z' }, { id: 7003, title: 'Cliente 07003 com um nome bem comprido de farmacia', value: 912.5, origin: 'inbound', status: 'won', data_real_evento: '2026-11-15' }];
+const ganhos = [{ id: 7001, title: 'Cliente 07001', value: 3200, origin: 'outbound', status: 'won', data_real_evento: '2026-11-17', end_time: '2026-11-17T12:00:00Z' }, { id: 7002, title: 'Cliente 07002', value: 1800, origin: 'outbound', status: 'won', end_time: '2026-11-16T10:00:00Z' }, { id: 7003, title: 'Cliente 07003 com um nome bem comprido de farmacia', value: 912.5, origin: 'inbound', status: 'won', data_real_evento: '2026-11-15' }];
 fixas.push({ deal_id: 7001, title: 'Cliente 07001', funnel_id: '890331', origin: 'outbound', fonte: 'padrao', confirmada: 0, pendente: 0 });
 fixas.push({ deal_id: 7003, title: 'Cliente 07003', funnel_id: '890331', origin: 'inbound', fonte: 'origem_deal', confirmada: 1, pendente: 0 });
 // 7002 sem linha fixa (ainda não gravada)
