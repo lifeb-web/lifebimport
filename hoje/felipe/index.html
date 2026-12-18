@@ -600,6 +600,22 @@ html{overflow-x:hidden}
 /* 17.6A (QA CLS, dono: 1 linha de 1600 px em diante): de 1600 a 1699 px o conteudo real somava ~1700 px e quebrava em 2 linhas (85 px). Espacos menores so na barra recolhida nessa faixa (so o espaco entre itens e a busca mais estreita; nada some) */
 @media(min-width:1600px) and (max-width:1699px){ #cab.rec{gap:4px 4px;padding:4px 6px} #cab.rec .cab2 input[type=search]{min-width:70px;flex-basis:70px} #cab.rec .chips{gap:4px} }
 @media(max-width:700px){ #bTopo{order:1} }
+/* 18/12 (diretor): barra recolhida em UMA linha de 1366 px em diante (o botao Congelados a fez quebrar). Congelados e Expandir compactos na ponta direita, numeros com texto curto (inteiro no tooltip/DOM), busca mais estreita. Botoes >= 40 px, texto >= 14 px. Nada some, so reorganiza (computador). */
+@media(min-width:1000px){
+  #cab.rec #bCong{order:8;margin-left:auto} #cab.rec:has(#bCong:not(.hide)) #bTopo{margin-left:0}
+  #cab.rec #bCong::before{content:"\2744\FE0E  "}
+  #cab.rec button,#cab.rec .seg button,#cab.rec input[type=search],#cab.rec select{min-height:40px;font-size:14px}
+  #cab.rec #bTopo,#cab.rec #bCong,#cab.rec #bAguard{padding:0 12px}
+  #cab.rec .chip{font-size:14px;padding:3px 10px;min-width:0;white-space:nowrap} #cab.rec .chip b{font-size:18px;display:inline;margin-right:5px}
+  #cab.rec .chip .lb[data-c]{font-size:0} #cab.rec .chip .lb[data-c]::after{content:attr(data-c);font-size:14px}
+  #cab.rec .cab2 input[type=search]{flex:1 1 120px;min-width:120px;max-width:240px}
+  #cab.rec #bAguard[data-c]{font-size:0;white-space:nowrap} #cab.rec #bAguard[data-c]::after{content:attr(data-c);font-size:14px}
+  #cab.rec .tp-tit{white-space:nowrap} #cab.rec .cab2 input[type=search]{min-width:100px;flex-basis:100px}
+  #cab.rec .chips .cg{flex-wrap:nowrap;white-space:nowrap;flex:none;gap:4px} #cab.rec .chips{flex:none} #cab.rec .seg,#cab.rec #bTopo,#cab.rec #bCong,#cab.rec #bAguard{flex:none;white-space:nowrap} #cab.rec .cab2 input[type=search]{min-width:70px;flex-basis:70px} #cab.rec .chip{padding:3px 7px} #cab.rec #bTopo,#cab.rec #bCong,#cab.rec #bAguard{padding:0 9px} #cab.rec .cab1 img{height:20px} #cab.rec .tp-tit{gap:6px}
+  #cab.rec{gap:4px 6px;min-height:0;padding:4px 10px}
+}
+@media(min-width:1000px) and (max-width:1365px){ #cab.rec:has(#bCong:not(.hide)) #bTopo{margin-left:auto} }
+@media(min-width:1366px){ #cab.rec{min-height:52px;box-sizing:border-box;flex-wrap:nowrap} }
 .obs-sdr-closer { border-left: 4px solid var(--accent, #564B99); background: var(--surface, #fff); } .obs-sdr-closer p { white-space: pre-wrap; margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
 .repasse-ana .ra-lista{display:flex;flex-direction:column;gap:3px} .repasse-ana .ra-li{line-height:1.35} .repasse-ana .ra-li b{font-weight:700} .repasse-ana .ra-li-rot{font-weight:700;margin-top:4px} .repasse-ana .ra-falas{margin:2px 0 0 18px;padding:0} .repasse-ana .ra-falas li{margin:1px 0}
 /* 20/11 (Robert #3789, caso Geanny): bloco 'Repasse da Ana' no TOPO do lead do SDR Inbound (observação de quem repassou, resumo da Ana, de onde veio). Sem nota = aviso vermelho visível. */
@@ -672,7 +688,7 @@ html{overflow-x:hidden}
       <input type="search" id="busca" maxlength="80" placeholder="Buscar lead" aria-label="Buscar em todos os leads por loja, pessoa, telefone, CNPJ, número do negócio ou cidade" autocomplete="off">
       <div class="seg" role="group" aria-label="Funil"><button id="fTodos" aria-pressed="true">Todos</button><button id="fOut" aria-pressed="false">Outbound</button><button id="fIn" aria-pressed="false">Inbound</button></div>
       <select id="ordem" class="tp-fil" aria-label="Ordenar"><option value="pend">Pendentes primeiro</option><option value="az">Ordem alfabética</option><option value="hora">Hora em que foi iniciado</option></select>
-      <button class="sec" id="bAguard" title="Leads que você qualificou e ainda esperam representante">Aguardando representante (0)</button>
+      <button class="sec" id="bAguard" data-c="Aguardando (0)" title="Leads que você qualificou e ainda esperam representante">Aguardando representante (0)</button>
       <button class="sec hide" id="bCong" title="Leads que você congelou até uma data">Congelados</button>
       <label class="tp-fil" id="lbEsconder"><input type="checkbox" id="esconder"> Esconder feitos (H)</label>
     </div>
@@ -921,7 +937,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-16.3';
+var PAGINA_VERSAO = '2026-12-18.1';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -1404,13 +1420,13 @@ function desenharTopo(d) {
   try { congAtualizaBotao(d); } catch (eCg) { logFalha('congelar: botão', eCg); }
   var c = contar(d); var chips = $('chips'); chips.textContent = ''; chips.removeAttribute('data-esqueleto'); chips.removeAttribute('aria-hidden'); // 17.6A: sai o esqueleto invisivel, entram os numeros de verdade
   var grp = null; function grupo(rot, titulo) { grp = el('div', 'cg'); grp.setAttribute('role', 'group'); grp.setAttribute('aria-label', titulo || rot); var l = el('span', 'gl', rot); l.setAttribute('aria-hidden', 'true'); grp.appendChild(l); chips.appendChild(grp); }
-  function chip(n, t, cls, ac, quando) { var x = el(ac ? 'button' : 'div', 'chip' + (cls ? ' ' + cls : '')); x.appendChild(el('b', null, String(n))); x.appendChild(document.createTextNode(t)); if (quando) x.setAttribute('aria-label', n + ' ' + t + ' ' + quando); if (ac) { x.type = 'button'; x.onclick = ac; x.title = 'Clique para abrir a lista'; } grp.appendChild(x); return x; }
+  function chip(n, t, cls, ac, quando, curto) { var x = el(ac ? 'button' : 'div', 'chip' + (cls ? ' ' + cls : '')); x.appendChild(el('b', null, String(n))); if (curto) { var lb = el('span', 'lb', t); lb.setAttribute('data-c', curto); x.appendChild(lb); x.title = n + ' ' + t; } else x.appendChild(document.createTextNode(t)); if (quando) x.setAttribute('aria-label', n + ' ' + t + ' ' + quando); if (ac) { x.type = 'button'; x.onclick = ac; x.title = 'Clique para abrir a lista'; } grp.appendChild(x); return x; }
   // 17/11 (Robert #2334): cada número diz o período. Três grupos com um cabeçalho minúsculo: Hoje | Agora | Em <mês>. Não ocupa linha nova: o cabeçalho vai na mesma linha, antes dos números.
   var _dadoAntigo = !!(S.dados && S.dados.tarefasEm && diaBRT(S.dados.tarefasEm) !== diaBRT(agoraMs()));   // 17/11 (auditor): dado de OUTRO dia não pode parecer de hoje: o cabeçalho do grupo avisa
   grupo(_dadoAntigo ? 'Hoje (dado antigo)' : 'Hoje', _dadoAntigo ? 'Hoje, mas o dado é de outro dia: atualizando' : 'Hoje');
   if (S.funil !== 'outbound') chip(c.inboundNovo, 'Inbound novo', c.inboundNovo ? 'inbc' : '', null, 'hoje').setAttribute('data-k', '1'); // data-k: os 3 números que ficam na barra recolhida
-  chip(c.atrasadasEmpresas, c.atrasadasEmpresas === 1 ? 'empresa com tarefa atrasada' : 'empresas com tarefas atrasadas', c.atrasadasEmpresas ? 'alerta' : '', null, 'hoje').setAttribute('data-k', '1');
-  chip(c.empresas, 'empresas para atender hoje (' + plural(c.tarefas, 'tarefa', 'tarefas') + ')', 'forte').setAttribute('data-k', '1');
+  chip(c.atrasadasEmpresas, c.atrasadasEmpresas === 1 ? 'empresa com tarefa atrasada' : 'empresas com tarefas atrasadas', c.atrasadasEmpresas ? 'alerta' : '', null, 'hoje', c.atrasadasEmpresas === 1 ? 'atrasada' : 'atrasadas').setAttribute('data-k', '1');
+  chip(c.empresas, 'empresas para atender hoje (' + plural(c.tarefas, 'tarefa', 'tarefas') + ')', 'forte', null, null, 'para hoje · ' + plural(c.tarefas, 'tarefa', 'tarefas')).setAttribute('data-k', '1');
   chip((d.liberadosHoje || []).filter(visivel).length, 'iniciados hoje', 'cl', function () { fixaColuna('liberados', !S.expande.liberados); desenharBlocos(); });
   var m = d && d.mes; // 04/11: números do mês NO TOPO, pequenos e na mesma fileira dos outros (não tomam espaço do kanban); clicar abre o detalhe
   var temMes = !!(m && typeof m.emCadencia === 'number'); var nm = temMes ? nomeMes(m) : '';
@@ -4184,7 +4200,7 @@ S.ag = { itens: [], total: 0, responsaveis: [], ocultos: {}, timer: null, aberto
 // 17/11 (Robert #2896): quem acabou de ser atribuído fica escondido por ~90 s MESMO que a próxima leitura (cache/KV atrasado) ainda o traga; o ocultos NÃO zera a cada carga (era o que fazia o lead voltar)
 function agOc(id) { var v = S.ag.ocultos[id]; return !!v && (v === true || v > Date.now()); }
 function agPoda() { Object.keys(S.ag.ocultos).forEach(function (k) { if (!agOc(k)) delete S.ag.ocultos[k]; }); }
-function rotuloAguard() { var n = S.ag.itens.filter(function (i) { return !agOc(i.dealId); }).length; var escondidosNaLista = S.ag.itens.length - n; var q = S.ag.total != null ? Math.max(0, S.ag.total - escondidosNaLista) : n; $('bAguard').textContent = 'Aguardando representante (' + q + ')'; $('bAguard').classList.toggle('pisca', q > 0); $('bAguard').title = q > 0 ? q + ' lead(s) qualificado(s) esperando você escolher o representante' : 'Leads que você qualificou e ainda esperam representante'; }
+function rotuloAguard() { var n = S.ag.itens.filter(function (i) { return !agOc(i.dealId); }).length; var escondidosNaLista = S.ag.itens.length - n; var q = S.ag.total != null ? Math.max(0, S.ag.total - escondidosNaLista) : n; $('bAguard').textContent = 'Aguardando representante (' + q + ')'; $('bAguard').setAttribute('data-c', 'Aguardando (' + q + ')'); $('bAguard').classList.toggle('pisca', q > 0); $('bAguard').title = q > 0 ? q + ' lead(s) qualificado(s) esperando você escolher o representante' : 'Leads que você qualificou e ainda esperam representante'; }
 async function carregarAguardando(silencioso, fresco) {
   if (!S.token) return true; var meu = ++S.ag.seq; var j; try { j = await api('/aguardando-representante' + (fresco ? '?fresco=1' : '')); } catch (e) { logFalha('l2110 catch', e);  j = { _status: 0 }; }
   if (j._status === 401) { sair('Senha não confere.'); return true; } if (meu !== S.ag.seq) return true;
