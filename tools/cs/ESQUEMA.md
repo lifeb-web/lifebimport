@@ -46,7 +46,7 @@ Gerado por `~/.lifeb/paulo/py/cs_detalhe.py` (so leitura: status_lote1_<data>.js
 ```
 { "schema":"cs-detalhe/2", "atualizado_em":"AAAA-MM-DD HH:MM", "fontes":[...],
   "clientes":[ { "id":"c"+9hex (sha1 do CNPJ; nunca o CNPJ), "nome", "cidade", "uf", "F":"F3", "R":"R1", "seg", "lote", "onda", "ultima":"dd/mm/aaaa", "dias",
-                 "status": na_fila|em_cadencia|qualificado|perdido|com_paulo_estado_nao_lido|pronto_para_subir|ativo_representante|segurado|segurado_inadimplente|com_felipe|fora|dono_outro|erro,
+                 "status": na_fila|em_cadencia|fim_cadencia|congelado|qualificado|perdido|com_paulo_estado_nao_lido|pronto_para_subir|ativo_representante|segurado|segurado_inadimplente|com_felipe|fora|dono_outro|erro,
                  "fonte_estado", "dealId":"digitos ou vazio", "rep":"nome do representante", "rep_k":"slug igual ao cubo", "lista":"nome da lista na Hoje", "rota":"k da rota ou vazio", "na_lista_paulo":bool } ] }
 ```
 Sem CNPJ, telefone, R$ por cliente ou URL (guarda no gerador e no cifrador). Links Agendor/Hoje sao montados no navegador pelo `dealId`.
@@ -62,7 +62,7 @@ Gerado por `cs_detalhe.py` em `~/.lifeb/cs/dados/rotas_publico.json` e copiado p
 { "schema":"cs-rotas/1", "atualizado_em":"AAAA-MM-DD HH:MM",
   "rotas":[ { "k":"rota-07-11-12", "nome":"Rota 07 a 11/12", "periodo":"07/12/2026 a 11/12/2026", "inicio":"2026-12-07", "fim":"2026-12-11",
               "cidades":["Mara Rosa",...], "cidades_k":["mara-rosa",...] (chaves iguais ao cubo), "listas_hoje":["Rota 07 a 11/12 · Mara Rosa a Nova Veneza"],
-              "n_negocios_paulo":int, "por_status":{"na_fila":int,"em_cadencia":int,"qualificado":int,"perdido":int,"outro":int} (soma = n_negocios_paulo),
+              "n_negocios_paulo":int, "por_status":{"na_fila":int,"em_cadencia":int,"fim_cadencia":int,"congelado":int (OPCIONAL: ausente = 0),"qualificado":int,"perdido":int,"outro":int} (soma = n_negocios_paulo),
               "n_ativos_representante":int, "n_conhecidos":int, "nota":"texto curto" } ] }
 ```
 So contagens; a pagina mostra "<3" para 1 ou 2. O filtro "Rota" da pagina aplica `cidades_k` ao cubo (mesmos numeros que marcar as cidades uma a uma).
@@ -95,3 +95,12 @@ Anti-diferenca (01/12 tarde): o R$ da matriz e do retrato do mes = EXATAMENTE a 
 - Matriz = round(total EXATO da celula) pelo passo da celula (100 se algum grupo da celula tem 10+ clientes, senao 500); a SOMA dos grupos do cubo e IGUAL a matriz (arredondamento por difusao de erro, TOL_SOMA = 0,011). O adaptador faz a conta da fonte exata; o teste t_filtros.mjs recomputa do zero (compras_comb + cadastro) e exige igualdade nas 25 celulas.
 - `vazado_conhecido` so existe em historico_publicado.json (vazamento ja consumado em 0f77b787: 2|2, 2|3, 3|2), vale so nas comparacoes historicas e so se o SHA-256 do conteudo de cada versao bate com PINADOS (no codigo). A pagina nova nao tem isencao.
 - Teste de mutacao (t_filtros.mjs 8c): afrouxar TOL_SOMA, abrir a isencao ou desligar PINADO_ATIVO faz o mutante ACEITAR uma adulteracao que o gerador real RECUSA.
+
+## CONGELADO (17/12/2026, pedido do diretor #7135)
+Negocio ABERTO do Paulo congelado nunca conta como "em andamento": vira o estado `congelado` (a etapa que ele tinha antes fica so em `status_antes` no arquivo local `estado_negocios_paulo_<data>.json`).
+Duas fontes, as duas valem (regra unica em `tools/cs/congelado.py`, testada em `tests/t_congelado.py` e `tests/t_congelado.mjs`):
+1. Agendor: `frozen:true` e `freezing:{frozenAt, unfreezeAt, description, reason}` (so leitura na API v3; a tabela D1 do Dash so tem o flag `frozen`, as datas e o motivo vem de 1 GET por negocio congelado, 1 por segundo, retry em 429, cache do dia em `congelados_agendor_<data>.json`).
+2. Botao Congelar da Hoje: chave KV `sdr_hoje_cong_<dealId>` (`ate`, `motivo`, `obs`, `em`). Vale so enquanto `ate` > hoje (Brasilia); data vencida = nao esta congelado. NUNCA usar `sdr_cong_<id>`.
+Camada cifrada (cs-detalhe/3): loja congelada ganha `"cong":{"fonte":"hoje|agendor|ambos","desde":"AAAA-MM-DD","ate":"AAAA-MM-DD ou vazio","motivo":"texto sem CNPJ/telefone/e-mail/URL"}`.
+Sem `ate` = selo "Congelado no Agendor"; com `ate` = "Congelado até dd/mm/aaaa". Publico (so contagens): `rotas[].por_status.congelado`, `segmentos[seg].congelado` (cs-status/1) e `congelado` no cs-trabalho/1. Todos OPCIONAIS: dado antigo (sem a chave) vale 0.
+Os scripts de dados (`~/.lifeb/paulo/py/*.congelados-17dez`) so podem entrar DEPOIS que este codigo estiver no gh-pages (o gerador antigo recusa a chave nova em `por_status`).

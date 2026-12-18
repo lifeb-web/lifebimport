@@ -32,7 +32,8 @@ for nome in ("rotas.json", "status_agendor.json", "trabalho.json"):
 sa = json.load(open(D + "status_agendor.json", encoding="utf-8")); n += 1
 if set(sa) - {"schema", "atualizado_em", "segmentos", "desde"} or any(not isinstance(v, (int, dict)) for s in sa["segmentos"].values() for v in s.values()): print("FALHOU: status_agendor.json com campo inesperado"); f += 1
 tw = json.load(open(D + "trabalho.json", encoding="utf-8")); n += 1
-if set(tw) != {"schema", "fonte_agendor", "total", "na_fila", "em_cadencia", "passou", "comprou", "perdido", "fora"}: print("FALHOU: trabalho.json com campo inesperado"); f += 1
+# 17/12: fim_cadencia (09/12) e congelado (17/12) sao opcionais
+if not ({"schema", "fonte_agendor", "total", "na_fila", "em_cadencia", "passou", "comprou", "perdido", "fora"} <= set(tw) <= {"schema", "fonte_agendor", "total", "na_fila", "em_cadencia", "fim_cadencia", "congelado", "passou", "comprou", "perdido", "fora"}): print("FALHOU: trabalho.json com campo inesperado"); f += 1
 b = []; [ruim(tw.get(k), "trabalho." + k, b) for k in ("na_fila", "em_cadencia", "passou", "comprou", "perdido", "fora")]; n += 1
 if b: print("FALHOU: trabalho.json com contagem nao exata:", b); f += 1
 print(f"t_publico_arquivos: {n - f} ok, {f} falhas")

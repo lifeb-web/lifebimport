@@ -45,11 +45,12 @@ def converter(status, planos, rfm, hoje):
             raise SystemExit(f'ERRO: {c["desconhecido"]} negocio(s) "desconhecido" em {nome}: ler de novo o Agendor antes de publicar')
         # 'qualificado' (04/12/2026): Ganho no Agendor = o Paulo qualificou e PASSOU ao representante; NAO e venda (regra do Robert: ganho no GS = qualificacao).
         # 'reativou' continua reservado ao pedido novo medido no ERP depois do contato.
-        out[seg] = {'na_fila': c.get('na_fila', 0) + c.get('fora_do_paulo_ainda', 0), 'em_cadencia': c.get('em_cadencia', 0), 'fim_cadencia': c.get('fim_cadencia', 0),   # 09/12 (Robert #5254): Fim da cadência separado
+        out[seg] = {'na_fila': c.get('na_fila', 0) + c.get('fora_do_paulo_ainda', 0), 'em_cadencia': c.get('em_cadencia', 0), 'fim_cadencia': c.get('fim_cadencia', 0), 'congelado': c.get('congelado', 0),   # 17/12 (diretor #7135): congelado (Agendor ou botao da Hoje) nunca e em andamento; status velho sem a chave = 0
+                    # 09/12 (Robert #5254): Fim da cadência separado
                     'respondeu': c.get('respondeu', 0), 'qualificado': c.get('qualificado', 0), 'perdido': c.get('perdido', 0),
                     'reativou': {'n': c.get('reativou', 0), 'valor': round(valor.get((seg, 'reativou'), 0), 2)},
                     'voltou_sozinho': {'n': c.get('voltou_sozinho', 0), 'valor': round(valor.get((seg, 'voltou_sozinho'), 0), 2)}}
-        soma = sum(out[seg][k] for k in ('na_fila', 'em_cadencia', 'fim_cadencia', 'respondeu', 'qualificado', 'perdido')) + out[seg]['reativou']['n'] + out[seg]['voltou_sozinho']['n']
+        soma = sum(out[seg][k] for k in ('na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'respondeu', 'qualificado', 'perdido')) + out[seg]['reativou']['n'] + out[seg]['voltou_sozinho']['n']
         if seg in n_lista and soma != n_lista[seg]:
             raise SystemExit(f'ERRO: {nome}: etapas somam {soma} mas a lista tem {n_lista[seg]} (negocios sem deal? conferir linhas_da_lista_sem_negocio)')
     return {'schema': 'cs-status/1', 'atualizado_em': str(status.get('gerado_em', hoje))[:10], 'segmentos': out}

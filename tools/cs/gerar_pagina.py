@@ -18,7 +18,7 @@ import argparse, glob, json, os, re, sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SEGS = ['campeoes', 'leais', 'potenciais', 'novos', 'promissores', 'atencao', 'dormir', 'risco', 'naoperder',
         'hibernando', 'perdidos']
-ETAPAS_N = ['na_fila', 'em_cadencia', 'fim_cadencia', 'respondeu', 'qualificado', 'perdido']   # 09/12 (Robert #5254): fim_cadencia = 'Tentativas acabaram' (etapa Fim da cadência), separado de em_cadencia
+ETAPAS_N = ['na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'respondeu', 'qualificado', 'perdido']   # 09/12 (Robert #5254): fim_cadencia = 'Tentativas acabaram' (etapa Fim da cadência), separado de em_cadencia
 ETAPAS_N_ANTIGAS = ['na_fila', 'em_cadencia', 'respondeu', 'qualificado', 'perdido']   # qualificado (04/12): Ganho = passou ao representante, nao venda
 ETAPAS_V = ['reativou', 'voltou_sozinho']
 DATA_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -244,6 +244,8 @@ def valida_status(d, rfm):
             raise Erro(f'{o}: segmento fora das ondas')
         if isinstance(e, dict) and 'fim_cadencia' not in e:
             e['fim_cadencia'] = 0   # 09/12: status no formato antigo (antes de 'Tentativas acabaram') continua valido; conta 0 nessa etapa
+        if isinstance(e, dict) and 'congelado' not in e:
+            e['congelado'] = 0   # 17/12 (diretor #7135): status gerado antes de existir 'Congelado' continua valido; conta 0 nessa etapa
         so_chaves(e, ETAPAS_N + ETAPAS_V, o, ETAPAS_N + ETAPAS_V)
         total = 0
         for k in ETAPAS_N:
@@ -435,7 +437,7 @@ def valida_rotas(d):
         for k in ('n_negocios_paulo', 'n_ativos_representante', 'n_conhecidos'):
             if k in r:
                 cont(r[k], f'{o}.{k}')
-        so_chaves(r['por_status'], ['na_fila', 'em_cadencia', 'fim_cadencia', 'qualificado', 'perdido', 'outro'], f'{o}.por_status')
+        so_chaves(r['por_status'], ['na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'qualificado', 'perdido', 'outro'], f'{o}.por_status')   # 17/12: congelado opcional (rotas.json antigo sem a chave continua valido)
         for k, v in r['por_status'].items():
             cont(v, f'{o}.por_status.{k}')
         if all(isinstance(x, int) for x in [*r['por_status'].values(), r['n_negocios_paulo']]) and sum(r['por_status'].values()) != r['n_negocios_paulo']:
@@ -528,7 +530,7 @@ def funil_trabalho(claro):
     d = json.load(open(claro, encoding='utf-8'))
     deals = [c for c in d['clientes'] if c.get('dealId')]
     fila = ('na_fila', 'com_paulo_estado_nao_lido', 'pronto_para_subir')
-    c = {'na_fila': 0, 'em_cadencia': 0, 'fim_cadencia': 0, 'passou': 0, 'comprou': 0, 'perdido': 0, 'fora': 0}
+    c = {'na_fila': 0, 'em_cadencia': 0, 'fim_cadencia': 0, 'congelado': 0, 'passou': 0, 'comprou': 0, 'perdido': 0, 'fora': 0}
     for x in deals:
         st = x.get('status')
         if x.get('comprou'): c['comprou'] += 1
@@ -536,6 +538,7 @@ def funil_trabalho(claro):
         elif st == 'perdido': c['perdido'] += 1
         elif st == 'em_cadencia': c['em_cadencia'] += 1
         elif st == 'fim_cadencia': c['fim_cadencia'] += 1
+        elif st == 'congelado': c['congelado'] += 1   # 17/12 (diretor #7135): congelado (Agendor ou botao da Hoje) NUNCA conta como em andamento
         elif st in fila: c['na_fila'] += 1
         else: c['fora'] += 1
     m = lambda v: v
@@ -614,7 +617,7 @@ def main():
         elif a.trabalho:
             trabalho = json.load(open(a.trabalho, encoding='utf-8'))
         if trabalho is not None:
-            so_chaves(trabalho, ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'passou', 'comprou', 'perdido', 'fora'], 'trabalho', ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'passou', 'comprou', 'perdido', 'fora'])
+            so_chaves(trabalho, ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'passou', 'comprou', 'perdido', 'fora'], 'trabalho', ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'passou', 'comprou', 'perdido', 'fora'])   # congelado opcional (trabalho.json antigo no repo)
             if trabalho['schema'] != 'cs-trabalho/1' or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', trabalho['fonte_agendor']):
                 raise Erro('trabalho: schema cs-trabalho/1 e fonte_agendor AAAA-MM-DD HH:MM')
     except Erro as e:
