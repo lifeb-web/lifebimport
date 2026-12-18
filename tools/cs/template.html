@@ -287,7 +287,6 @@ table.inad-tb{width:100%;border-collapse:collapse;font-size:15px}
 .sit{display:inline-block;border-radius:999px;padding:1px 9px;font-size:13px;font-weight:800;border:1px solid var(--border);background:var(--soft)}
 .sit.inadimplente,.sit.novo{background:var(--bad-bg);color:var(--bad-tx);border-color:var(--bad)}
 .sit.regularizou{background:var(--ok-bg);color:var(--ok-tx)}
-.sit.a_conferir{background:var(--conf-bg);color:var(--conf-tx)}
 .grp-h{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:16px 0 4px}.grp-h h3{margin:0;font-size:16px}.grp-h span{color:var(--muted);font-size:14px}
 @media (max-width:640px){.inad-tb .hide-m{display:none}}
 .gv-faixa{border-radius:10px;padding:6px 10px;margin-top:6px;font-size:14px;font-weight:700;border:1.5px solid var(--border)}
@@ -459,7 +458,7 @@ html{scroll-padding-top:120px}
 @media (min-width:1400px){.fl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:1680px){.quads{grid-template-columns:repeat(6,minmax(0,1fr))}}
 abbr[title]{text-decoration:none;cursor:help}
-/* selos: vermelho = so inadimplente/perda; verde = venda e passou ao representante; azul = em andamento; ambar = a conferir/segurado; cinza = neutro */
+/* selos: vermelho = so inadimplente/perda; verde = venda e passou ao representante; azul = em andamento; ambar = segurado; cinza = neutro */
 .gv-st[data-st="qualificado"]{background:var(--ok-bg);color:var(--ok-tx);border-color:var(--ok-tx)}
 .gv-st[data-st="segurado"]{background:var(--conf-bg);color:var(--conf-tx)}
 .gv-st[data-st="segurado_inadimplente"]{background:var(--bad-bg);color:var(--bad-tx);border-color:var(--bad)}
@@ -1009,7 +1008,7 @@ function htmlOndas(){
 // ---------- INADIMPLENTES (06/12/2026) ----------
 function brl2(v){return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function dmyIso(iso){return iso?dmy(iso):'';}
-var SIT_ROT={inadimplente:'Inadimplente',novo:'Novo',regularizou:'Regularizou',a_conferir:'A conferir'};
+var SIT_ROT={inadimplente:'Inadimplente',novo:'Novo',regularizou:'Regularizou'};
 function diasTxt(i){return i.dias_atraso==null?'':(i.dias_atraso<=30?'atraso recente ('+nf.format(i.dias_atraso)+(i.dias_atraso===1?' dia)':' dias)'):nf.format(i.dias_atraso)+' dias de atraso');}
 function sitRot(x){var i=x.inad;return i.situacao==='novo'?'Novo em '+i.data_fonte:(SIT_ROT[i.situacao]||i.situacao);}
 function nInad(chave){   // contagem pública OU da camada cifrada: têm de ser iguais
@@ -1034,7 +1033,7 @@ function htmlInad(){
    '<div class="expl"><div class="faz"><h3>O que o Paulo faz</h3><ul><li>Não oferece pedido novo.</li><li>Orienta a loja a regularizar com o financeiro.</li><li>Registra o contato no Agendor.</li></ul></div><div class="nfaz" style="margin-top:10px"><h3>O que o Paulo não faz</h3><ul><li>Não cobra valores nem negocia a dívida.</li><li>Não promete liberação de pedido ou de crédito.</li></ul></div></div></div>'+
    '<h3 class="sec">O que mudou entre '+d24+' e '+dPl+'</h3><div class="mud" id="cs-inad-mud">'+
    '<div class="bd"><small>Inadimplentes em '+dPl+'</small><b data-k="total">'+nf.format(tot)+'</b></div><div><small>Já estavam em '+d24+'</small><b data-k="inadimplente">'+nf.format(nInad('inadimplente'))+'</b></div><div><small>Novos em '+dPl+'</small><b data-k="novo">'+nf.format(nInad('novo'))+'</b></div><div><small>Regularizaram desde '+d24+'</small><b data-k="regularizou">'+nf.format(nInad('regularizou'))+'</b></div></div>'+
-   '<p class="nota" id="cs-inad-nota">Só vale a planilha do financeiro de '+dPl+': avisos de fontes mais antigas (boletos, bloqueios, registros) não contam como inadimplência e não seguram a loja. '+
+   '<p class="nota" id="cs-inad-nota">Só vale a planilha do financeiro de '+dPl+'. '+
    'Na planilha de '+dPl+' há '+nf.format(INAD.clientes_na_planilha)+' clientes com título em atraso; <b id="cs-inad-fora">'+nf.format(INAD.fora_lista_paulo)+'</b> deles não estão entre as lojas acompanhadas pelo Paulo (carteira dos representantes e outras).</p>';
   if(!DET){
     h+='<h3 class="sec">Onde estão</h3>'+((INAD.por_rota||INAD.por_cidade)?'<p class="sub">Sem a senha aparecem só números: contagens exatas por rota e cidade. Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>':'<p class="sub" id="cs-inad-pub-nulo">Detalhe por rota, cidade e célula da matriz: com a senha (com poucas lojas, mostrar a quebra identificaria alguém). Os totais gerais desta seção (inadimplentes, novos, regularizaram) são exatos. Os nomes das lojas ficam depois de Entrar.</p>')+
@@ -1104,7 +1103,6 @@ function ddmm(iso){return iso?iso.slice(8,10)+'/'+iso.slice(5,7):'';}
 function hojeBR(){var d=new Date();function z(n){return (n<10?'0':'')+n;}return z(d.getDate())+'/'+z(d.getMonth()+1)+'/'+d.getFullYear();}
 function situacaoTxt(x){
   if(isInad(x))return 'inadimplente';
-  if(x.inad&&x.inad.situacao==='a_conferir')return 'a conferir: atraso em '+x.inad.data_fonte.slice(0,5)+' ('+x.inad.fonte.replace(/ \d{2}\/\d{2}$/,'')+')';
   if(x.vendeu)return 'comprou: '+brl2(x.vendeu.valor)+' em '+x.vendeu.data+' ('+fechouTxt(x)+')';
   if(x.comprou)return 'comprou';
   if(x.status==='em_cadencia')return 'em cadência';
