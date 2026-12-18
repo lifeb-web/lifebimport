@@ -294,4 +294,6 @@ if (d.getElementById('cs-fn-total')) {
     t('com senha o cartao da rota mostra o numero exato (' + nRota + ' vendeu na rota ' + V[0].rota + '; 15/12: antes o teste fixava "1", e a rota passou a ter mais vendas)', new RegExp('\\b' + nRota + (nRota === 1 ? ' vendeu\\b' : ' venderam\\b')).test(tx), tx); }
   t('publico 07/12: R$ das vendas oculto com menos de 3 lojas (so R$; a contagem e exata)', V.length >= 3 || /oculto|R\$ 0/.test(rp));
 }
+{ const domR = abrir(); const wR = domR.window; await wR.CS.destravar(senha); wR.CS.abrirGaveta({ t: 'Todas' }); await new Promise(r => setTimeout(r, 80)); const gv = wR.document.getElementById('cs-gv-lista').textContent;
+  t('17/12 (regra do diretor): nenhuma ficha da gaveta cita boleto, 24/11, "a conferir" ou OMIE ligado a atraso', !/boleto|24\/11|a conferir/i.test(gv) && !/omie[^.]{0,60}(atraso|vencid|inadimpl)/i.test(gv) && CLARO.clientes.every(c => !(c.inad && c.inad.situacao === 'a_conferir'))); }
 console.log(`t_gaveta: ${ok} ok, ${bad} falhas`); process.exit(bad ? 1 : 0);

@@ -284,4 +284,5 @@ const alterados = [...git(['diff', '--name-only', base, 'HEAD']).split('\n'), ..
 const fora = alterados.filter(p => !(p.startsWith('dash/cs/') || p.startsWith('tools/cs/')));
 t('diff fora de dash/cs/ e tools/cs/ vazio', fora.length === 0, fora.join(','));
 t('dash/geral intacto', git(['diff', '--stat', base, '--', 'dash/geral']).trim() === '' && git(['status', '--porcelain', '--', 'dash/geral']).trim() === '');
+t('17/12 (regra do diretor): a pagina inteira nao cita 24/11, tabela consolidada, boleto nem OMIE ligado a inadimplencia', !/24\/11\/2026|tabela consolidada|boleto/i.test(HTML) && !/omie[^.<]{0,80}(inadimpl|atraso|vencid)|(inadimpl|atraso|vencid)[^.<]{0,80}omie/i.test(vis));
 console.log(`\n${ok} ok, ${bad} falhas`); process.exit(bad ? 1 : 0);
