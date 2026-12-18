@@ -160,6 +160,34 @@ t('x.rota da camada = rota calculada pelas cidades do arquivo de rotas', CLARO.c
     t('17/12: loja que so esta na tabela 24/11 (e nao na planilha mais nova) NAO e inadimplente, nem aparece', so24.size > 0 && lojas24.filter(x => !x.inad).every(x => !ativas.includes(x) && x.status !== 'segurado_inadimplente' && !linhasAtivas.some(tr => tr.dataset.id === x.id)) && lojas24.filter(x => x.inad).every(x => /planilha do financeiro de/.test(x.inad.fonte)));
     t('17/12: nada na camada, na tela ou no gerador aponta para 24/11 ou para a tabela consolidada', !JSON.stringify(CLARO.clientes.map(x => x.inad)).includes('24/11') && !/24\/11|tabela consolidada/i.test(d.getElementById('cs-inad').textContent) && !/tabela_inadimplentes_por_cnpj|Inadimplencia-01dez/.test(fs.readFileSync(process.env.HOME + '/.lifeb/paulo/py/cs_detalhe.py', 'utf8').replace(/\x22{3}[\s\S]*?\x22{3}/, '')));
     t('17/12: regularizaram = lojas que estavam na planilha anterior e sairam (contagem publica = camada); sem planilha anterior nao ha comparacao', INAD.regularizaram === cont('regularizou') && (INAD.tabela_anterior_data ? !!d.querySelector('#cs-inad-mud') : !d.querySelector('#cs-inad-mud'))); }
+  // ---- 17/12 (auditor NO-GO): comparacao por CODIGO Winthor; socio em comum; pagina = inadimplencia_check ----
+  { const nm = n => CLARO.clientes.find(x => x.nome === n);
+    const quatro = ['Farmed Drogaria', 'Super Leve', 'Beauty Salon', 'Supermercado e Lanchonete Rei do Lago'].map(nm);
+    const py = (cod, args = []) => spawnSync('python3', ['-I', '-c', cod, ...args], { encoding: 'utf8', timeout: 180000 });
+    const prog = `
+import importlib.util, json, os, sys
+H=os.path.expanduser('~'); sp=importlib.util.spec_from_file_location('cs',H+'/.lifeb/paulo/py/cs_detalhe.py'); cs=importlib.util.module_from_spec(sp); sp.loader.exec_module(cs)
+arq=cs.achar_planilha(); ant=cs.achar_planilha_anterior(arq); _,_,pl=cs.ler_planilha(arq); _,_,pa=cs.ler_planilha(ant)
+cod2c,_=cs.cod_para_cnpj()
+print(json.dumps({'novos_por_codigo': sorted(c for c in pl if c not in pa), 'sem_cnpj_no_cadastro': sorted(c for c in pl if not cod2c.get(c)), 'cods_quatro': [c for c in (45604,45414,45902,45627)], 'ant_tem': [c for c in (45604,45414,45902,45627) if c in pa], 'nova_tem': [c for c in (45604,45414,45902,45627) if c in pl]}))`;
+    const o = JSON.parse(py(prog).stdout || '{}');
+    t('17/12: os 4 sem CNPJ no cadastro (Farmed, Super Leve, Beauty Salon, Rei do Lago; codigos 45604/45414/45902/45627) estao nas DUAS planilhas pelo CODIGO e a pagina diz "ja estavam" (inadimplente), nunca "novo"', quatro.every(Boolean) && o.ant_tem && o.ant_tem.length === 4 && o.nova_tem.length === 4 && quatro.every(x => x.inad && x.inad.situacao === 'inadimplente'), JSON.stringify([o, quatro.map(x => x && x.inad && x.inad.situacao)]));
+    t('17/12: a classificacao novo/ja estava bate com a comparacao POR CODIGO entre as duas planilhas (novo so se TODOS os codigos da loja sao inéditos)', (o.novos_por_codigo || []).every(c => !o.cods_quatro.includes(c)) && quatro.every(x => x && x.inad.situacao !== 'novo') && INAD.novos === cont('novo'));
+    const jk = CLARO.clientes.find(x => x.cnpj === '27.559.282/0001-18');
+    t('17/12: socio em comum: Farmacia JK 27.559.282/0001-18 aparece inadimplente pelo socio da Farmacia JK 01.028.448/0001-86', !!jk && jk.inad && jk.inad.por_socio === true && ['inadimplente', 'novo'].includes(jk.inad.situacao) && ativas.includes(jk));
+    const cnpjs = JSON.stringify(CLARO.clientes.filter(x => String(x.cnpj).length === 18).map(x => ({ cnpj: x.cnpj, nome: x.nome, cidade: x.cidade })));
+    const chk = py(`
+import importlib.util, json, os, sys
+H=os.path.expanduser('~'); sp=importlib.util.spec_from_file_location('c',H+'/.lifeb/paulo/py/inadimplencia_check.py'); c=importlib.util.module_from_spec(sp); sp.loader.exec_module(c)
+r=c.veredito_por_cnpj(json.loads(sys.argv[1])); print(json.dumps({'parcial': r.parcial, 'inad': sorted(r)}))`, [cnpjs]);
+    const falha = spawnSync('python3', ['-I', '-c', `
+import importlib.util, json, os, sys
+H=os.path.expanduser('~'); sp=importlib.util.spec_from_file_location('c',H+'/.lifeb/paulo/py/inadimplencia_check.py'); c=importlib.util.module_from_spec(sp); sp.loader.exec_module(c)
+r=c.veredito_por_cnpj(['00000000000191']); print(json.dumps({'parcial': r.parcial, 'motivo': r.motivo}))`], { encoding: 'utf8', timeout: 180000, env: { ...process.env, INAD_CHECK_FORCAR_FALHA_SOCIOS: '1' } });
+    const fj = JSON.parse(falha.stdout || '{}');
+    t('17/12: base de socios falhou => resultado do check vem PARCIAL com motivo (nunca "limpo" calado), inclusive como modulo', fj.parcial === true && /sócio indisponível/.test(fj.motivo || ''), falha.stdout + falha.stderr);
+    const rc = JSON.parse(chk.stdout || '{"inad":[]}'); const paginaSet = ativas.map(x => String(x.cnpj).replace(/\D/g, '')).sort();
+    t('17/12: inadimplencia_check da o MESMO resultado da pagina (mesmas lojas inadimplentes; uma regra so)', rc.parcial === false && JSON.stringify(rc.inad) === JSON.stringify(paginaSet), JSON.stringify([rc.inad, paginaSet, (chk.stderr || '').slice(-200)])); }
   t('regularizou fica em bloco proprio (quando houver)', cont('regularizou') === 0 ? !d.querySelector('#cs-inad .grp[data-grupo="regularizou"]') : +d.querySelector('#cs-inad .grp[data-grupo="regularizou"]').dataset.n === cont('regularizou'));
   const mud = k => +d.querySelector('#cs-inad-mud [data-k="' + k + '"]').textContent.replace(/\D/g, '');
   t('o que mudou, com senha, vem da camada e bate com o publico', mud('total') === INAD.total && mud('inadimplente') === INAD.inadimplentes && mud('novo') === INAD.novos && mud('regularizou') === INAD.regularizaram);
