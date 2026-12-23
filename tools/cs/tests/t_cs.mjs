@@ -127,7 +127,8 @@ if (DATA.status !== null) {
   CL.filter(c => c.dealId).forEach(c => { const st = c.status; if (c.comprou) bruto.comprou++; else if (st === 'qualificado') bruto.passou++; else if (st === 'perdido') bruto.perdido++; else if (st === 'em_cadencia') bruto.em_cadencia++; else if (st === 'fim_cadencia') bruto.fim_cadencia++; else if (st === 'congelado') bruto.congelado++; else if (FILA.includes(st)) bruto.na_fila++; else bruto.fora++; });
   const pequeno = ETK6.some(k => bruto[k] === 1 || bruto[k] === 2);
   // 09/12/2026 (Robert #5254, prova: 35 negócios em 'Fim da cadência' contados como 'em cadência'): a etapa REAL manda. Nenhum cliente com status em_cadencia pode estar em Fim da cadência.
-  t('09/12: classificação pela etapa real: há clientes em "Tentativas acabaram" e o funil mostra a etapa', bruto.fim_cadencia > 0 && Number.isInteger(TR.fim_cadencia) && TR.fim_cadencia === bruto.fim_cadencia, { bruto: bruto.fim_cadencia, pub: TR.fim_cadencia });
+  // 23/12/2026: a afirmacao NAO depende mais do dado do dia (antes exigia fim_cadencia > 0 e travou a publicacao quando o Agendor passou a ter zero lojas nessa etapa). Vale 0, 1, 2...: publicado inteiro e IGUAL ao bruto. A prova "com lojas nessa etapa o funil mostra" esta na fixture mais abaixo.
+  t('09/12: classificação pela etapa real: o número publicado de "Tentativas acabaram" é inteiro e igual ao bruto (inclusive 0)', Number.isInteger(TR.fim_cadencia) && TR.fim_cadencia === bruto.fim_cadencia, { bruto: bruto.fim_cadencia, pub: TR.fim_cadencia });
   t('funil do trabalho 07/12: contagem EXATA por etapa, inclusive 1 e 2, nunca null nem "<3" = recontagem independente pela camada por loja (bruto: ' + JSON.stringify(bruto) + ')', ETK6.every(k => Number.isInteger(TR[k]) && TR[k] === bruto[k]));
   const ver = (v, esperado) => oculto ? v === null : v === esperado;
   // 15/12/2026: com as vendas até 15/12, lojas que o Paulo PASSOU já COMPRARAM (Drogaria Padrão, Hiper Popular, Droga Silva, Drogaria Ribeiro). Regra do funil (07/12): cada loja numa etapa só, comprou > passou.
@@ -160,6 +161,9 @@ if (DATA.status !== null) {
   const mut = (qtd, st) => { let n = 0; return sd.clientes.map(c => { if (c.dealId && c.status === st && !c.comprou && n < qtd) { n++; return c; } if (c.dealId && c.status === st && !c.comprou) return { ...c, status: 'em_cadencia' }; return c; }); };
   const T2 = geraT(mut(2, 'qualificado'));
   t('funil do trabalho 07/12: com passou = 2 o gerador publica 2 exato (e todas as outras etapas tambem exatas, soma = total)', !!T2 && T2.passou === 2 && cel.every(k => Number.isInteger(T2[k])) && cel.reduce((a, k) => a + T2[k], 0) === T2.total && T2.total === comDeal.length);
+  // 23/12/2026: fixture para "Tentativas acabaram": 2 lojas com negocio (da fila) viram fim_cadencia; o gerador publica EXATAMENTE +2 nessa etapa e -2 na origem, total igual (independe do dado do dia)
+  { const base = geraT(sd.clientes); let m = 0; const fx = sd.clientes.map(c => { if (c.dealId && c.status === 'na_fila' && !c.comprou && m < 2) { m++; return { ...c, status: 'fim_cadencia' }; } return c; }); const TF = geraT(fx);
+    t('09/12 fixture: com lojas em "Tentativas acabaram" o gerador publica o numero exato nessa etapa', m === 2 && !!base && !!TF && TF.fim_cadencia === base.fim_cadencia + 2 && TF.na_fila === base.na_fila - 2 && TF.total === base.total, JSON.stringify({ m, base: base && base.fim_cadencia, TF: TF && TF.fim_cadencia })); }
   const T1 = geraT(mut(1, 'qualificado'));
   t('funil do trabalho 07/12: com passou = 1 o gerador publica 1 exato', !!T1 && T1.passou === 1 && cel.every(k => Number.isInteger(T1[k])));
 }
