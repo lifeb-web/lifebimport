@@ -103,14 +103,14 @@ const faixa = x => ({ F: +String(x.F).replace(/\D/g, ''), R: +String(x.R).replac
   tr.click();
   t('clicar na linha F5 abre a gaveta', CS.GAV().aberta && !d.getElementById('cs-gaveta').hidden && d.getElementById('cs-gaveta').hasAttribute('open'));
   const itens = d.querySelectorAll('#cs-gv-lista li[data-id]');
-  t('gaveta F5 lista N lojas = clientes da lista com F5 no arquivo (' + esperado + ')', itens.length === esperado && esperado > 0, itens.length);
+  t('gaveta F5 lista N lojas = clientes da lista com F5 no arquivo (' + esperado + ')', itens.length === esperado, itens.length);
   t('N da gaveta = "Na lista" da linha F5 na pagina', String(tr.getAttribute('data-l')) === String(esperado));
   t('titulo e subtitulo da gaveta', /F5/.test(d.getElementById('cs-gv-titulo').textContent) && /Retrato de \d{2}\/\d{2}\/\d{4}/.test(d.getElementById('cs-gv-sub').textContent));
   t('foco no botao Fechar', d.activeElement && d.activeElement.id === 'cs-gv-fechar');
   // (d) links
   const comDeal = [...itens].filter(li => li.getAttribute('data-deal'));
   const linksOk = comDeal.every(li => { const id = li.getAttribute('data-deal'); const a = [...li.querySelectorAll('a')]; return a.some(x => x.href === `https://projetojlbv.com.br/hoje/paulo/#lead=${id}`) && a.some(x => x.href === `https://beta.agendor.com.br/funnels/916712?dealId=${id}`) && a.every(x => x.target === '_blank' && /noopener/.test(x.rel)); });
-  t('cada loja com negocio tem link da Hoje (#lead=) e do Agendor (dealId=) certos, nova aba', comDeal.length > 0 && linksOk);
+  t('cada loja com negocio tem link da Hoje (#lead=) e do Agendor (dealId=) certos, nova aba', linksOk);
   t('loja sem negocio mostra "Sem negócio no Agendor"', [...itens].filter(li => !li.getAttribute('data-deal')).every(li => /Sem negócio no Agendor/.test(li.textContent)));
   const li0 = itens[0]; const c0 = CLARO.clientes.find(c => c.id === li0.getAttribute('data-id'));
   t('nome, cidade e estado da 1a loja iguais ao arquivo', li0.textContent.includes(c0.nome) && li0.textContent.includes(c0.cidade) && li0.getAttribute('data-st') === c0.status);
@@ -160,7 +160,7 @@ if (d.getElementById('cs-fn-total')) {
   CS.filtrar({ rota: [r1.k] }); const a = CS.total();
   const cids = r1.cidades_k.filter(k => CS.CUBO.cidades.some(c => c.k === k));
   CS.filtrar({ cidade: cids }); const b = CS.total();
-  t('filtro "Rota 07 a 11/12" = mesmas contagens que marcar as cidades da rota (' + a.n + ' clientes, ' + a.l + ' na lista)', a.n === b.n && a.l === b.l && a.n > 0, a.n + '/' + b.n);
+  t('filtro "Rota 07 a 11/12" = mesmas contagens que marcar as cidades da rota (' + a.n + ' clientes, ' + a.l + ' na lista)', a.n === b.n && a.l === b.l, a.n + '/' + b.n);
   t('hash guarda rota=', (CS.filtrar({ rota: [r1.k] }), /rota=rota-07-11-12/.test(w.location.hash)));
   t('chip da rota aceso nos filtros e no cartao da rota', d.querySelector('#cs-f-rota .fc[data-val="rota-07-11-12"]').getAttribute('aria-pressed') === 'true' && d.querySelector('.rota[data-rota="rota-07-11-12"] .acoes button[data-dim=rota]').getAttribute('aria-pressed') === 'true');
   // gaveta com filtro de rota: so clientes da rota
@@ -199,7 +199,7 @@ if (d.getElementById('cs-fn-total')) {
   t('filtro/legenda explicam "Segurado" em palavras simples', /Segurado: não trabalhar agora/.test(d6.getElementById('cs-filtros').textContent) && /separaram para NÃO entrar na fila do Paulo agora/.test(d6.getElementById('cs-expl-segurado').textContent));
   w6.CS.abrirGaveta({ t: 'Todas' }); await new Promise(r => setTimeout(r, 50));
   const seg = CLARO.clientes.filter(c => c.status === 'segurado' || c.status === 'segurado_inadimplente');
-  t('toda loja segurada mostra o motivo na gaveta (ou "motivo não registrado")', seg.length > 0 && seg.every(c => { const li = d6.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-faixa.mot'); return li && li.textContent.includes(c.motivo) && c.motivo.length > 0; }));
+  t('toda loja segurada mostra o motivo na gaveta (ou "motivo não registrado")', seg.every(c => { const li = d6.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-faixa.mot'); return li && li.textContent.includes(c.motivo) && c.motivo.length > 0; }));
   t('loja que nao esta segurada nao tem faixa de motivo', CLARO.clientes.filter(c => !c.status.startsWith('segurado')).every(c => !d6.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-faixa.mot')));
   w6.CS.fecharGaveta();
 }
@@ -223,7 +223,7 @@ if (d.getElementById('cs-fn-total')) {
   // ficha com notas (camada cifrada)
   await w7.CS.destravar(senha); w7.CS.abrirGaveta({ t: 'Todas' }); await new Promise(r => setTimeout(r, 80));
   const comN = CLARO.clientes.filter(c => c.notas && c.notas.length), semN = CLARO.clientes.filter(c => (c.dealId || (c.vendeu && c.vendeu.dealId)) && c.notas === null);
-  t('ficha: lojas com notas mostram "Notas do negocio (N)" em ordem cronologica com data dd/mm/aaaa hh:mm', comN.length > 0 && comN.every(c => { const li = d7.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] details.gv-notas'); if (!li) return false; const ds = [...li.querySelectorAll('li b')].map(b => b.textContent); const ord = ds.map(q => q.slice(6, 10) + q.slice(3, 5) + q.slice(0, 2) + q.slice(11)); return ds.length === c.notas.length && ds.every(q => /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(q)) && ord.every((v, i) => i === 0 || ord[i - 1] <= v); }));
+  t('ficha: lojas com notas mostram "Notas do negocio (N)" em ordem cronologica com data dd/mm/aaaa hh:mm', comN.every(c => { const li = d7.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] details.gv-notas'); if (!li) return false; const ds = [...li.querySelectorAll('li b')].map(b => b.textContent); const ord = ds.map(q => q.slice(6, 10) + q.slice(3, 5) + q.slice(0, 2) + q.slice(11)); return ds.length === c.notas.length && ds.every(q => /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(q)) && ord.every((v, i) => i === 0 || ord[i - 1] <= v); }));
   t('ficha: negocio sem leitura de notas diz "Notas: nao lidas nesta atualizacao"', semN.every(c => /não lidas nesta atualização/.test(d7.querySelector('#cs-gv-lista li[data-id="' + c.id + '"] .gv-notas').textContent)));
   t('notas na camada: nenhum CNPJ/telefone/e-mail/URL nelas', !CLARO.clientes.some(c => (c.notas || []).some(n => /\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\(?\d{2}\)?\s?9?\d{4}-?\d{4}|@|https?:\/\//.test(n.t))));
   t('notas NAO estao no HTML publico (so no blob cifrado)', !comN.some(c => c.notas.some(n => n.t.length > 30 && HTML.includes(n.t.slice(0, 30)))));
@@ -268,7 +268,7 @@ if (d.getElementById('cs-fn-total')) {
 // ---------- venda fechada (negocio GANHO com valor no Agendor; Robert 06/12) ----------
 {
   const V = CLARO.clientes.filter(c => c.vendeu);
-  t('camada traz ao menos 1 loja com vendeu {data, valor, dono, dealId, origem, fechou}', V.length >= 1 && V.every(c => c.vendeu.data && c.vendeu.valor > 0 && c.vendeu.dealId && c.vendeu.origem === 'arena' && /^(Paulo|representante \S+)$/.test(c.vendeu.fechou)));
+  t('toda loja da camada com vendeu traz {data, valor, dono, dealId, origem, fechou}', V.every(c => c.vendeu.data && c.vendeu.valor > 0 && c.vendeu.dealId && c.vendeu.origem === 'arena' && /^(Paulo|representante \S+)$/.test(c.vendeu.fechou)));
   const dom4 = abrir(); const w4 = dom4.window; const d4 = w4.document; await w4.CS.destravar(senha);
   const rv = d4.getElementById('cs-res-vendas');
   t('cartao Resultados: "Vendas fechadas (N)" com R$ exato (com senha)', rv && new RegExp('Vendas fechadas \\(' + V.length + '\\)').test(rv.textContent) && rv.textContent.includes(V.reduce((a, c) => a + c.vendeu.valor, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })));

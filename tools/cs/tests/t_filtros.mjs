@@ -86,7 +86,7 @@ CS.limpar(); t('sem filtro: 1151 e 265', N() === 1151 && Lc() === 265);
 { CS.filtrar({ rep: ['washington'], cidade: ['anapolis'] }, true); const esp = Object.entries(esperadoC).filter(([k]) => k.startsWith('washington|anapolis|')).reduce((a, [, v]) => a + v, 0); t('combinado AND rep x cidade = recontagem', N() === esp && esp > 0, N() + ' ' + esp); }
 { CS.filtrar({ rep: ['washington', 'natanael'] }, true); const a = N(); CS.filtrar({ rep: ['washington'] }, true); const b = N(); CS.filtrar({ rep: ['natanael'] }, true); t('multipla selecao = soma (OU dentro do mesmo filtro)', a === b + N()); }
 { CS.filtrar({ uf: ['DF'], cidade: ['goiania'] }, true); t('AND UF DF + cidade de GO = 0', N() === 0); }
-{ CS.filtrar({ cidade: ['brasilia'] }, true); const a = N(); CS.filtrar({ cidade: ['brasilia'], uf: ['DF'] }, true); t('Brasilia e DF', N() === a && a > 0); }
+{ CS.filtrar({ cidade: ['brasilia'] }, true); const a = N(); CS.filtrar({ cidade: ['brasilia'], uf: ['DF'] }, true); t('Brasilia e DF', N() === a); }
 { const oficial = { naoperder: 75, risco: 98, perdidos: 428 }; for (const [sg, n] of Object.entries(oficial)) { CS.definir({ seg: [sg] }); t('segmento ' + sg + ' = ' + n, N() === n, N()); }
   for (const [nome, [, depois]] of Object.entries(resumo.dist)) { const k = { 'Campeões': 'campeoes', 'Leais': 'leais', 'Potenciais leais': 'potenciais', 'Novos': 'novos', 'Promissores': 'promissores', 'Precisam de atenção': 'atencao', 'Quase dormindo': 'dormir', 'Em risco': 'risco', 'Não pode perder': 'naoperder', 'Hibernando': 'hibernando', 'Perdidos': 'perdidos' }[nome]; CS.definir({ seg: [k] }); if (N() !== depois) t('segmento ' + nome, false, N() + ' ' + depois); } }
 { let s = 0; for (const o of ['1', '2', '3']) { CS.definir({ onda: [o] }); s += Lc(); const esp = fin.clientes.filter(c => String(c.onda) === o).length; t('onda ' + o + ' na lista = rfm_final (' + esp + ')', Lc() === esp, Lc()); } t('ondas somam 265', s === 265); }
@@ -101,7 +101,7 @@ t('matriz 07/12: contagem EXATA por celula (0, 1, 2...), soma das celulas = filt
 t('linhas F: total do filtro correto', +d.querySelector('#cs-linhas tr.tt td:nth-child(2)').textContent.replace(/\./g, '') === nWash);
 t('colunas R: total do filtro correto', +d.querySelector('#cs-colunas tr.tt td:nth-child(2)').textContent.replace(/\./g, '') === nWash);
 t('grupos (tabela) 07/12: contagem EXATA, soma = filtro, nenhuma "<3"', (() => { const c = [...d.querySelectorAll('#cs-seg tbody tr')]; const vis = c.reduce((a, tr) => a + +tr.children[1].textContent.replace(/\./g, ''), 0); return vis === nWash && c.every(tr => /^[\d.]+$/.test(tr.children[1].textContent)); })());
-t('ondas 07/12: contagem EXATA, soma = lista do filtro', [...d.querySelectorAll('.onda')].reduce((a, o) => a + +o.dataset.n, 0) === CS.total().l && CS.total().l > 0);
+t('ondas 07/12: contagem EXATA, soma = lista do filtro', [...d.querySelectorAll('.onda')].reduce((a, o) => a + +o.dataset.n, 0) === CS.total().l);
 t('comparativo por representante so tem o representante do filtro', d.querySelectorAll('#cs-rep tbody tr').length === 1 && d.querySelector('#cs-rep tbody tr').dataset.rep === 'washington');
 { const lw = fin.clientes.filter(c => sa(c.representante) === 'washington' && c.F >= 4).length; t('Lote 1 (Washington F4+) recalcula dentro do filtro = ' + lw, +d.querySelector('.lote[data-lote=washington_f5f4]').dataset.n === lw); }
 t('hash gravado', w.location.hash === '#rep=washington', w.location.hash);

@@ -529,6 +529,7 @@ def funil_trabalho(claro):
     Segurados e clientes com o SDR ficam em 'fora' (nao sao trabalho do Paulo agora). Saida PUBLICA: so contagens EXATAS (07/12: sem mascara)."""
     d = json.load(open(claro, encoding='utf-8'))
     deals = [c for c in d['clientes'] if c.get('dealId')]
+    if any('do_paulo' in c for c in d['clientes']): deals = [c for c in deals if c.get('do_paulo')]   # 23/12/2026: so negocio cujo dono e o Paulo (D1); dealId de planilha com dono outro fica fora
     fila = ('na_fila', 'com_paulo_estado_nao_lido', 'pronto_para_subir')
     c = {'na_fila': 0, 'em_cadencia': 0, 'fim_cadencia': 0, 'congelado': 0, 'passou': 0, 'comprou': 0, 'perdido': 0, 'fora': 0}
     for x in deals:
@@ -547,7 +548,14 @@ def funil_trabalho(claro):
         mm = re.match(r'estado_negocios_paulo_.*\(gerado (\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})\)', f)
         if mm: fonte = f'{mm.group(1)}-{mm.group(2)}-{mm.group(3)} {mm.group(4)}'
     if not fonte: raise Erro('funil do trabalho: a camada por loja nao traz o horario da leitura do Agendor (estado_negocios_paulo)')
-    return {'schema': 'cs-trabalho/1', 'fonte_agendor': fonte, 'total': len(deals), **{k: m(v) for k, v in c.items()}}
+    out = {'schema': 'cs-trabalho/1', 'fonte_agendor': fonte, 'total': len(deals), **{k: m(v) for k, v in c.items()}}
+    # 23/12/2026 (Robert, opcao A): total de negocios ABERTOS do Paulo no Agendor e contagem por etapa (nome da etapa), igual a tabela D1 da mesma rodada. So aparece quando a camada traz o campo 'aberto'.
+    if any('aberto' in x for x in deals):
+        ab = [x for x in deals if x.get('aberto')]
+        pe = {}
+        for x in ab: pe[str(x.get('etapa') or 'Sem etapa')] = pe.get(str(x.get('etapa') or 'Sem etapa'), 0) + 1
+        out['abertos'] = len(ab); out['por_etapa'] = dict(sorted(pe.items(), key=lambda kv: (-kv[1], kv[0])))
+    return out
 
 
 def rede_final(dados, html, claro):
@@ -583,6 +591,7 @@ def main():
     ap.add_argument('--status')
     ap.add_argument('--snapshots')
     ap.add_argument('--detalhe', help='camada por cliente CIFRADA (cs-detalhe-enc/1, de cifrar_detalhe.py): gaveta clicavel, nomes so com a senha')
+    ap.add_argument('--conferido', help='conferido.json {"conferido_em": "AAAA-MM-DD HH:MM"}: hora da ultima rodada da rotina sem erro (23/12/2026); a pagina mostra "Conferido em" e conta a idade dela')
     ap.add_argument('--rotas', help='rotas do Washington (cs-rotas/1, de cs_detalhe.py): datas, cidades e contagens')
     ap.add_argument('--claro', help='camada por loja EM CLARO (clientes_detalhe.json): so para a REDE FINAL; recusa gravar se algum nome, dealId ou CNPJ dela aparecer fora do bloco cifrado')
     ap.add_argument('--trabalho', help='funil do trabalho do Paulo (cs-trabalho/1, PUBLICO, versionado). Com --claro o gerador recalcula e REGRAVA este arquivo; sem --claro so le (regeneracao do HTML a partir do repositorio)')
@@ -617,12 +626,25 @@ def main():
         elif a.trabalho:
             trabalho = json.load(open(a.trabalho, encoding='utf-8'))
         if trabalho is not None:
-            so_chaves(trabalho, ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'passou', 'comprou', 'perdido', 'fora'], 'trabalho', ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'passou', 'comprou', 'perdido', 'fora'])   # congelado opcional (trabalho.json antigo no repo)
+            so_chaves(trabalho, ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'passou', 'comprou', 'perdido', 'fora', 'abertos', 'por_etapa'], 'trabalho', ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'passou', 'comprou', 'perdido', 'fora'])   # congelado opcional (trabalho.json antigo no repo)
+            if 'abertos' in trabalho or 'por_etapa' in trabalho:   # 23/12/2026: abertos = soma da contagem por etapa; nomes de etapa curtos e sem digitos longos (nada de CNPJ/telefone)
+                pe = trabalho.get('por_etapa')
+                if not isinstance(pe, dict) or not isinstance(trabalho.get('abertos'), int) or isinstance(trabalho.get('abertos'), bool) or trabalho['abertos'] < 0 or trabalho['abertos'] > trabalho['total']:
+                    raise Erro('trabalho.abertos/por_etapa: inteiro entre 0 e o total e dicionario etapa->contagem')
+                if sum(pe.values()) != trabalho['abertos'] or any((not isinstance(v, int)) or isinstance(v, bool) or v < 0 for v in pe.values()) or any((not isinstance(k, str)) or len(k) > 60 or re.search(r'\d{6,}|@|https?:', k) for k in pe):
+                    raise Erro('trabalho.por_etapa: soma tem de dar abertos, contagens inteiras, nomes curtos sem numero longo')
             if trabalho['schema'] != 'cs-trabalho/1' or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', trabalho['fonte_agendor']):
                 raise Erro('trabalho: schema cs-trabalho/1 e fonte_agendor AAAA-MM-DD HH:MM')
     except Erro as e:
         sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: ' + str(e))
+    conferido = None
+    if a.conferido:
+        cj = json.load(open(a.conferido, encoding='utf-8'))
+        if set(cj) != {'conferido_em'} or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', str(cj['conferido_em'])):
+            sys.exit('ERRO DE ESQUEMA/PRIVACIDADE: conferido.json: so conferido_em AAAA-MM-DD HH:MM')
+        conferido = cj['conferido_em']
     dados = {'rfm': rfm, 'status': status, 'snapshots': snaps, 'detalhe_cifrado': detalhe, 'rotas': rotas, 'trabalho': trabalho}
+    if conferido: dados['conferido'] = conferido
     blob = json.dumps(dados, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     tpl = open(os.path.join(AQUI, 'template.html'), encoding='utf-8').read()
     if '/*__DADOS__*/' not in tpl:

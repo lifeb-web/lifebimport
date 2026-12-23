@@ -631,6 +631,7 @@ function htmlFunilTrabalho(){
      return '<div style="--c:'+t.c+'" data-et-trab="'+t.k+'"><small>'+t.n+'</small><b>'+nfs(v)+'</b><span>'+pct(total?v/total:0)+' dos clientes'+'</span></div>';}).join('')+'</div>'+
    '<p class="fn-r">Entram todos os clientes que têm negócio do Paulo no Agendor, de qualquer lista (matriz, Anápolis e rotas do representante). Cada cliente aparece em uma etapa só. <b>Congelados</b> = negócio congelado no Agendor ou pelo botão Congelar da Hoje: não contam como em andamento. <b>Passou ao representante</b> = o Paulo marcou Ganho: qualificou o cliente e o representante assume (não é venda). <b>Comprou</b> = pedido novo no ERP depois de entrar na lista. '+
    (T.fora?'Ficam de fora das etapas '+nfs(T.fora)+' cliente(s) que o Paulo segurou de propósito ou que estão com o SDR.':'')+'</p>'+
+   (T.por_etapa?'<p class="fn-r" id="cs-fn-abertos" data-abertos="'+T.abertos+'"><b>Negócios abertos do Paulo no Agendor: '+nf.format(T.abertos)+'</b> (inclui os congelados). Por etapa: '+Object.keys(T.por_etapa).map(function(k){return esc(k)+' '+nf.format(T.por_etapa[k]);}).join(' · ')+'.</p>':'')+
    '<p class="nota" id="cs-fn-fonte">fonte: Agendor às '+esc(dmyHora(T.fonte_agendor).replace(/^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/,'$2 de $1'))+'</p></div>';
   return h;
 }
@@ -1280,11 +1281,17 @@ function render(){
   document.getElementById('cs-main').innerHTML=LM?(htmlMatriz()+htmlRotas()+htmlInad()+htmlLimites())
     :(htmlMatriz()+htmlRotas()+htmlInad()+htmlLotes()+htmlOndas()+htmlFunil()+htmlSegmentos()+htmlLinhas()+htmlComparar()+htmlFluxo()+htmlComecar()+htmlCobertura()+htmlAviso()+htmlLimites());
   faixaLogin();
-  var au=document.getElementById('cs-atualizado');if(au&&DATA.rotas&&DATA.rotas.atualizado_em){var auTx='<b>Retrato do trabalho.</b> Atualizado em '+esc(dmyHora(DATA.rotas.atualizado_em).replace(' ',' às '))+' (Agendor e planilha do financeiro de '+(INAD?dmyIso(INAD.planilha_data):'-')+').';
+  var au=document.getElementById('cs-atualizado');if(au&&DATA.rotas&&DATA.rotas.atualizado_em){var auBase='<b>Retrato do trabalho.</b> Atualizado em '+esc(dmyHora(DATA.rotas.atualizado_em).replace(' ',' às '))+' (Agendor e planilha do financeiro de '+(INAD?dmyIso(INAD.planilha_data):'-')+').';
     /* 14/12/2026 (auditoria): a página é um retrato (não lê ao vivo). Se o retrato tem mais de 3 h, avisa a idade em amarelo, para ninguém confiar em número velho. */
-    var auM=String(DATA.rotas.atualizado_em).match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?/);var auT=auM?Date.parse(auM[1]+'-'+auM[2]+'-'+auM[3]+'T'+(auM[4]||'00')+':'+(auM[5]||'00')+':00-03:00'):NaN;var auH=(Date.now()-auT)/36e5;
-    if(isFinite(auH)&&auH>3){au.classList.add('velho');auTx+=' <b>Atenção: dado de '+(auH<48?Math.floor(auH)+' horas':Math.floor(auH/24)+' dias')+' atrás.</b> A Hoje do Paulo mostra o momento.';}
-    au.innerHTML=auTx;}
+    var auM=String(DATA.rotas.atualizado_em).match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?/);var auT=auM?Date.parse(auM[1]+'-'+auM[2]+'-'+auM[3]+'T'+(auM[4]||'00')+':'+(auM[5]||'00')+':00-03:00'):NaN;
+    /* 23/12/2026: "Atualizado em" só muda quando o CONTEÚDO muda; a rotina grava conferido.json a cada rodada sem erro. Com ele a página mostra "Conferido em" e conta a idade a partir da última conferência. */
+    var pintaAu=function(conf){var refT=auT,tx=auBase;
+      if(conf&&conf.conferido_em){var cm=String(conf.conferido_em).match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/);var cT=cm?Date.parse(cm[1]+'-'+cm[2]+'-'+cm[3]+'T'+cm[4]+':'+cm[5]+':00-03:00'):NaN;
+        if(isFinite(cT)&&(!isFinite(auT)||cT>auT)){refT=cT;tx+=' <span id="cs-conferido">Conferido em '+esc(dmyHora(conf.conferido_em).replace(' ',' às '))+' (sem mudança nos números desde a atualização acima).</span>';}}
+      var auH=(Date.now()-refT)/36e5;au.classList.remove('velho');
+      if(isFinite(auH)&&auH>3){au.classList.add('velho');tx+=' <b>Atenção: dado de '+(auH<48?Math.floor(auH)+' horas':Math.floor(auH/24)+' dias')+' atrás.</b> A Hoje do Paulo mostra o momento.';}
+      au.innerHTML=tx;};
+    pintaAu(DATA.conferido?{conferido_em:DATA.conferido}:null);}
   recolherSecoes();
   Array.prototype.forEach.call(document.querySelectorAll('#cs-indice a'),function(a){a.hidden=!document.querySelector(a.getAttribute('href'));});
   var cr=document.getElementById('cs-copiar-rep');if(cr)cr.hidden=!DET;
