@@ -532,6 +532,7 @@ def funil_trabalho(claro):
     if any('do_paulo' in c for c in d['clientes']): deals = [c for c in deals if c.get('do_paulo')]   # 23/12/2026: so negocio cujo dono e o Paulo (D1); dealId de planilha com dono outro fica fora
     fila = ('na_fila', 'com_paulo_estado_nao_lido', 'pronto_para_subir')
     c = {'na_fila': 0, 'em_cadencia': 0, 'fim_cadencia': 0, 'congelado': 0, 'passou': 0, 'comprou': 0, 'perdido': 0, 'fora': 0}
+    cp = {'nos': 0, 'sdr': 0, '?': 0}
     for x in deals:
         st = x.get('status')
         if x.get('comprou'): c['comprou'] += 1
@@ -539,7 +540,11 @@ def funil_trabalho(claro):
         elif st == 'perdido': c['perdido'] += 1
         elif st == 'em_cadencia': c['em_cadencia'] += 1
         elif st == 'fim_cadencia': c['fim_cadencia'] += 1
-        elif st == 'congelado': c['congelado'] += 1   # 17/12 (diretor #7135): congelado (Agendor ou botao da Hoje) NUNCA conta como em andamento
+        elif st == 'congelado':   # 17/12 (diretor #7135): congelado (Agendor ou botao da Hoje) NUNCA conta como em andamento
+            c['congelado'] += 1
+            por = (x.get('cong') or {}).get('por')   # 23/12 (fatia 3): 'nos' = coordenacao/lote ou Agendor; 'sdr' = botao Congelar da Hoje; ausente = dado antigo
+            if por in ('nos', 'sdr'): cp[por] += 1
+            else: cp['?'] += 1
         elif st in fila: c['na_fila'] += 1
         else: c['fora'] += 1
     m = lambda v: v
@@ -549,6 +554,12 @@ def funil_trabalho(claro):
         if mm: fonte = f'{mm.group(1)}-{mm.group(2)}-{mm.group(3)} {mm.group(4)}'
     if not fonte: raise Erro('funil do trabalho: a camada por loja nao traz o horario da leitura do Agendor (estado_negocios_paulo)')
     out = {'schema': 'cs-trabalho/1', 'fonte_agendor': fonte, 'total': len(deals), **{k: m(v) for k, v in c.items()}}
+    # 23/12/2026 (fatia 3): congelados separados "por nos" (coordenacao/lote ou Agendor) e "pelo SDR na pagina". So aparece quando TODO congelado tem a origem (dado completo); senao a pagina nao mostra a divisao (nunca chuta).
+    if c['congelado'] and cp['?'] == 0: out['congelado_nos'] = cp['nos']; out['congelado_sdr'] = cp['sdr']
+    # 23/12/2026 (fatia 3): lojas em negociacao com o SDR (lidas da Bia por negociando_entrada.py). SO contagens aqui (publico); a lista com nome da loja fica na camada cifrada. Sem o dado (ou com mais de 26 h) a chave nao existe e a pagina diz "nao lido".
+    ng = d.get('negociando')
+    if isinstance(ng, dict) and ng.get('schema') == 'cs-negociando/1':
+        out['negociando'] = {'total': ng['total'], 'parados': ng['parados'], 'vencidos': ng['vencidos'], 'lido_em': ng['lido_em']}
     # 23/12/2026 (Robert, opcao A): total de negocios ABERTOS do Paulo no Agendor e contagem por etapa (nome da etapa), igual a tabela D1 da mesma rodada. So aparece quando a camada traz o campo 'aberto'.
     if any('aberto' in x for x in deals):
         ab = [x for x in deals if x.get('aberto')]
@@ -583,6 +594,12 @@ def rede_final(dados, html, claro):
             cn = re.sub(r'\D', '', str(c.get('cnpj') or ''))
             if cn and (str(c.get('cnpj')) in fora or re.search(r'(?<!\d)' + cn + r'(?!\d)', fora)):
                 sys.exit('REDE FINAL: CNPJ no HTML fora do bloco cifrado; nao gravei')
+        # 23/12/2026 (fatia 3): a lista de negociacoes (nome da loja e proximo passo) e so da camada cifrada
+        for i in (json.load(open(claro, encoding='utf-8')).get('negociando') or {}).get('itens') or []:
+            for campo in ('empresa', 'passo'):
+                v = str(i.get(campo) or '')
+                if len(v) >= 6 and v in fora:
+                    sys.exit('REDE FINAL: ' + campo + ' de negociacao no HTML fora do bloco cifrado; nao gravei')
 
 
 def main():
@@ -626,13 +643,20 @@ def main():
         elif a.trabalho:
             trabalho = json.load(open(a.trabalho, encoding='utf-8'))
         if trabalho is not None:
-            so_chaves(trabalho, ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'passou', 'comprou', 'perdido', 'fora', 'abertos', 'por_etapa'], 'trabalho', ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'passou', 'comprou', 'perdido', 'fora'])   # congelado opcional (trabalho.json antigo no repo)
+            so_chaves(trabalho, ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'congelado', 'passou', 'comprou', 'perdido', 'fora', 'abertos', 'por_etapa', 'congelado_nos', 'congelado_sdr', 'negociando'], 'trabalho', ['schema', 'fonte_agendor', 'total', 'na_fila', 'em_cadencia', 'fim_cadencia', 'passou', 'comprou', 'perdido', 'fora'])   # congelado opcional (trabalho.json antigo no repo)
             if 'abertos' in trabalho or 'por_etapa' in trabalho:   # 23/12/2026: abertos = soma da contagem por etapa; nomes de etapa curtos e sem digitos longos (nada de CNPJ/telefone)
                 pe = trabalho.get('por_etapa')
                 if not isinstance(pe, dict) or not isinstance(trabalho.get('abertos'), int) or isinstance(trabalho.get('abertos'), bool) or trabalho['abertos'] < 0 or trabalho['abertos'] > trabalho['total']:
                     raise Erro('trabalho.abertos/por_etapa: inteiro entre 0 e o total e dicionario etapa->contagem')
                 if sum(pe.values()) != trabalho['abertos'] or any((not isinstance(v, int)) or isinstance(v, bool) or v < 0 for v in pe.values()) or any((not isinstance(k, str)) or len(k) > 60 or re.search(r'\d{6,}|@|https?:', k) for k in pe):
                     raise Erro('trabalho.por_etapa: soma tem de dar abertos, contagens inteiras, nomes curtos sem numero longo')
+            if 'congelado_nos' in trabalho or 'congelado_sdr' in trabalho:   # 23/12/2026: a divisao tem de somar o total de congelados
+                if not all(isinstance(trabalho.get(k), int) and not isinstance(trabalho.get(k), bool) and trabalho[k] >= 0 for k in ('congelado_nos', 'congelado_sdr')) or trabalho['congelado_nos'] + trabalho['congelado_sdr'] != trabalho.get('congelado'):
+                    raise Erro('trabalho.congelado_nos/congelado_sdr: inteiros que somam o total de congelados')
+            if 'negociando' in trabalho:   # 23/12/2026: so contagens (nunca nome de loja nem passo na parte publica)
+                g = trabalho['negociando']; so_chaves(g, ['total', 'parados', 'vencidos', 'lido_em'], 'trabalho.negociando', ['total', 'parados', 'vencidos', 'lido_em'])
+                if any((not isinstance(g[k], int)) or isinstance(g[k], bool) or g[k] < 0 for k in ('total', 'parados', 'vencidos')) or g['parados'] > g['total'] or g['vencidos'] > g['total'] or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', str(g['lido_em'])):
+                    raise Erro('trabalho.negociando: total, parados e vencidos inteiros (parados e vencidos <= total) e lido_em AAAA-MM-DD HH:MM')
             if trabalho['schema'] != 'cs-trabalho/1' or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', trabalho['fonte_agendor']):
                 raise Erro('trabalho: schema cs-trabalho/1 e fonte_agendor AAAA-MM-DD HH:MM')
     except Erro as e:

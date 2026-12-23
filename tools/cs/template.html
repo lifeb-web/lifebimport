@@ -622,6 +622,27 @@ function blocoFunil(titulo,e,total,id,segFn){
 }
 // Funil do trabalho do Paulo (07/12/2026): TODOS os clientes com negócio dele no Agendor (estado vivo manda sobre a lista da matriz). Só contagens, sempre exatas (07/12).
 var ETAPAS_TRAB = [{k:'na_fila',n:'Na fila',c:'var(--e1)'},{k:'em_cadencia',n:'Em cadência',c:'var(--e2)'},{k:'fim_cadencia',n:'Tentativas acabaram',c:'var(--e6)'},{k:'congelado',n:'Congelados',c:'var(--e8)'},{k:'passou',n:'Passou ao representante',c:'var(--e7)'},{k:'comprou',n:'Comprou',c:'var(--e4)'},{k:'perdido',n:'Perdido',c:'var(--e5)'}];
+// 23/12/2026 (fatia 3): congelados separados "por nós" (lote da coordenação ou direto no Agendor) e "pelo SDR na página". Só aparece quando a rodada trouxe a divisão completa (nunca chuta).
+function htmlCongDivisao(T){
+  if(typeof T.congelado_nos!=='number'||typeof T.congelado_sdr!=='number')return '';
+  return '<p class="fn-r" id="cs-fn-cong-div"><b>Congelados: '+nf.format(T.congelado||0)+'</b>. <b>Por nós: '+nf.format(T.congelado_nos)+'</b> (lote da coordenação ou congelado direto no Agendor). <b>Pelo SDR na página: '+nf.format(T.congelado_sdr)+'</b> (botão Congelar da Hoje).</p>';
+}
+// 23/12/2026 (fatia 3): lojas em negociação com o Sucesso do Cliente (botão "Estou negociando" da Hoje). Contagens públicas; a lista (loja, próximo passo, data combinada, dias parados) só com a senha.
+function htmlNegociando(T){
+  var G=T.negociando,h='<div class="fn-neg" id="cs-fn-negociando"><h3 class="sub-t">Em negociação com o Sucesso do Cliente</h3>';
+  if(!G)return h+'<p class="fn-r" id="cs-fn-neg-nl">Esta rodada não conseguiu ler as negociações do Sucesso do Cliente; o número volta na próxima. (Não é zero: é dado não lido.)</p></div>';
+  h+='<div class="et" id="cs-fn-neg-cards"><div style="--c:var(--e2)" data-neg="total"><small>Em negociação</small><b>'+nf.format(G.total)+'</b><span>lojas com próximo passo combinado</span></div>'+
+   '<div style="--c:var(--e6)" data-neg="parados"><small>Paradas há 3 dias úteis ou mais</small><b>'+nf.format(G.parados)+'</b><span>sem nenhum toque do SDR</span></div>'+
+   '<div style="--c:var(--e5)" data-neg="vencidos"><small>Com a data vencida</small><b>'+nf.format(G.vencidos)+'</b><span>a data combinada já passou</span></div></div>'+
+   '<p class="fn-r">Contagem à parte: a loja em negociação continua na etapa que ela tem no Agendor. Lido às '+esc(dmyHora(G.lido_em).replace(/^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/,'$2 de $1'))+'.</p>';
+  var N=(typeof DET!=='undefined'&&DET&&DET.negociando)?DET.negociando:null;
+  if(!N)return h+'<p class="nota" id="cs-fn-neg-senha">A lista com o nome das lojas, o próximo passo e a data combinada aparece com a senha.</p></div>';
+  if(!N.itens.length)return h+'<p class="nota" id="cs-fn-neg-vazio">Nenhuma loja em negociação agora.</p></div>';
+  h+='<div class="scroll"><table class="tb" id="cs-fn-neg-tb"><thead><tr><th>Loja</th><th>Próximo passo</th><th>Data combinada</th><th>Dias parado</th><th>Situação</th></tr></thead><tbody>'+N.itens.map(function(i){
+    var sit=[];if(i.vencido)sit.push('data vencida há '+i.dias_vencido+(i.dias_vencido===1?' dia':' dias'));if(i.parado)sit.push('parada');
+    return '<tr data-neg-linha="1"><td>'+esc(i.empresa)+'</td><td>'+esc(i.passo||'sem passo escrito')+'</td><td>'+esc(dmy(i.ate))+'</td><td>'+nf.format(i.dias_parado)+(i.dias_parado===1?' dia útil':' dias úteis')+'</td><td>'+(sit.length?esc(sit.join(' e ')):'em dia')+'</td></tr>';}).join('')+'</tbody></table></div>';
+  return h+'</div>';
+}
 function htmlFunilTrabalho(){
   var T=DATA.trabalho;if(!T)return '';
   var total=T.total,vals=ETAPAS_TRAB.map(function(t){return T[t.k]||0;});   // congelado ausente (trabalho.json antigo) = 0
@@ -631,6 +652,8 @@ function htmlFunilTrabalho(){
      return '<div style="--c:'+t.c+'" data-et-trab="'+t.k+'"><small>'+t.n+'</small><b>'+nfs(v)+'</b><span>'+pct(total?v/total:0)+' dos clientes'+'</span></div>';}).join('')+'</div>'+
    '<p class="fn-r">Entram todos os clientes que têm negócio do Paulo no Agendor, de qualquer lista (matriz, Anápolis e rotas do representante). Cada cliente aparece em uma etapa só. <b>Congelados</b> = negócio congelado no Agendor ou pelo botão Congelar da Hoje: não contam como em andamento. <b>Passou ao representante</b> = o Paulo marcou Ganho: qualificou o cliente e o representante assume (não é venda). <b>Comprou</b> = pedido novo no ERP depois de entrar na lista. '+
    (T.fora?'Ficam de fora das etapas '+nfs(T.fora)+' cliente(s) que o Paulo segurou de propósito ou que estão com o SDR.':'')+'</p>'+
+   htmlCongDivisao(T)+
+   htmlNegociando(T)+
    (T.por_etapa?'<p class="fn-r" id="cs-fn-abertos" data-abertos="'+T.abertos+'"><b>Negócios abertos do Paulo no Agendor: '+nf.format(T.abertos)+'</b> (inclui os congelados). Por etapa: '+Object.keys(T.por_etapa).map(function(k){return esc(k)+' '+nf.format(T.por_etapa[k]);}).join(' · ')+'.</p>':'')+
    '<p class="nota" id="cs-fn-fonte">fonte: Agendor às '+esc(dmyHora(T.fonte_agendor).replace(/^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/,'$2 de $1'))+'</p></div>';
   return h;
