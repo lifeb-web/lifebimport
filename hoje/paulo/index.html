@@ -624,6 +624,22 @@ html{overflow-x:hidden}
 #painelLead .secao.repasse-ana .ra-obs{background:var(--mag-bg);border-radius:8px;padding:8px 10px} #painelLead .secao.repasse-ana .ra-aviso{color:var(--muted);font-size:13px;margin:8px 0 0}
 #painelLead .secao.repasse-ana.sem-nota{border-left-color:var(--red);background:var(--red-bg)} #painelLead .secao.repasse-ana.sem-nota h3{color:var(--red)}
 #leadRodape .painel-venda-direta,#leadRodape .painel-venda-direta .campo{max-width:100%;box-sizing:border-box}#leadRodape .painel-venda-direta input,#leadRodape .painel-venda-direta textarea{width:100%;max-width:100%;box-sizing:border-box;font-size:16px;min-height:44px}
+
+.secao.cong{animation:congEntra .16s ease-out}
+@keyframes congEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.secao.cong .campo{margin-bottom:10px}
+.secao.cong>p.sub{margin-bottom:8px}
+.secao.cong .cong-linha{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.secao.cong button.cong-chip{flex:0 0 auto;min-height:44px;padding:0 14px}
+.secao.cong button.cong-chip.on,button.sec.on[data-fk="cong-abrir"]{background:var(--purple);color:#fff}
+.secao.cong .cong-ou{font-size:14px;color:var(--muted);margin:0 2px}
+#painelLead .secao.cong input[type=date]{width:auto;flex:0 0 170px;min-width:150px}
+.secao.cong .cong-volta{font-weight:700;font-size:15px;margin-top:4px}
+.secao.cong .cong-volta.vazio{font-weight:400;color:var(--muted)}
+#painelLead .secao.cong select,#painelLead .secao.cong textarea{width:100%;box-sizing:border-box}
+#painelLead .secao.cong textarea{min-height:64px}
+.secao.cong .cong-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.secao.cong .cong-acoes button{flex:0 0 auto;min-height:44px;padding:0 18px}
 </style>
 </head>
 <body>
@@ -937,7 +953,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-21.1';
+var PAGINA_VERSAO = '2026-12-23.2';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -3228,7 +3244,7 @@ function renderRodape(L) {
   if (lead.status === 'ganho' && S.repPend[L.dealId]) { var br = el('button', 'forte', 'Escolher representante'); br.type = 'button'; br.onclick = function () { var pd = S.repPend[L.dealId]; L.rep = { arenaId: pd.arenaId, link: pd.link, responsaveis: pd.responsaveis, mensagem: pd.mensagem, dono: null }; mostrarGanhoModal(L); }; row.appendChild(br); }
   if (!andamento && lead.acoes && lead.acoes.reabrir && S.repPend[L.dealId] == null) { var bre = el('button', 'forte', lead.status === 'ganho' ? 'Tirar o Ganho e reabrir' : 'Reabrir lead'); bre.type = 'button'; bre.disabled = !!L.ocupado; bre.onclick = function () { reabrirLead(L); }; row.appendChild(bre); var dre = el('p', 'sub', lead.status === 'ganho' ? 'Volta para Em andamento. Só dá se ainda não foi para o time de vendas.' : 'Volta para Em andamento, na mesma etapa da cadência.'); rd.appendChild(dre); }
   if (ac.perdido && andamento) { var bp = el('button', 'sec', 'Marcar como Perdido'); bp.type = 'button'; bp.setAttribute('aria-expanded', L.perdidoAberto ? 'true' : 'false'); bp.onclick = function () { L.perdidoAberto = !L.perdidoAberto; if (L.perdidoAberto) L.vendaAberta = false; renderRodape(L); }; row.appendChild(bp); }
-  if (congOn() && ac.perdido && andamento && lead.funil !== 'closer') { var bcg = el('button', 'sec', 'Congelar'); bcg.type = 'button'; bcg.setAttribute('data-fk', 'cong-abrir'); bcg.setAttribute('aria-expanded', L.congAberto ? 'true' : 'false'); bcg.title = 'Esconde o lead até uma data e leva as tarefas abertas para esse dia'; bcg.onclick = function () { L.congAberto = !L.congAberto; if (L.congAberto) { L.perdidoAberto = false; L.vendaAberta = false; L.vdAberta = false; } renderRodape(L); }; row.appendChild(bcg); } // 16/12 Congelar lead (o Agendor não congela por API: o congelamento é da Hoje)
+  if (congOn() && ac.perdido && andamento && lead.funil !== 'closer') { var bcg = el('button', 'sec', 'Congelar'); bcg.type = 'button'; bcg.setAttribute('data-fk', 'cong-abrir'); bcg.setAttribute('aria-expanded', L.congAberto ? 'true' : 'false'); bcg.title = 'Esconde o lead até uma data e leva as tarefas abertas para esse dia'; if (L.congAberto) bcg.classList.add('on'); bcg.onclick = function () { L.congAberto = !L.congAberto; if (L.congAberto) { L.perdidoAberto = false; L.vendaAberta = false; L.vdAberta = false; } renderRodape(L); if (L.congAberto) congFoco(); }; row.appendChild(bcg); } // 16/12 Congelar lead (o Agendor não congela por API: o congelamento é da Hoje)
   var ctt = SDR_SLUG === 'paulo' ? cttEstado(L) : null; var sc = SDR_SLUG === 'paulo' && ac.solicitarContato && ac.solicitarContato.podeSolicitar === true ? ac.solicitarContato : null;   // 07/12 (Robert #4806/#4841): pedir ao representante dono da empresa o contato do decisor
   if (sc && andamento && !ctt) { var bct = el('button', 'sec', 'Solicitar contato ao representante'); bct.type = 'button'; bct.setAttribute('data-fk', 'ctt-abrir'); bct.setAttribute('aria-expanded', L.cttAberto ? 'true' : 'false'); bct.onclick = function () { L.cttAberto = !L.cttAberto; if (L.cttAberto) { L.perdidoAberto = false; L.vendaAberta = false; } renderRodape(L); }; row.appendChild(bct); }
   if (ctt) { var selo = el('div', 'selo-ctt', ctt.resp ? 'Representante ' + ctt.repNome + ' respondeu o contato em ' + (ctt.respQuando || ctt.quando) : 'Contato pedido ao representante ' + ctt.repNome + ' em ' + ctt.quando); selo.setAttribute('data-fk', 'ctt-selo'); selo.setAttribute('role', 'status'); selo.style.cssText = 'margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--bg2,#f2eefb);font-weight:700;font-size:14px'; rd.appendChild(selo);
@@ -4254,26 +4270,39 @@ function congBr(ymd) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''
 function congDataOk(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '')); if (!m) return false; var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)); return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; }
 function congAtualizaBotao(d) { var b = $('bCong'); var x = d || S.dados; if (b) b.classList.toggle('hide', !(x && x.congelamento && x.congelamento.ativo)); }
 function painelCongelar(L) {
-  var f = el('div', 'secao'); f.style.marginTop = '8px'; f.setAttribute('data-fk', 'cong-form'); f.appendChild(el('h3', null, 'Congelar até quando?'));
+  // 23/12/2026: formulário refeito (Robert #7877).
+  var f = el('div', 'secao cong'); f.style.marginTop = '8px'; f.setAttribute('data-fk', 'cong-form'); f.appendChild(el('h3', null, 'Congelar este lead'));
   f.appendChild(el('p', 'sub', 'O lead sai da sua tela, as tarefas abertas vão para o dia da volta e ele volta sozinho nesse dia.'));
-  var hoje = congYmd(Date.now()), min = congSoma(hoje, 1), max = congSoma(hoje, congMax());
-  var lab = el('p', 'sub'); lab.style.fontWeight = '700'; var atual = function () { lab.textContent = L.congAte ? 'Volta em ' + congBr(L.congAte) : 'Escolha um atalho ou uma data.'; };
-  var di = el('input'); di.type = 'date'; di.min = min; di.max = max; di.value = L.congAte || ''; di.setAttribute('aria-label', 'Data de volta (dia/mês/ano)'); di.setAttribute('data-fk', 'cong-data'); di.onchange = function () { L.congAte = di.value || ''; atual(); };
-  var at = el('div'); at.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0';
-  congAtalhos().forEach(function (n) { var b = el('button', 'sec', n + ' dias'); b.type = 'button'; b.onclick = function () { L.congAte = congSoma(hoje, n); di.value = L.congAte; atual(); }; at.appendChild(b); });
-  var sm = el('select'); sm.setAttribute('aria-label', 'Motivo do congelamento'); sm.setAttribute('data-fk', 'cong-motivo'); var o0 = el('option', null, 'Escolha o motivo...'); o0.value = ''; sm.appendChild(o0);
-  congMotivos().forEach(function (m) { var o = el('option', null, m); o.value = m; sm.appendChild(o); }); sm.value = L.congMotivo || ''; sm.onchange = function () { L.congMotivo = sm.value; };
-  var ob = el('input'); ob.type = 'text'; ob.maxLength = 300; ob.placeholder = 'Observação (opcional)'; ob.setAttribute('aria-label', 'Observação do congelamento'); ob.value = L.congObs || ''; ob.oninput = function () { L.congObs = ob.value; }; ob.style.marginTop = '6px';
-  var bc = el('button', 'forte', 'Confirmar congelamento'); bc.type = 'button'; bc.setAttribute('data-fk', 'cong-confirmar'); bc.style.marginTop = '6px'; bc.onclick = function () { congelarLead(L); };
-  atual(); f.appendChild(at); f.appendChild(di); f.appendChild(lab); f.appendChild(sm); f.appendChild(ob); f.appendChild(bc); return f;
+  var hoje = congYmd(Date.now()), min = congSoma(hoje, 1), max = congSoma(hoje, congMax()), SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'], chips = [];
+  var lab = el('p', 'cong-volta'); lab.setAttribute('aria-live', 'polite');
+  var dias = function (ymd) { return Math.round((new Date(ymd + 'T12:00:00Z') - new Date(hoje + 'T12:00:00Z')) / 86400000); };
+  var atual = function () { var ok = congDataOk(L.congAte), n = ok ? dias(L.congAte) : 0;
+    lab.textContent = ok ? 'Volta em ' + congBr(L.congAte) + ' (' + SEM[new Date(L.congAte + 'T12:00:00Z').getUTCDay()] + (n > 0 ? ', daqui a ' + n + (n === 1 ? ' dia' : ' dias') : '') + ')' : 'Escolha um atalho ou uma data.';
+    lab.classList.toggle('vazio', !ok); chips.forEach(function (c) { var on = ok && n === c.n; c.b.classList.toggle('on', on); c.b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); };
+  var c1 = el('div', 'campo'); var l1 = el('label', null, 'Voltar em'); l1.setAttribute('for', 'cong_data'); c1.appendChild(l1);
+  var at = el('div', 'cong-linha');
+  var di = el('input'); di.type = 'date'; di.id = 'cong_data'; di.min = min; di.max = max; di.value = L.congAte || ''; di.setAttribute('aria-label', 'Data de volta (dia/mês/ano)'); di.setAttribute('data-fk', 'cong-data'); di.onchange = function () { L.congAte = di.value || ''; atual(); };
+  congAtalhos().forEach(function (n) { var b = el('button', 'sec cong-chip', n + ' dias'); b.type = 'button'; b.onclick = function () { L.congAte = congSoma(hoje, n); di.value = L.congAte; atual(); }; chips.push({ n: n, b: b }); at.appendChild(b); });
+  var ou = el('span', 'cong-ou', 'ou no dia'); at.appendChild(ou); at.appendChild(di); c1.appendChild(at); c1.appendChild(lab); f.appendChild(c1);
+  var c2 = el('div', 'campo'); var l2 = el('label', null, 'Motivo'); l2.setAttribute('for', 'cong_motivo'); c2.appendChild(l2);
+  var sm = el('select'); sm.id = 'cong_motivo'; sm.setAttribute('aria-label', 'Motivo do congelamento'); sm.setAttribute('data-fk', 'cong-motivo'); var o0 = el('option', null, 'Escolha o motivo...'); o0.value = ''; sm.appendChild(o0);
+  congMotivos().forEach(function (m) { var o = el('option', null, m); o.value = m; sm.appendChild(o); }); sm.value = L.congMotivo || ''; sm.onchange = function () { L.congMotivo = sm.value; }; c2.appendChild(sm); f.appendChild(c2);
+  var c3 = el('div', 'campo'); var l3 = el('label', null, 'Observação (opcional)'); l3.setAttribute('for', 'cong_obs'); c3.appendChild(l3);
+  var ob = el('textarea'); ob.id = 'cong_obs'; ob.rows = 2; ob.maxLength = 300; ob.placeholder = 'Ex.: compradora pediu para ligar depois do dia 20.'; ob.setAttribute('aria-label', 'Observação do congelamento'); ob.setAttribute('data-fk', 'cong-obs'); ob.value = L.congObs || ''; ob.oninput = function () { L.congObs = ob.value; }; c3.appendChild(ob); f.appendChild(c3);
+  var ac = el('div', 'cong-acoes');
+  var bc = el('button', 'forte', 'Confirmar congelamento'); bc.type = 'button'; bc.setAttribute('data-fk', 'cong-confirmar'); bc.onclick = function () { congelarLead(L); };
+  var bx = el('button', 'sec', 'Cancelar'); bx.type = 'button'; bx.setAttribute('data-fk', 'cong-cancelar'); bx.onclick = function () { L.congAberto = false; renderRodape(L); };
+  ac.appendChild(bc); ac.appendChild(bx); f.appendChild(ac);
+  f.onkeydown = function (ev) { if (ev && ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); L.congAberto = false; renderRodape(L); } };
+  atual(); return f;
 }
+function congFoco() { try { var f = document.querySelector('[data-fk="cong-form"]'); if (!f) return; if (f.scrollIntoView) f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); var b = f.querySelector('button'); if (b) b.focus({ preventScroll: true }); } catch (e) { logFalha('congelar: foco', e); } }
 async function congelarLead(L) {
   if (L.ocupado || S.L !== L) return; var nome = L.lead.titulo || 'este lead'; var hoje = congYmd(Date.now());
   if (!congDataOk(L.congAte)) { setEstado(L, 'erro', 'Escolha até quando congelar (um atalho ou uma data).'); return; }
   if (L.congAte <= hoje) { setEstado(L, 'erro', 'A data de volta precisa ser depois de hoje.'); return; }
   if (L.congAte > congSoma(hoje, congMax())) { setEstado(L, 'erro', 'O máximo é ' + congMax() + ' dias (até ' + congBr(congSoma(hoje, congMax())) + ').'); return; }
   if (!L.congMotivo) { setEstado(L, 'erro', 'Escolha o motivo do congelamento.'); return; }
-  if (!window.confirm('Congelar "' + nome + '" até ' + congBr(L.congAte) + '?\n\nO lead sai da sua tela e as tarefas abertas vão para essa data. Ele volta sozinho nesse dia (ou antes, em Congelados > Descongelar).')) return;
   var corpo = { ate: L.congAte, motivo: L.congMotivo, obs: String(L.congObs || '').trim() };
   L.ocupado = true; S.ocultos[L.dealId] = true; redesenharTudo(); fecharLead(); msg(nome + ': congelando até ' + congBr(corpo.ate) + '… (já saiu da tela)', 'aviso');
   var j = await chamarLead(L, '/congelar', corpo); if (!j) return; L.ocupado = false;
