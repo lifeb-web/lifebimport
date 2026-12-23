@@ -143,6 +143,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .fi .mot{font-size:13px;color:var(--muted)}
 .fi .meta{font-size:13px;color:var(--muted)}
 .fi.n2{border-left-color:var(--magenta)} .fi.n3{border-left-color:#d97706} .fi.n4{border-left-color:#2563eb} .fi.atencao{background:var(--amber-bg);border-left-color:var(--amber)}
+.cgbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.cgbar input{flex:1;min-width:220px;min-height:40px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;background:var(--card);color:inherit}
+#cgLista{display:flex;flex-direction:column;gap:8px}.cgt{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:6px 0 0}
+.fi.cg{padding:10px 12px;gap:12px;align-items:center;border-left-color:var(--purple)}.fi.cg.nat{border-left-color:var(--border)}.fi.cg .cgv{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:999px;background:var(--purple);color:#fff;font-size:13px;font-weight:700}.fi.cg .cgf{font-size:13px;color:var(--muted)}.fi.cg .mot{margin-top:4px;overflow-wrap:anywhere}.fi.cg button{flex:none}
+details.cgb{border:1px solid var(--border);border-radius:8px;background:var(--card)}details.cgb>summary{cursor:pointer;padding:10px 12px;font-weight:700;min-height:44px}details.cgb>summary small{display:block;font-weight:400;font-size:13px;color:var(--muted)}details.cgb>div{display:flex;flex-direction:column;gap:6px;padding:0 8px 8px}
 .fi a.crm{display:inline-block;margin-top:2px;padding:6px 0;font-size:13px;font-weight:700;color:var(--purple);text-decoration:underline}
 .fi .aviso-linha{font-size:13px;color:var(--amber);font-weight:700}
 .nv{display:inline-block;font-size:13px;font-weight:800;padding:1px 7px;border-radius:9px;background:var(--track);color:var(--text);margin-right:4px}
@@ -778,7 +782,7 @@ html{overflow-x:hidden}
 
 <section id="painelCong" class="painel hide" role="dialog" aria-modal="true" aria-label="Congelados">
   <header><h2>Congelados</h2><div class="row"><button class="sec" id="bAtualizarCong">Atualizar</button><button class="sec" id="bFecharCong" title="Fechar (Esc)">Fechar</button></div></header>
-  <div class="barra"><span class="status-ctl" id="cgResumo"></span></div>
+  <div class="barra cgbar"><span class="status-ctl" id="cgResumo"></span><input type="search" id="cgBusca" data-fk="cong-busca" placeholder="Buscar loja, pessoa ou cidade" aria-label="Buscar nos congelados" autocomplete="off"></div>
   <div class="corpo" id="cgLista"></div>
   <div class="rodape"><div class="msgacao aviso" id="cgAviso" role="status" aria-live="polite"></div></div>
 </section>
@@ -953,7 +957,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-23.2';
+var PAGINA_VERSAO = '2026-12-23.3';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -4313,22 +4317,38 @@ async function congelarLead(L) {
 function congDesenhar() {
   var l = $('cgLista'); l.textContent = ''; var n = S.cg.itens.length, nn = S.cg.nativos.length;
   $('cgResumo').textContent = S.cg.indisp ? 'Não consegui ler a lista agora.' : (n || nn) ? [n ? plural(n, 'lead congelado por você', 'leads congelados por você') : '', nn ? plural(nn, 'congelado no CRM', 'congelados no CRM') : ''].filter(Boolean).join(' · ') + '.' : 'Nenhum lead congelado.';
-  S.cg.itens.forEach(function (i) { l.appendChild(congLinha(i, false)); });
-  S.cg.nativos.forEach(function (i) { l.appendChild(congLinha(i, true)); });
+  // 23/12/2026 (Robert #7913): a lista era uma fila única de dezenas de linhas iguais. Agora: busca, os de volta mais próxima em cima e os congelados em bloco (mesma data, motivo e observação, 4 ou mais) recolhidos num grupo só.
+  var q = String(($('cgBusca') || {}).value || '').toLowerCase().trim(); var casa = function (i) { return !q || [i.loja, i.pessoa, i.cidade, i.fone].join(' ').toLowerCase().indexOf(q) >= 0; };
+  var porAte = function (a, b) { return String(a.ate || '9') < String(b.ate || '9') ? -1 : String(a.ate || '9') > String(b.ate || '9') ? 1 : String(a.loja || '').localeCompare(String(b.loja || '')); };
+  var ch = function (i) { return [i.ate || '', i.motivo || '', i.obs || ''].join('|'); }; var cont = {}; S.cg.itens.forEach(function (i) { cont[ch(i)] = (cont[ch(i)] || 0) + 1; });
+  var its = S.cg.itens.filter(casa).sort(porAte), nat = S.cg.nativos.filter(casa).sort(porAte);
+  var soltos = its.filter(function (i) { return cont[ch(i)] < 4; }), blocos = {}, ordem = [];
+  its.forEach(function (i) { var k = ch(i); if (cont[k] >= 4) { if (!blocos[k]) { blocos[k] = []; ordem.push(k); } blocos[k].push(i); } });
+  if (q && !its.length && !nat.length) { l.appendChild(el('div', 'cgt', 'Nada encontrado para "' + q + '".')); return; }
+  if (soltos.length && (ordem.length || nat.length)) l.appendChild(el('div', 'cgt', 'Voltam primeiro'));
+  soltos.forEach(function (i) { l.appendChild(congLinha(i, false)); });
+  ordem.forEach(function (k) {
+    var g = blocos[k], p = g[0], d = el('details', 'cgb'); d.setAttribute('data-fk', 'cong-bloco'); if (q) d.open = true;
+    var sm = el('summary', null, plural(g.length, 'lead', 'leads') + ' · ' + (g.length === 1 ? 'volta em ' : 'voltam em ') + (p.ateBr || congBr(p.ate)));
+    var mo = [p.motivo && p.motivo !== 'Outro' ? p.motivo : '', p.obs || ''].filter(Boolean).join(' · '); if (mo) sm.appendChild(el('small', null, mo));
+    d.appendChild(sm); var c = el('div'); g.forEach(function (i) { c.appendChild(congLinha(i, false, true)); }); d.appendChild(c); l.appendChild(d);
+  });
+  if (nat.length) { l.appendChild(el('div', 'cgt', 'Congelados no CRM (descongelar lá)')); nat.forEach(function (i) { l.appendChild(congLinha(i, true)); }); }
 }
 // Uma linha da lista: loja, pessoa, telefone, cidade, funil/etapa, volta, motivo, observação, quem congelou. Tocar abre o lead aqui na Hoje; "Abrir no CRM" abre em outra aba. (16/12/2026, Robert #6635)
-function congLinha(i, nativo) {
-  var row = el('div', 'fi'); var tx = el('div', 'tx'); tx.setAttribute('data-fk', 'cong-abrir'); tx.tabIndex = 0; tx.setAttribute('role', 'button'); tx.style.cursor = 'pointer';
+function congLinha(i, nativo, curto) {
+  var row = el('div', 'fi cg' + (nativo ? ' nat' : '')); var tx = el('div', 'tx'); tx.setAttribute('data-fk', 'cong-abrir'); tx.tabIndex = 0; tx.setAttribute('role', 'button'); tx.style.cursor = 'pointer';
   var nome = i.loja || ('Negócio ' + i.dealId); tx.setAttribute('aria-label', 'Abrir o lead ' + nome);
   var abrir = function () { abrirLead(Number(i.dealId), tx, { empresa: nome }); };
   tx.onclick = abrir; tx.onkeydown = function (e) { if (e.target === tx && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrir(); } };
   tx.appendChild(el('div', 'emp', nome));
   var cont = [i.pessoa || '', i.fone ? (foneFmt(i.fone) || i.fone) : '', i.cidade || ''].filter(Boolean).join(' · '); if (cont) tx.appendChild(el('div', 'meta', cont));
   var fe = [i.funil || '', i.etapa || ''].filter(Boolean).join(' · '); if (fe) tx.appendChild(el('div', 'meta', fe));
-  var volta = i.ateBr || congBr(i.ate); var falta = i.diasFaltam != null ? ' (' + (i.diasFaltam === 1 ? 'falta 1 dia' : 'faltam ' + i.diasFaltam + ' dias') + ')' : '';
-  tx.appendChild(el('div', 'meta', [nativo ? 'congelado no CRM (descongelar lá)' : '', volta ? (nativo ? 'volta em ' : 'Volta em ') + volta + falta : '', i.pendente ? 'terminando de congelar…' : ''].filter(Boolean).join(' · ')));
-  var mo = [i.motivo || '', i.obs || ''].filter(Boolean).join(' · '); if (mo) tx.appendChild(el('div', 'meta', mo));
-  if (i.quemNome && !nativo) tx.appendChild(el('div', 'meta', 'Congelado por ' + i.quemNome));
+  var volta = i.ateBr || congBr(i.ate); var falta = i.diasFaltam != null ? (i.diasFaltam === 1 ? 'falta 1 dia' : 'faltam ' + i.diasFaltam + ' dias') : '';
+  if (!curto) { var lv = el('div'); if (volta) lv.appendChild(el('span', 'cgv', 'Volta em ' + volta)); var ex = [falta, nativo ? 'congelado no CRM (descongelar lá)' : '', i.pendente ? 'terminando de congelar…' : ''].filter(Boolean).join(' · '); if (ex) lv.appendChild(el('span', 'cgf', ex)); tx.appendChild(lv);
+    var mo = [i.motivo && i.motivo !== 'Outro' && i.motivo !== 'Outros' ? i.motivo : '', i.obs || ''].filter(Boolean).join(' · '); if (mo) tx.appendChild(el('div', 'mot', mo));
+    if (i.quemNome && !nativo) tx.appendChild(el('div', 'meta', 'Congelado por ' + i.quemNome + (Number(i.em) > 0 ? ' em ' + congBr(new Date(Number(i.em) - 3 * 3600000).toISOString().slice(0, 10)) : ''))); }
+  else if (i.pendente) tx.appendChild(el('div', 'meta', 'terminando de congelar…'));
   var idCrm = Number(i.dealId); if (i.linkCrm && /^https:\/\/(web|beta|app)\.agendor\.com\.br\//.test(String(i.linkCrm)) && Number.isInteger(idCrm) && idCrm > 0) { var a = el('a', 'crm', 'Abrir no CRM'); a.href = 'https://web.agendor.com.br/negocios/' + idCrm; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.setAttribute('data-fk', 'cong-crm'); a.onclick = function (e) { e.stopPropagation(); }; a.onkeydown = function (e) { e.stopPropagation(); }; tx.appendChild(a); }
   row.appendChild(tx);
   if (!nativo) { var b = el('button', null, 'Descongelar'); b.type = 'button'; b.setAttribute('data-fk', 'cong-descongelar'); b.onclick = function () { congDescongelar(i); }; row.appendChild(b); }
@@ -4351,7 +4371,7 @@ async function congDescongelar(i) {
 }
 function abrirCongelados() { S.cg.aberto = true; $('painelCong').classList.remove('hide'); congDesenhar(); congCarregar(false); if (S.cg.timer) clearInterval(S.cg.timer); S.cg.timer = setInterval(function () { if (!document.hidden && S.cg.aberto) congCarregar(true); }, 60000); try { $('bFecharCong').focus(); } catch (e) { logFalha('congelados: foco', e); } }
 function fecharCongelados() { S.cg.aberto = false; $('painelCong').classList.add('hide'); if (S.cg.timer) { clearInterval(S.cg.timer); S.cg.timer = null; } try { $('bCong').focus(); } catch (e) { logFalha('congelados: foco', e); } }
-$('bCong').onclick = abrirCongelados; $('bFecharCong').onclick = fecharCongelados; $('bAtualizarCong').onclick = function () { congCarregar(false); };
+$('bCong').onclick = abrirCongelados; $('bFecharCong').onclick = fecharCongelados; $('bAtualizarCong').onclick = function () { congCarregar(false); }; $('cgBusca').oninput = congDesenhar;
 
 var larguraLarga = null;
 function ajustaMais() { var largo = window.innerWidth >= 700; if (largo === larguraLarga) return; larguraLarga = largo; var m = $('maisMenu'); if (m) m.open = largo; } // no computador o menu "Mais" já vem aberto; no celular fica recolhido
