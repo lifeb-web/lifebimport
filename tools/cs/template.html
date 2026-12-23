@@ -88,6 +88,8 @@ table.mx{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fix
 .tb .oc{font-weight:800}
 .scroll{overflow-x:auto}
 @media (max-width:560px){.tb .hide-m{display:none}}
+.neg-cards{display:none}
+@media (max-width:560px){#cs-fn-neg-tb-w{display:none}.neg-cards{display:block}.neg-c{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:8px 0;min-width:0}.neg-c b{display:block;font-size:16px;overflow-wrap:anywhere}.neg-c div{margin-top:4px;font-size:14px;overflow-wrap:break-word}.neg-c .k{color:var(--muted,#667);font-size:12px;display:block}}
 /* ondas */
 .ondas{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 @media (min-width:900px){.ondas{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -634,11 +636,13 @@ function htmlNegociando(T){
   h+='<div class="et" id="cs-fn-neg-cards"><div style="--c:var(--e2)" data-neg="total"><small>Em negociação</small><b>'+nf.format(G.total)+'</b><span>lojas com próximo passo combinado</span></div>'+
    '<div style="--c:var(--e6)" data-neg="parados"><small>Paradas há 3 dias úteis ou mais</small><b>'+nf.format(G.parados)+'</b><span>sem nenhum toque do SDR</span></div>'+
    '<div style="--c:var(--e5)" data-neg="vencidos"><small>Com a data vencida</small><b>'+nf.format(G.vencidos)+'</b><span>a data combinada já passou</span></div></div>'+
-   '<p class="fn-r">Contagem à parte: a loja em negociação continua na etapa que ela tem no Agendor. Lido às '+esc(dmyHora(G.lido_em).replace(/^(\d{2}\/\d{2}\/\d{4}) (\d{2}:\d{2})$/,'$2 de $1'))+'.</p>';
+   '<p class="fn-r">Contagem à parte: a loja em negociação continua na etapa que ela tem no Agendor. Última leitura em '+esc(dmy(G.lido_dia))+'.</p>';
   var N=(typeof DET!=='undefined'&&DET&&DET.negociando)?DET.negociando:null;
   if(!N)return h+'<p class="nota" id="cs-fn-neg-senha">A lista com o nome das lojas, o próximo passo e a data combinada aparece com a senha.</p></div>';
   if(!N.itens.length)return h+'<p class="nota" id="cs-fn-neg-vazio">Nenhuma loja em negociação agora.</p></div>';
-  h+='<div class="scroll"><table class="tb" id="cs-fn-neg-tb"><thead><tr><th>Loja</th><th>Próximo passo</th><th>Data combinada</th><th>Dias parado</th><th>Situação</th></tr></thead><tbody>'+N.itens.map(function(i){
+  var sitDe=function(i){var sit=[];if(i.vencido)sit.push('data vencida há '+i.dias_vencido+(i.dias_vencido===1?' dia':' dias'));if(i.parado)sit.push('parada');return sit.length?sit.join(' e '):'em dia';};
+  h+='<div class="neg-cards" id="cs-fn-neg-cards-l">'+N.itens.map(function(i){return '<div class="neg-c" data-neg-cartao="1"><b>'+esc(i.empresa)+'</b><div><span class="k">Próximo passo</span>'+esc(i.passo||'sem passo escrito')+'</div><div><span class="k">Data combinada</span>'+esc(dmy(i.ate))+'</div><div><span class="k">Situação</span>'+esc(sitDe(i))+' · '+nf.format(i.dias_parado)+(i.dias_parado===1?' dia útil':' dias úteis')+' parada</div></div>';}).join('')+'</div>';
+  h+='<div class="scroll" id="cs-fn-neg-tb-w"><table class="tb" id="cs-fn-neg-tb"><thead><tr><th>Loja</th><th>Próximo passo</th><th>Data combinada</th><th>Dias parado</th><th>Situação</th></tr></thead><tbody>'+N.itens.map(function(i){
     var sit=[];if(i.vencido)sit.push('data vencida há '+i.dias_vencido+(i.dias_vencido===1?' dia':' dias'));if(i.parado)sit.push('parada');
     return '<tr data-neg-linha="1"><td>'+esc(i.empresa)+'</td><td>'+esc(i.passo||'sem passo escrito')+'</td><td>'+esc(dmy(i.ate))+'</td><td>'+nf.format(i.dias_parado)+(i.dias_parado===1?' dia útil':' dias úteis')+'</td><td>'+(sit.length?esc(sit.join(' e ')):'em dia')+'</td></tr>';}).join('')+'</tbody></table></div>';
   return h+'</div>';

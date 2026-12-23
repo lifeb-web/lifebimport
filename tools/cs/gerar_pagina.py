@@ -558,8 +558,11 @@ def funil_trabalho(claro):
     if c['congelado'] and cp['?'] == 0: out['congelado_nos'] = cp['nos']; out['congelado_sdr'] = cp['sdr']
     # 23/12/2026 (fatia 3): lojas em negociacao com o SDR (lidas da Bia por negociando_entrada.py). SO contagens aqui (publico); a lista com nome da loja fica na camada cifrada. Sem o dado (ou com mais de 26 h) a chave nao existe e a pagina diz "nao lido".
     ng = d.get('negociando')
-    if isinstance(ng, dict) and ng.get('schema') == 'cs-negociando/1':
-        out['negociando'] = {'total': ng['total'], 'parados': ng['parados'], 'vencidos': ng['vencidos'], 'lido_em': ng['lido_em']}
+    its = ng.get('itens') if isinstance(ng, dict) else None
+    if isinstance(ng, dict) and ng.get('schema') == 'cs-negociando/1' and ng.get('ativo') is True and isinstance(its, list) and ng.get('total') == len(its) \
+       and ng.get('parados') == sum(1 for i in its if i.get('parado')) and ng.get('vencidos') == sum(1 for i in its if i.get('vencido')) and re.match(r'^\d{4}-\d{2}-\d{2}$', str(ng.get('lido_dia') or '')):
+        # ativo:false, totais que nao batem com a lista ou sem a data da leitura = NAO lido (a chave nao existe); nunca vira zero. Sem hora: so a data da leitura (muda 1 vez por dia).
+        out['negociando'] = {'total': ng['total'], 'parados': ng['parados'], 'vencidos': ng['vencidos'], 'lido_dia': ng['lido_dia']}
     # 23/12/2026 (Robert, opcao A): total de negocios ABERTOS do Paulo no Agendor e contagem por etapa (nome da etapa), igual a tabela D1 da mesma rodada. So aparece quando a camada traz o campo 'aberto'.
     if any('aberto' in x for x in deals):
         ab = [x for x in deals if x.get('aberto')]
@@ -595,10 +598,12 @@ def rede_final(dados, html, claro):
             if cn and (str(c.get('cnpj')) in fora or re.search(r'(?<!\d)' + cn + r'(?!\d)', fora)):
                 sys.exit('REDE FINAL: CNPJ no HTML fora do bloco cifrado; nao gravei')
         # 23/12/2026 (fatia 3): a lista de negociacoes (nome da loja e proximo passo) e so da camada cifrada
+        norm = lambda x: re.sub(r'\s+', ' ', str(x or '')).strip().lower()
+        fora_n = norm(fora)
         for i in (json.load(open(claro, encoding='utf-8')).get('negociando') or {}).get('itens') or []:
             for campo in ('empresa', 'passo'):
-                v = str(i.get(campo) or '')
-                if len(v) >= 6 and v in fora:
+                v = norm(i.get(campo))
+                if len(v) >= 6 and v in fora_n:
                     sys.exit('REDE FINAL: ' + campo + ' de negociacao no HTML fora do bloco cifrado; nao gravei')
 
 
@@ -654,9 +659,9 @@ def main():
                 if not all(isinstance(trabalho.get(k), int) and not isinstance(trabalho.get(k), bool) and trabalho[k] >= 0 for k in ('congelado_nos', 'congelado_sdr')) or trabalho['congelado_nos'] + trabalho['congelado_sdr'] != trabalho.get('congelado'):
                     raise Erro('trabalho.congelado_nos/congelado_sdr: inteiros que somam o total de congelados')
             if 'negociando' in trabalho:   # 23/12/2026: so contagens (nunca nome de loja nem passo na parte publica)
-                g = trabalho['negociando']; so_chaves(g, ['total', 'parados', 'vencidos', 'lido_em'], 'trabalho.negociando', ['total', 'parados', 'vencidos', 'lido_em'])
-                if any((not isinstance(g[k], int)) or isinstance(g[k], bool) or g[k] < 0 for k in ('total', 'parados', 'vencidos')) or g['parados'] > g['total'] or g['vencidos'] > g['total'] or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', str(g['lido_em'])):
-                    raise Erro('trabalho.negociando: total, parados e vencidos inteiros (parados e vencidos <= total) e lido_em AAAA-MM-DD HH:MM')
+                g = trabalho['negociando']; so_chaves(g, ['total', 'parados', 'vencidos', 'lido_dia'], 'trabalho.negociando', ['total', 'parados', 'vencidos', 'lido_dia'])
+                if any((not isinstance(g[k], int)) or isinstance(g[k], bool) or g[k] < 0 for k in ('total', 'parados', 'vencidos')) or g['parados'] > g['total'] or g['vencidos'] > g['total'] or not re.match(r'^\d{4}-\d{2}-\d{2}$', str(g['lido_dia'])):
+                    raise Erro('trabalho.negociando: total, parados e vencidos inteiros (parados e vencidos <= total) e lido_dia AAAA-MM-DD (so a data, sem hora)')
             if trabalho['schema'] != 'cs-trabalho/1' or not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$', trabalho['fonte_agendor']):
                 raise Erro('trabalho: schema cs-trabalho/1 e fonte_agendor AAAA-MM-DD HH:MM')
     except Erro as e:

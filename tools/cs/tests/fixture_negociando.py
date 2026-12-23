@@ -6,7 +6,7 @@ import json, os, subprocess, sys
 AQUI = os.path.dirname(os.path.abspath(__file__)); CS = os.path.dirname(AQUI)
 sys.path.insert(0, AQUI)
 import fixture_congelado as fc
-NEG = {'schema': 'cs-negociando/1', 'lido_em': '2026-12-23 12:00', 'hoje': '2026-12-23', 'ativo': True, 'total': 3, 'parados': 2, 'vencidos': 1, 'itens': [
+NEG = {'schema': 'cs-negociando/1', 'lido_dia': '2026-12-23', 'hoje': '2026-12-23', 'ativo': True, 'total': 3, 'parados': 2, 'vencidos': 1, 'itens': [
     {'empresa': 'Drogaria Exemplo Alfa', 'passo': 'Enviar proposta de reposicao', 'ate': '2026-12-20', 'ate_br': '20/12/2026', 'desde': '2026-12-01', 'ultimo_toque': '2026-12-15', 'dias_parado': 6, 'parado': True, 'vencido': True, 'dias_vencido': 3, 'papel': 'Sucesso do Cliente'},
     {'empresa': 'Farmacia Exemplo Beta', 'passo': 'Aguardar retorno do socio', 'ate': '2026-12-30', 'ate_br': '30/12/2026', 'desde': '2026-12-10', 'ultimo_toque': '2026-12-17', 'dias_parado': 4, 'parado': True, 'vencido': False, 'dias_vencido': 0, 'papel': 'Sucesso do Cliente'},
     {'empresa': 'Mercado Exemplo Gama', 'passo': 'Ligar para fechar o pedido', 'ate': '2027-01-05', 'ate_br': '05/01/2027', 'desde': '2026-12-22', 'ultimo_toque': '2026-12-23', 'dias_parado': 0, 'parado': False, 'vencido': False, 'dias_vencido': 0, 'papel': 'Sucesso do Cliente'}]}

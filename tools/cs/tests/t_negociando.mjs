@@ -23,7 +23,7 @@ const D1 = gera(); const HTML = fs.readFileSync(D1 + '/index.html', 'utf8'); con
   t('sem senha: lista NAO aparece e pede a senha', !d.querySelector('#cs-fn-neg-tb') && /com a senha/.test(txt(d, '#cs-fn-neg-senha') || ''));
   t('sem senha: nenhum nome de loja nem passo na pagina', !/Exemplo (Alfa|Beta|Gama)|proposta de reposicao|Aguardar retorno/.test(d.body.textContent) && !/Drogaria Exemplo|Farmacia Exemplo|Mercado Exemplo/.test(HTML));
   t('explica que e contagem a parte (loja continua na etapa do Agendor)', /Contagem à parte/.test(txt(d, '#cs-fn-negociando')));
-  t('hora da leitura aparece', /12:00 de 23\/12\/2026/.test(txt(d, '#cs-fn-negociando')));
+  t('so a DATA da leitura aparece (sem hora)', /Última leitura em 23\/12\/2026/.test(txt(d, '#cs-fn-negociando')) && !/\d{2}:\d{2}/.test(txt(d, '#cs-fn-negociando')));
   const dv = txt(d, '#cs-fn-cong-div') || '';
   t('congelados: "Por nós: 2" e "Pelo SDR na página: 1"', /Congelados: 3/.test(dv) && /Por nós: 2/.test(dv) && /Pelo SDR na página: 1/.test(dv), dv);
   t('as etapas exclusivas do funil continuam (congelado 3)', txt(d, '[data-et-trab=congelado] b') === '3');
@@ -40,6 +40,9 @@ const D1 = gera(); const HTML = fs.readFileSync(D1 + '/index.html', 'utf8'); con
   t('2a linha: parada, data ainda valida', tx[1][0] === 'Farmacia Exemplo Beta' && tx[1][2] === '30/12/2026' && tx[1][4] === 'parada', JSON.stringify(tx[1]));
   t('3a linha: em dia, 0 dias úteis', tx[2][0] === 'Mercado Exemplo Gama' && tx[2][3] === '0 dias úteis' && tx[2][4] === 'em dia', JSON.stringify(tx[2]));
   t('lista nao traz telefone nem link', !/\d{8,}|https?:\/\//.test(d.querySelector('#cs-fn-neg-tb').textContent));
+  const cart = [...d.querySelectorAll('#cs-fn-neg-cards-l .neg-c')];
+  t('versao celular: 1 cartao por loja, com loja, proximo passo, data combinada e situacao', cart.length === 3 && /Drogaria Exemplo Alfa/.test(cart[0].textContent) && /Próximo passo/.test(cart[0].textContent) && /Data combinada20\/12\/2026/.test(cart[0].textContent) && /Situação/.test(cart[0].textContent) && /data vencida há 3 dias e parada/.test(cart[0].textContent));
+  t('css: no celular a tabela some e os cartoes aparecem (sem rolagem lateral)', /@media \(max-width:560px\)\{#cs-fn-neg-tb-w\{display:none\}\.neg-cards\{display:block\}/.test(HTML) && /\.neg-cards\{display:none\}/.test(HTML));
 }
 { // dado nao lido: avisa, nunca zero
   const d = abrir(fs.readFileSync(gera('--sem-negociando') + '/index.html', 'utf8')).window.document;
