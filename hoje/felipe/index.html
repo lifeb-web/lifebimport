@@ -345,6 +345,7 @@ button.copiar.ok{background:var(--green-bg);color:var(--green);border-color:var(
 .hdr-bts{display:flex;gap:6px}
 #bFecharLead{position:relative} #bFecharLead.fila-nova::after{content:'';position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--magenta);border:2px solid var(--head)} /* 17.5 (#3047): ponto discreto = há atualização da fila retida */
 #painelLead .secao{border:1px solid var(--border);border-radius:10px;background:var(--card);padding:10px 12px}
+#painelLead .nota-tarefas,#painelLead .saida-aviso{border:2px solid #a8155b;background:#fdf3f8;margin-top:10px}.nota-tarefas>p,.saida-aviso>p{font-weight:700;margin:0 0 8px}.nota-tarefas>button,.saida-aviso>button{margin:8px 8px 0 0}
 #painelLead .secao h3{font-size:14px;font-weight:800;color:var(--purple);margin-bottom:6px}
 #painelLead dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}
 #painelLead dt{color:var(--muted);font-weight:600} #painelLead dd{overflow-wrap:anywhere}
@@ -1289,7 +1290,7 @@ function registrarRepPend(dealId, titulo, j) { if (!(j && j.arena && j.arena.dea
 function soltaRepPend(dealId) { delete S.repPend[dealId]; guardaRepPend(); }
 function soltaRepPorArena(arenaId) { var mexeu = false; Object.keys(S.repPend).forEach(function (k) { if (String(S.repPend[k].arenaId) === String(arenaId)) { delete S.repPend[k]; mexeu = true; } }); if (mexeu) guardaRepPend(); }
 function soltaRepSumidos(itens) { var ids = {}; (itens || []).forEach(function (i) { ids[String(i.dealId)] = true; }); var mexeu = false; Object.keys(S.repPend).forEach(function (k) { var p = S.repPend[k]; if (!ids[String(p.arenaId)] && Date.now() - (p.t || 0) > 120000) { delete S.repPend[k]; mexeu = true; } }); if (mexeu) { guardaRepPend(); redesenharTudo(); } } // saiu de "aguardando representante" (ficou com alguém): a pendência acaba
-async function abrirEscolhaRep(dealId) { await abrirLead(dealId, null); var L = S.L, pend = S.repPend[dealId]; if (L && L.dealId === dealId && pend) { L.rep = { arenaId: pend.arenaId, link: pend.link, responsaveis: pend.responsaveis, mensagem: pend.mensagem, dono: null }; mostrarGanhoModal(L); } }
+async function abrirEscolhaRep(dealId) { if (S.L) S.L.avisouSaida = true; await abrirLead(dealId, null); var L = S.L, pend = S.repPend[dealId]; if (L && L.dealId === dealId && pend) { L.rep = { arenaId: pend.arenaId, link: pend.link, responsaveis: pend.responsaveis, mensagem: pend.mensagem, dono: null }; mostrarGanhoModal(L); } }
 function tocandoCampo() { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
 function saidaOk(e, j) {
   marcaSalvo(j);
@@ -3075,7 +3076,7 @@ function renderLead() {
   var sel = seloOrigem((lead.origemDeal && lead.origemDeal.nome) || lead.origemMae || '', true); if (sel) bar.appendChild(sel);
   if (lead.tipoRetorno) bar.appendChild(el('span', 'etq', String(lead.tipoRetorno)));
   bar.appendChild(el('span', 'sub', [lead.funilNome, lead.etapa].filter(Boolean).join(' · ') + (lead.status && lead.status !== 'andamento' ? ' · ' + (lead.status === 'ganho' ? 'GANHO' : 'PERDIDO') : '')));
-  corpo.textContent = ''; L.refs = L.refs || {}; var ac = acoesDe(L); if (L.saidaAv && tarefasHoje(L).length) corpo.appendChild(avisoSaida(L));
+  corpo.textContent = ''; L.refs = L.refs || {}; var ac = acoesDe(L); if (L.saidaAv && !tarefasHoje(L).length) L.saidaAv = null; if (L.saidaAv) corpo.appendChild(avisoSaida(L));
   if (lead.reativacao && lead.status === 'andamento') { var nr = el('div', 'secao reativacao-aviso'); nr.setAttribute('data-fk', 'reativacao-aviso'); nr.appendChild(el('p', 'sub', lead.completo ? 'Reativação: o Serasa já está conferido.' : 'Reativação: só falta consultar o Serasa.')); corpo.appendChild(nr); } // 17.8 (Robert #3642): cliente que já teve projeto; os outros dados já foram preenchidos antes
   if (lead.status && lead.status !== 'andamento') { var st = el('div', 'secao'); st.appendChild(el('strong', null, lead.status === 'ganho' ? 'Este negócio já está Ganho.' : 'Este negócio está Perdido.')); corpo.appendChild(st); }
   // 19/11 (Robert #3623, lead 46044521): no negócio do ARENA (raia Closer) a OBSERVAÇÃO DO SDR é o que o SDR escreveu para o representante: aparece em destaque, inteira, logo no topo (antes só aparecia 'Resumo da Ana: Origem INBOUND')
@@ -3964,7 +3965,7 @@ async function salvarNota(L) {
   notaPendTira(L, pend.id);
   if (j.ok !== false && j._status < 300 && j.confirmado !== false) {
     if (j.lead) L.lead = livroLead(j.lead, L.dealId, 'nota'); else if (j.conferindo && j.notaNova) { notaOtimAplica(L, j.notaNova); conferirLeadDepois(L, { dealId: L.dealId, tipo: 'nota', caminho: '/nota' }); } else { var q = new Date(); L.lead.notas = [{ id: 'novo', quando: ('0' + q.getDate()).slice(-2) + '/' + ('0' + (q.getMonth() + 1)).slice(-2) + ' ' + ('0' + q.getHours()).slice(-2) + ':' + ('0' + q.getMinutes()).slice(-2), texto: tx.slice(0, 200) }].concat(L.lead.notas || []).slice(0, 3); }
-    L.anotou = true; L.notaBloco = tarefasHoje(L).length > 0; L.notaEst = L.notaBloco ? null : { tipo: 'ok', texto: j.jaEstava ? 'Essa nota já estava salva.' : 'Nota salva.', retry: null }; if (S.L === L) renderLead();
+    L.anotou = true; L.notaBloco = tarefasHoje(L).length > 0; L.notaEst = L.notaBloco ? null : { tipo: 'ok', texto: j.jaEstava ? 'Essa nota já estava salva.' : 'Nota salva.', retry: null }; if (S.L === L) { renderLead(); var q = L.notaBloco && document.querySelector('[data-fk="nota-tarefas"]'); if (q && q.scrollIntoView) q.scrollIntoView({ block: 'center' }); }
     setTimeout(function () { if (L.notaEst && L.notaEst.tipo === 'ok') setNota(L, '', ''); }, 4000);
   } else { if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } L.notaEst = { tipo: 'erro', texto: msgErro(j) + ' O texto voltou para a caixa.', retry: function () { salvarNota(L); } }; if (S.L === L) renderLead(); }
 }
