@@ -99,6 +99,7 @@ kbd{font-family:var(--font);font-size:13px;border:1px solid var(--border);border
 .item.feito .pas{color:var(--green);font-weight:700}
 .item.feito a.bt{background:transparent;color:var(--green);border:1.5px solid var(--green-bd)}
 .item.atrasado{border-left-color:var(--red);background:var(--red-bg)}
+.col.neg-col{border:2px solid var(--purple)}.col.neg-col h3{color:var(--purple)}.item.neg-alerta{border:2px solid var(--red);border-left-width:6px;background:var(--red-bg)}.item.neg-alerta .neg-pas{color:var(--red);font-weight:700}
 .item.atrasado .pas{color:var(--red);font-weight:700}
 .item .pas.atras-aviso{color:var(--red);font-weight:700}
 .item.inbitem{border-left-color:var(--magenta)}
@@ -636,7 +637,7 @@ html{overflow-x:hidden}
 .secao.cong>p.sub{margin-bottom:8px}
 .secao.cong .cong-linha{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .secao.cong button.cong-chip{flex:0 0 auto;min-height:44px;padding:0 14px}
-.secao.cong button.cong-chip.on,button.sec.on[data-fk="cong-abrir"]{background:var(--purple);color:#fff}
+.secao.cong button.cong-chip.on,button.sec.on[data-fk="cong-abrir"],button.sec.on[data-fk="neg-abrir"]{background:var(--purple);color:#fff}
 .secao.cong .cong-ou{font-size:14px;color:var(--muted);margin:0 2px}
 #painelLead .secao.cong input[type=date]{width:auto;flex:0 0 170px;min-width:150px}
 .secao.cong .cong-volta{font-weight:700;font-size:15px;margin-top:4px}
@@ -1904,14 +1905,14 @@ function medidasBlocos(bl) { var gap = 8, pad = 20; try { var cs = window.getCom
 // Devolve a lista de ids que ficam ABERTOS (ou null = não se aplica: tela estreita/sem medida, tudo como a 17.5). Prioridade: abertas por você (a mais recente primeiro), depois maior volume, depois a ordem da tela.
 function planoColunas(meta, W, med) {
   if (!W || !modoComputador()) return null; med = med || { gap: 8, pad: 20 };
-  var abertas = meta.filter(function (m) { return m.abre; }); var total = meta.length; var util = W - med.pad;
-  function cabe(k) { return k * COL_MIN + (total - k) * COL_TIRA + Math.max(0, total - 1) * med.gap <= util; }
-  var k = abertas.length; while (k > 1 && !cabe(k)) k--;
-  if (k >= abertas.length) return abertas.map(function (m) { return m.id; });
-  var ord = abertas.map(function (m, i) { return { m: m, i: i, o: (S.expOrd && S.expOrd[m.id]) || 0 }; });
+  var abertas = meta.filter(function (m) { return m.abre; }); var total = meta.length; var util = W - med.pad; var fx = abertas.filter(function (m) { return m.fixa; }).length; // fixa = nunca vira faixa (Em negociação comigo)
+  function cabe(k) { k += fx; return k * COL_MIN + (total - k) * COL_TIRA + Math.max(0, total - 1) * med.gap <= util; }
+  var opc = abertas.length - fx, k = opc; while (k > (fx ? 0 : 1) && !cabe(k)) k--;
+  if (k >= opc) return abertas.map(function (m) { return m.id; });
+  var ord = abertas.filter(function (m) { return !m.fixa; }).map(function (m, i) { return { m: m, i: i, o: (S.expOrd && S.expOrd[m.id]) || 0 }; });
   ord.sort(function (a, b) { return (b.o - a.o) || (b.m.n - a.m.n) || (a.i - b.i); });
   var fica = {}; ord.slice(0, k).forEach(function (x) { fica[x.m.id] = 1; });
-  return abertas.filter(function (m) { return fica[m.id]; }).map(function (m) { return m.id; });
+  return abertas.filter(function (m) { return m.fixa || fica[m.id]; }).map(function (m) { return m.id; });
 }
 var _obsBlocos = null, _obsTm = null;
 function reajustaColunas() { // largura mudou: só redesenha se o plano de raias abertas/tiras mudou
@@ -2002,6 +2003,15 @@ function desenharBlocos() {
     anexarEmBlocos(kc.l, lc, function (x) { return cartao(x.it, { atras: x.c === 0, sem_abriu: false, texto: function (y) { return x.c === 0 ? 'Tarefa vencida' + (y.venceEm ? ' em ' + dataBR(y.venceEm) : '') : (x.c === 1 ? 'Sem atividade há mais de 3 dias' : ''); } }); });
     kc.vazio = ord.length === 0; kc.id = 'closer'; kc.titulo = 'Closer'; kc.n = ord.length; kc.recolherPadrao = true; kc.verRotulo = true; cols.push(kc); if (S.expande.closer) closerPreCarga(lc.map(function (x) { return x.it.dealId; }));
   }
+  if (ngOn()) { // EM NEGOCIAÇÃO COMIGO (só Paulo): fica depois do Inbound e antes das Atrasadas; nunca recolhe
+    var ngl = ngItens(), ngv = ngl.filter(function (i) { return casaBusca(i, busca); }), ngn = ngl.filter(ngAlerta).length;
+    var kn = coluna('negociando', 'Em negociação comigo', 'Lojas em que você está negociando. Elas saem da cadência até você voltar para ela. Passou da data ou parado há 3 dias úteis ou mais: aparece no topo.', plural(ngl.length, 'loja', 'lojas') + (ngn ? ' · ' + ngn + ' pedindo atenção' : ''), 'neg-col');
+    if (d.negociandoIndisponivel) kn.l.appendChild(el('p', 'vazio', 'Não consegui ler a lista agora.'));
+    if (!ngl.length && !d.negociandoIndisponivel) kn.l.appendChild(el('p', 'vazio', 'Nenhuma loja em negociação agora.'));
+    else if (ngl.length && !ngv.length) kn.l.appendChild(el('p', 'vazio', 'Nenhum resultado para essa busca aqui.'));
+    anexarEmBlocos(kn.l, ngv, ngCartao);
+    kn.vazio = ngl.length === 0; kn.id = 'negociando'; kn.titulo = 'Em negociação comigo'; kn.n = ngl.length; kn.fixa = true; cols.push(kn);
+  }
   // ATRASADAS (nunca somem), agrupadas por empresa
   if (d.atrasadas && d.atrasadas.total && ((d.atrasadas.grupos || []).some(function (g) { return !emDia[String(g.dealId)]; }))) { // 07/12: só empresas SEM tarefa hoje (as outras levam o aviso no cartão do dia)
     var gr = (d.atrasadas.grupos || []).filter(function (g) { return visivel(g) && !emDia[String(g.dealId)]; }); var ta = gr.reduce(function (s, g) { return s + g.n; }, 0);
@@ -2019,10 +2029,10 @@ function desenharBlocos() {
   kl.vazio = false; kl.id = 'liberados'; kl.titulo = 'Iniciados hoje'; kl.n = lib.length; kl.recolherPadrao = true; cols.push(kl);
   // colunas vazias (e "Iniciados hoje", por padrão) viram uma faixa fina clicável; as demais dividem a largura da tela, sem rolagem lateral.
   // 17.6A: se as abertas não cabem com ~220 px cada, as de MENOR volume (e não escolhidas por você) também viram faixa clicável. Nenhuma raia some.
-  var meta = cols.map(function (k) { return { id: k.id, n: k.n || 0, abre: !(k.recolherPadrao ? !S.expande[k.id] : (k.vazio && !S.expande[k.id])) }; });
+  var meta = cols.map(function (k) { return { id: k.id, n: k.n || 0, fixa: !!k.fixa, abre: k.fixa || !(k.recolherPadrao ? !S.expande[k.id] : (k.vazio && !S.expande[k.id])) }; });
   var plano = planoColunas(meta, larguraBlocos(bl)); S.planoMeta = meta; S.planoSig = plano ? plano.join(',') : ''; S.planoW = larguraBlocos(bl);
   cols = cols.map(function (k) {
-    var colapsar = k.recolherPadrao ? !S.expande[k.id] : (k.vazio && !S.expande[k.id]); var porLargura = false;
+    if (k.fixa) return k; var colapsar = k.recolherPadrao ? !S.expande[k.id] : (k.vazio && !S.expande[k.id]); var porLargura = false;
     if (!colapsar && plano && plano.indexOf(k.id) < 0) { colapsar = true; porLargura = true; }
     if (!colapsar) { if ((k.vazio || k.recolherPadrao) && S.expande[k.id]) { var rc = el('button', 'recolher', 'recolher'); rc.onclick = function () { fixaColuna(k.id, false); desenharBlocos(); }; k.c.querySelector('.col-h h3').appendChild(rc); } return k; }
     var f = el('section', 'col colapsada'); f.setAttribute('data-col', k.id); if (porLargura) f.setAttribute('data-por-largura', '1'); var fb = el('button', 'faixa', k.titulo + ' (' + k.n + ')' + (k.verRotulo ? ' · Ver' : '')); fb.type = 'button'; fb.setAttribute('aria-expanded', 'false'); fb.title = porLargura ? 'Não coube na largura da tela. Clique para abrir esta raia (a de menor volume vira faixa).' : 'Clique para abrir'; fb.onclick = function () { fixaColuna(k.id, true); desenharBlocos(); }; f.appendChild(fb);
@@ -3251,7 +3261,9 @@ function renderRodape(L) {
   if (lead.status === 'ganho' && S.repPend[L.dealId]) { var br = el('button', 'forte', 'Escolher representante'); br.type = 'button'; br.onclick = function () { var pd = S.repPend[L.dealId]; L.rep = { arenaId: pd.arenaId, link: pd.link, responsaveis: pd.responsaveis, mensagem: pd.mensagem, dono: null }; mostrarGanhoModal(L); }; row.appendChild(br); }
   if (!andamento && lead.acoes && lead.acoes.reabrir && S.repPend[L.dealId] == null) { var bre = el('button', 'forte', lead.status === 'ganho' ? 'Tirar o Ganho e reabrir' : 'Reabrir lead'); bre.type = 'button'; bre.disabled = !!L.ocupado; bre.onclick = function () { reabrirLead(L); }; row.appendChild(bre); var dre = el('p', 'sub', lead.status === 'ganho' ? 'Volta para Em andamento. Só dá se ainda não foi para o time de vendas.' : 'Volta para Em andamento, na mesma etapa da cadência.'); rd.appendChild(dre); }
   if (ac.perdido && andamento) { var bp = el('button', 'sec', 'Marcar como Perdido'); bp.type = 'button'; bp.setAttribute('aria-expanded', L.perdidoAberto ? 'true' : 'false'); bp.onclick = function () { L.perdidoAberto = !L.perdidoAberto; if (L.perdidoAberto) L.vendaAberta = false; renderRodape(L); }; row.appendChild(bp); }
-  if (congOn() && ac.perdido && andamento && lead.funil !== 'closer') { var bcg = el('button', 'sec', 'Congelar'); bcg.type = 'button'; bcg.setAttribute('data-fk', 'cong-abrir'); bcg.setAttribute('aria-expanded', L.congAberto ? 'true' : 'false'); bcg.title = 'Esconde o lead até uma data e leva as tarefas abertas para esse dia'; if (L.congAberto) bcg.classList.add('on'); bcg.onclick = function () { L.congAberto = !L.congAberto; if (L.congAberto) { L.perdidoAberto = false; L.vendaAberta = false; L.vdAberta = false; } renderRodape(L); if (L.congAberto) congFoco(); }; row.appendChild(bcg); } // 16/12 Congelar lead (o Agendor não congela por API: o congelamento é da Hoje)
+  if (congOn() && ac.perdido && andamento && lead.funil !== 'closer') { var bcg = el('button', 'sec', 'Congelar'); bcg.type = 'button'; bcg.setAttribute('data-fk', 'cong-abrir'); bcg.setAttribute('aria-expanded', L.congAberto ? 'true' : 'false'); bcg.title = 'Esconde o lead até uma data e leva as tarefas abertas para esse dia'; if (L.congAberto) bcg.classList.add('on'); bcg.onclick = function () { L.congAberto = !L.congAberto; if (L.congAberto) { L.perdidoAberto = false; L.vendaAberta = false; L.vdAberta = false; L.ngAberto = false; } renderRodape(L); if (L.congAberto) congFoco(); }; row.appendChild(bcg); } // 16/12 Congelar lead (o Agendor não congela por API: o congelamento é da Hoje)
+  if (ngOn() && ac.perdido && andamento && lead.funil !== 'closer') { var ni = ngDe(L.dealId), bng = el('button', 'sec', ni ? 'Atualizar próximo passo' : 'Estou negociando'); bng.type = 'button'; bng.setAttribute('data-fk', 'neg-abrir'); bng.setAttribute('aria-expanded', L.ngAberto ? 'true' : 'false'); if (L.ngAberto) bng.classList.add('on'); bng.onclick = function () { L.ngAberto = !L.ngAberto; if (L.ngAberto) { L.perdidoAberto = L.vendaAberta = L.vdAberta = L.congAberto = false; if (ni && !L.ngPasso) { L.ngPasso = ni.passo; L.ngAte = ni.ate; } } renderRodape(L); if (L.ngAberto) negFoco(); }; row.appendChild(bng);
+    if (ni) { var bnv = el('button', 'sec', 'Voltar para a cadência'); bnv.type = 'button'; bnv.setAttribute('data-fk', 'neg-voltar'); bnv.onclick = function () { negVoltar(L); }; row.appendChild(bnv); } } // 23/12 Estou negociando (só Paulo)
   var ctt = SDR_SLUG === 'paulo' ? cttEstado(L) : null; var sc = SDR_SLUG === 'paulo' && ac.solicitarContato && ac.solicitarContato.podeSolicitar === true ? ac.solicitarContato : null;   // 07/12 (Robert #4806/#4841): pedir ao representante dono da empresa o contato do decisor
   if (sc && andamento && !ctt) { var bct = el('button', 'sec', 'Solicitar contato ao representante'); bct.type = 'button'; bct.setAttribute('data-fk', 'ctt-abrir'); bct.setAttribute('aria-expanded', L.cttAberto ? 'true' : 'false'); bct.onclick = function () { L.cttAberto = !L.cttAberto; if (L.cttAberto) { L.perdidoAberto = false; L.vendaAberta = false; } renderRodape(L); }; row.appendChild(bct); }
   if (ctt) { var selo = el('div', 'selo-ctt', ctt.resp ? 'Representante ' + ctt.repNome + ' respondeu o contato em ' + (ctt.respQuando || ctt.quando) : 'Contato pedido ao representante ' + ctt.repNome + ' em ' + ctt.quando); selo.setAttribute('data-fk', 'ctt-selo'); selo.setAttribute('role', 'status'); selo.style.cssText = 'margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--bg2,#f2eefb);font-weight:700;font-size:14px'; rd.appendChild(selo);
@@ -3268,6 +3280,7 @@ function renderRodape(L) {
     f.appendChild(sm); f.appendChild(nota); f.appendChild(cont); f.appendChild(bc); rd.appendChild(f);
   }
   if (L.congAberto && congOn() && ac.perdido && andamento && lead.funil !== 'closer') rd.appendChild(painelCongelar(L));
+  if (L.ngAberto && ngOn() && ac.perdido && andamento && lead.funil !== 'closer') rd.appendChild(painelNegociar(L));
   if (L.vendaAberta && ac.ganhoVenda && andamento) rd.appendChild(painelVenda(L));
   if (L.vdAberta && vdAtiva() && ac.vendaDireta && andamento) rd.appendChild(painelVendaDireta(L));
   if (L.perdidoAberto && ac.perdido && andamento && lead.funil === 'closer' && !(L.motivos || []).length) carregarMotivosCloser(L);
@@ -4284,6 +4297,63 @@ function abrirAguardando() { S.ag.aberto = true; $('painelAguard').classList.rem
 function fecharAguardando() { S.ag.aberto = false; $('painelAguard').classList.add('hide'); if (S.ag.timer) { clearInterval(S.ag.timer); S.ag.timer = null; } try { $('bAguard').focus(); } catch (e) { logFalha('l2140 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } }
 $('bAguard').onclick = abrirAguardando; $('bFecharAguard').onclick = fecharAguardando; $('bAtualizarAguard').onclick = function () { carregarAguardando(false, true); };
 
+// ---------- Estou negociando (23/12/2026, só Paulo). Servidor: /lead/:id/negociar e /negociar-voltar; a raia vem de dados.negociando ----------
+S.ng = { livro: {} }; // dealId -> { item | sai, ts }: o que EU fiz vale na hora; leitura velha do servidor nunca desfaz (some quando o servidor concorda ou em 20 min)
+function ngOn() { return !!(S.dados && S.dados.negociandoAtivo === true); }
+function ngRegra(k, p) { var r = S.dados && S.dados.negociandoRegras; return r && r[k] > 0 ? r[k] : p; }
+function ngAlerta(i) { return !!(i.vencido || i.parado); }
+function ngItens() {
+  var base = (S.dados && S.dados.negociando && S.dados.negociando.itens) || [], now = Date.now(), G = S.ng.livro, out = [], vis = {};
+  base.forEach(function (i) { var g = G[i.dealId]; vis[i.dealId] = 1; if (g && now - g.ts > 1200000) { delete G[i.dealId]; g = null; if (S.ocultos[i.dealId] === 'neg') delete S.ocultos[i.dealId]; }
+    if (g && g.sai) return; if (g && g.item && !(g.item.passo === i.passo && g.item.ate === i.ate)) { out.push(g.item); return; }
+    if (g) { delete G[i.dealId]; if (S.ocultos[i.dealId] === 'neg') delete S.ocultos[i.dealId]; } if (S.ocultos[i.dealId] && S.ocultos[i.dealId] !== 'neg') return; out.push(i); });
+  Object.keys(G).forEach(function (k) { var g = G[k]; if (vis[k]) return; if (g.sai || now - g.ts > 1200000) { delete G[k]; return; } if (g.item && S.ocultos[k] === 'neg') out.push(g.item); });
+  var pe = function (i) { return (i.vencido ? 2 : 0) + (i.parado ? 1 : 0); };
+  return out.sort(function (a, b) { return (pe(b) - pe(a)) || (b.diasVencido - a.diasVencido) || (b.diasParado - a.diasParado) || (a.ate < b.ate ? -1 : a.ate > b.ate ? 1 : 0); });
+}
+function ngDe(id) { return ngItens().filter(function (i) { return String(i.dealId) === String(id); })[0] || null; }
+function ngCartao(it) {
+  var li = cartao(it, { sem_abriu: true, texto: function (x) { return 'Próximo passo: ' + x.passo; } }); var al = ngAlerta(it); if (al) li.classList.add('neg-alerta');
+  var ex = li.querySelector('.extra'), dp = Number(it.diasParado) || 0;
+  var pd = function (cl, t) { var e = el('div', 'pas' + (cl ? ' ' + cl : ''), t); li.insertBefore(e, ex); };
+  pd(it.vencido ? 'neg-pas' : '', 'Data: ' + (it.ateBr || congBr(it.ate))); if (!it.parado) pd('', dp > 0 ? 'Parado há ' + plural(dp, 'dia útil', 'dias úteis') : 'Mexido hoje'); if (it.pendente) pd('', 'Terminando de registrar…');
+  if (it.vencido) ex.appendChild(el('span', 'pill red', 'Passou da data')); if (it.parado) ex.appendChild(el('span', 'pill red', 'Parado há ' + plural(dp, 'dia útil', 'dias úteis')));
+  return li;
+}
+function ngValido(L) { var h = congYmd(Date.now()); return String(L.ngPasso || '').trim().length >= ngRegra('passoMin', 3) && congDataOk(L.ngAte) && L.ngAte >= h && L.ngAte <= congSoma(h, ngRegra('maxDias', 30)); }
+function painelNegociar(L) {
+  var f = el('div', 'secao cong'); f.style.marginTop = '8px'; f.setAttribute('data-fk', 'neg-form'); f.appendChild(el('h3', null, ngDe(L.dealId) ? 'Atualizar o próximo passo' : 'Estou negociando'));
+  f.appendChild(el('p', 'sub', 'O lead sai da cadência e vai para "Em negociação comigo" até a data. Se passar da data ou ficar parado, eu destaco.'));
+  var h = congYmd(Date.now()), mx = congSoma(h, ngRegra('maxDias', 30)), bc;
+  var chk = function () { bc.disabled = !ngValido(L) || !!L.ocupado; };
+  var c1 = el('div', 'campo'); var l1 = el('label', null, 'Próximo passo'); l1.setAttribute('for', 'neg_passo'); c1.appendChild(l1);
+  var ip = el('input'); ip.type = 'text'; ip.id = 'neg_passo'; ip.maxLength = ngRegra('passoMax', 120); ip.placeholder = 'Ex.: enviar catálogo de reposição'; ip.autocomplete = 'off'; ip.setAttribute('data-fk', 'neg-passo'); ip.value = L.ngPasso || ''; ip.oninput = function () { L.ngPasso = ip.value; chk(); }; c1.appendChild(ip); f.appendChild(c1);
+  var c2 = el('div', 'campo'); var l2 = el('label', null, 'Data'); l2.setAttribute('for', 'neg_data'); c2.appendChild(l2);
+  var di = el('input'); di.type = 'date'; di.id = 'neg_data'; di.min = h; di.max = mx; di.value = L.ngAte || ''; di.setAttribute('aria-label', 'Data do próximo passo (dia/mês/ano)'); di.setAttribute('data-fk', 'neg-data'); di.onchange = function () { L.ngAte = di.value || ''; chk(); }; var ln = el('div', 'cong-linha'); ln.appendChild(di); c2.appendChild(ln);
+  c2.appendChild(el('p', 'sub', 'De hoje até ' + congBr(mx) + ' (' + ngRegra('maxDias', 30) + ' dias).')); f.appendChild(c2);
+  var ac = el('div', 'cong-acoes'); bc = el('button', 'forte', 'Registrar'); bc.type = 'button'; bc.setAttribute('data-fk', 'neg-confirmar'); bc.onclick = function () { negociarLead(L); };
+  var bx = el('button', 'sec', 'Cancelar'); bx.type = 'button'; bx.setAttribute('data-fk', 'neg-cancelar'); bx.onclick = function () { L.ngAberto = false; renderRodape(L); };
+  ac.appendChild(bc); ac.appendChild(bx); f.appendChild(ac); f.onkeydown = function (ev) { if (ev && ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); L.ngAberto = false; renderRodape(L); } };
+  chk(); return f;
+}
+function negFoco() { try { var f = document.querySelector('[data-fk="neg-form"]'); if (!f) return; if (f.scrollIntoView) f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); var i = f.querySelector('input'); if (i) i.focus({ preventScroll: true }); } catch (e) { logFalha('negociando: foco', e); } }
+async function negociarLead(L) {
+  if (L.ocupado || S.L !== L || !ngValido(L)) return; var id = L.dealId, nome = L.lead.titulo || 'este lead', h = congYmd(Date.now()), G = S.ng.livro, g0 = G[id], oc0 = S.ocultos[id], ant = ngDe(id);
+  var corpo = { passo: String(L.ngPasso).trim(), ate: L.ngAte }, it = { dealId: id, empresa: nome, passo: corpo.passo, ate: corpo.ate, ateBr: congBr(corpo.ate), desde: ant ? ant.desde : h, desdeBr: ant ? ant.desdeBr : congBr(h), ultimoToque: h, diasParado: 0, parado: false, vencido: false, diasVencido: 0, pendente: false, pessoa: (ant && ant.pessoa) || '', fone: (ant && ant.fone) || '', cidade: (ant && ant.cidade) || '', link: (ant && ant.link) || L.lead.link || '' };
+  L.ocupado = true; G[id] = { item: it, ts: Date.now() }; S.ocultos[id] = 'neg'; redesenharTudo(); fecharLead(); msg(nome + ': registrando a negociação… (já está em "Em negociação comigo")', 'aviso');
+  var j = await chamarLead(L, '/negociar', corpo); if (!j) return; L.ocupado = false;
+  if (j.fila === true || j.pendente === true) { msg(nome + ': o Agendor está ocupado. O registro ficou na fila e conclui sozinho; não precisa repetir.', 'aviso'); carregar(true, 'tarefas'); return; }
+  if (j.ok !== false && j._status < 300 && j.confirmado !== false) { var nj = j.negociando || {}; if (nj.ate && nj.ate !== it.ate) { it.ate = nj.ate; it.ateBr = congBr(nj.ate); } L.ngAberto = false; L.ngPasso = ''; L.ngAte = ''; msg(nome + ' em negociação até ' + it.ateBr + '. Salvo ✓', 'ok'); carregar(true, 'tarefas'); return; }
+  if (g0) G[id] = g0; else delete G[id]; if (oc0) S.ocultos[id] = oc0; else delete S.ocultos[id]; redesenharTudo(); msg(nome + ' voltou para a tela: ' + msgErro(j), 'erro'); S.L = L; $('painelLead').classList.remove('hide'); renderLead(); setEstado(L, 'erro', msgErro(j), function () { negociarLead(L); });
+}
+async function negVoltar(L) {
+  if (L.ocupado || S.L !== L) return; var id = L.dealId, nome = L.lead.titulo || 'este lead', G = S.ng.livro, g0 = G[id], oc0 = S.ocultos[id];
+  L.ocupado = true; G[id] = { sai: true, ts: Date.now() }; redesenharTudo(); fecharLead(); msg(nome + ': voltando para a cadência…', 'aviso');
+  var j = await chamarLead(L, '/negociar-voltar', {}); if (!j) return; L.ocupado = false;
+  if (j.fila === true || j.pendente === true) { msg(nome + ': o Agendor está ocupado. A volta ficou na fila e conclui sozinha; não precisa repetir.', 'aviso'); carregar(true, 'tarefas'); return; }
+  if (j.ok !== false && j._status < 300 && j.confirmado !== false) { if (S.ocultos[id] === 'neg') delete S.ocultos[id]; L.ngAberto = false; L.ngPasso = ''; L.ngAte = ''; redesenharTudo(); msg(nome + ' voltou para a cadência. Salvo ✓', 'ok'); carregar(true, 'tarefas'); return; }
+  if (g0) G[id] = g0; else delete G[id]; if (oc0) S.ocultos[id] = oc0; redesenharTudo(); msg(nome + ' continua em negociação: ' + msgErro(j), 'erro'); S.L = L; $('painelLead').classList.remove('hide'); renderLead(); setEstado(L, 'erro', msgErro(j), function () { negVoltar(L); });
+}
 // ---------- Congelar lead (16/12/2026, Robert #6570). O Agendor não congela por API: o congelamento é da Hoje (servidor: /lead/:id/congelar e /descongelar, lista em /congelados) ----------
 S.cg = { itens: [], nativos: [], aberto: false, seq: 0, timer: null, indisp: false, hoje: '' };
 function congOn() { return !!(S.dados && S.dados.congelamento && S.dados.congelamento.ativo); }
