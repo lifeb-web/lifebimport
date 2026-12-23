@@ -2935,6 +2935,8 @@ async function abrirLead(dealId, opener, item, ctx) {
   var painel = $('painelLead'); var mesmo = S.L && S.L.dealId === dealId && S.L.lead; var _tAb = mesmo ? 0 : rumAgora();
   var L = mesmo ? S.L : { dealId: dealId, lead: null, opcoes: (S.listas && S.listas.opcoes) || {}, motivos: (S.listas && S.listas.motivos) || [], responsaveis: (S.listas && S.listas.responsaveis) || [], edits: lerRascunho(dealId), forcar: {}, origemCampo: {}, mostrar: [], todos: false, ocupado: false, estado: null, receita: null, receitaCnpj: '', perdidoAberto: false, refs: {} };
   marcarAbertoNaLista(dealId, !!(item && (item.feito || item.estado === 'feito')));
+  var _ab = S.L; if (_ab && _ab.dealId !== dealId && seguraSaida(_ab, function () { abrirLead(dealId, opener, item, ctx); })) return; // 23/12: ir para outro lead também segura 1 vez
+  if (painel.classList.contains('hide')) { L.anotou = L.avisouSaida = L.notaBloco = false; L.saidaAv = null; } // visita nova
   if (!mesmo) limpaQualificando(); L.opener = opener || L.opener || null; L.item = item || L.item || null; L.ctx = ctx || L.ctx || null; S.L = L; painel.classList.remove('hide'); S.leadAbertoEm = Date.now();
   try { if (location.hash !== '#lead=' + dealId) { history.pushState(null, '', '#lead=' + dealId); S.pushou = true; } } catch (e) { logFalha('l1202 histórico indisponível: o lead abre do mesmo jeito', e); /* histórico indisponível: o lead abre do mesmo jeito */ }
   if (item && item._closer) closerMarcaId(dealId);
@@ -3073,7 +3075,7 @@ function renderLead() {
   var sel = seloOrigem((lead.origemDeal && lead.origemDeal.nome) || lead.origemMae || '', true); if (sel) bar.appendChild(sel);
   if (lead.tipoRetorno) bar.appendChild(el('span', 'etq', String(lead.tipoRetorno)));
   bar.appendChild(el('span', 'sub', [lead.funilNome, lead.etapa].filter(Boolean).join(' · ') + (lead.status && lead.status !== 'andamento' ? ' · ' + (lead.status === 'ganho' ? 'GANHO' : 'PERDIDO') : '')));
-  corpo.textContent = ''; L.refs = L.refs || {}; var ac = acoesDe(L);
+  corpo.textContent = ''; L.refs = L.refs || {}; var ac = acoesDe(L); if (L.saidaAv && tarefasHoje(L).length) corpo.appendChild(avisoSaida(L));
   if (lead.reativacao && lead.status === 'andamento') { var nr = el('div', 'secao reativacao-aviso'); nr.setAttribute('data-fk', 'reativacao-aviso'); nr.appendChild(el('p', 'sub', lead.completo ? 'Reativação: o Serasa já está conferido.' : 'Reativação: só falta consultar o Serasa.')); corpo.appendChild(nr); } // 17.8 (Robert #3642): cliente que já teve projeto; os outros dados já foram preenchidos antes
   if (lead.status && lead.status !== 'andamento') { var st = el('div', 'secao'); st.appendChild(el('strong', null, lead.status === 'ganho' ? 'Este negócio já está Ganho.' : 'Este negócio está Perdido.')); corpo.appendChild(st); }
   // 19/11 (Robert #3623, lead 46044521): no negócio do ARENA (raia Closer) a OBSERVAÇÃO DO SDR é o que o SDR escreveu para o representante: aparece em destaque, inteira, logo no topo (antes só aparecia 'Resumo da Ana: Origem INBOUND')
@@ -3924,6 +3926,7 @@ function secaoNota(L) {
   rod.appendChild(cont); rod.appendChild(bt); s.appendChild(ta); s.appendChild(rod); contaNota(L, cont, bt, ta);
   L.refs.notaEstado = el('div', 'estado nota-estado hide'); L.refs.notaEstado.setAttribute('role', 'status'); L.refs.notaEstado.setAttribute('aria-live', 'polite'); s.appendChild(L.refs.notaEstado);
   if (L.notaEst) setNota(L, L.notaEst.tipo, L.notaEst.texto, L.notaEst.retry);
+  var bn = L.notaBloco ? blocoNotaTarefas(L) : null; if (bn) s.appendChild(bn);
   var ns = (L.lead.notas || []).slice(0, 3);
   var pn = (L.notasPend || []).filter(function (q) { return !ns.some(function (n) { return String(n.texto || '') === String(q.texto || '').slice(0, 200); }); }); // 01/12: nota 'salvando' (otimista) até o servidor confirmar; some quando a nota real chega
   if (pn.length || ns.length) { var ul = el('ul', 'nota-lista'); pn.concat(ns).slice(0, 4).forEach(function (n) { var li = el('li'); if (n.salvando) li.className = 'nota-salvando'; li.appendChild(el('span', 'nq', n.quando || '')); li.appendChild(document.createTextNode(String(n.texto || '').slice(0, 200))); if (n.salvando) li.appendChild(el('span', 'sub', ' · salvando…')); ul.appendChild(li); }); s.appendChild(ul); }
@@ -3931,6 +3934,24 @@ function secaoNota(L) {
   return s;
 }
 // nota 12 em tools/hoje/NOTAS-DO-CODIGO.md
+// 23/12/2026: anotou e esqueceu de concluir. Nada conclui sozinho: só mostra as tarefas de hoje/atrasadas ao lado da nota (mesmos botões, ligação continua pedindo o resultado) e segura a saída UMA vez por visita.
+function tarefasHoje(L) { var h = hojeISO(); return !L.lead || L.lead.status !== 'andamento' || !acoesDe(L).tarefas ? [] : (L.lead.tarefas || []).filter(function (t) { return !t.feita && !t._salvando && (t.atrasada || t.venc === h) && !livroTem(L.dealId, t.id); }); }
+function blocoNotaTarefas(L) {
+  var ts = tarefasHoje(L); if (!ts.length) { L.notaBloco = false; return null; }
+  var b = el('div', 'secao nota-tarefas'); b.setAttribute('data-fk', 'nota-tarefas'); b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite');
+  b.appendChild(el('p', null, 'Nota salva. Este lead ainda tem ' + plural(ts.length, 'tarefa', 'tarefas') + ' para hoje:')); ts.forEach(function (t) { b.appendChild(linhaTarefa(L, t, false, true)); });
+  var ag = el('button', 'sec', 'Agora não'); ag.type = 'button'; ag.setAttribute('data-fk', 'nota-agora-nao'); ag.onclick = function () { L.notaBloco = false; renderLead(); var x = $('nt_nota'); if (x) x.focus(); }; b.appendChild(ag); return b;
+}
+function avisoSaida(L) {
+  var a = el('div', 'secao saida-aviso'); a.setAttribute('role', 'alert'); a.setAttribute('data-fk', 'saida-aviso'); a.appendChild(el('p', null, 'Você anotou e deixou ' + plural(tarefasHoje(L).length, 'tarefa aberta', 'tarefas abertas') + '.'));
+  var c = el('button', 'forte', 'Concluir agora'); c.type = 'button'; c.setAttribute('data-fk', 'saida-concluir'); c.onclick = function () { L.saidaAv = null; L.notaBloco = true; renderLead(); var x = document.querySelector('[data-fk="nota-tarefas"] button') || document.querySelector('.secao-tarefas .forte'); if (x) x.focus(); };
+  var o = el('button', 'sec', 'Sair assim mesmo'); o.type = 'button'; o.setAttribute('data-fk', 'saida-sair'); o.onclick = function () { var f = L.saidaAv || fecharLead; L.saidaAv = null; f(); }; a.appendChild(c); a.appendChild(o); return a;
+}
+function seguraSaida(L, seguir) { // true = segurou (aviso dentro do painel, só 1 vez por visita); o 2º Esc/Fechar sempre sai
+  if (!L || S.L !== L || !L.anotou || L.avisouSaida || $('painelLead').classList.contains('hide') || !tarefasHoje(L).length) return false;
+  L.avisouSaida = true; L.saidaAv = seguir; renderLead(); var b = document.querySelector('[data-fk="saida-concluir"]'); if (b) b.focus(); return true;
+}
+function sairLead() { if (!seguraSaida(S.L, fecharLead)) fecharLead(); }
 function notaPendTira(L, id) { L.notasPend = (L.notasPend || []).filter(function (q) { return q.id !== id; }); }
 async function salvarNota(L) {
   var tx = String(L.notaTexto || '').trim();
@@ -3939,11 +3960,11 @@ async function salvarNota(L) {
   L.notasPend = [pend].concat(L.notasPend || []); L.notaTexto = ''; notaRascGravar(L.dealId, ''); setNota(L, '', ''); if (S.L === L) renderLead(); rumVisual(_tV);
   var j; try { j = await chamarLead(L, '/nota', { texto: tx }, null, { tipo: 'nota', meta: { titulo: L.lead.titulo, texto: tx, pendId: pend.id } }); } catch (e) { logFalha('l1833 catch', e);  j = { _status: 0, ok: false }; }
   if (!j) { notaPendTira(L, pend.id); if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } if (S.L === L) renderLead(); return; } // 401: já saiu para o login, o texto fica guardado
-  if (j._enfileirado) { if (!lerSaida().some(function (x) { return x.meta && x.meta.pendId === pend.id; })) { notaPendTira(L, pend.id); if (S.L === L) renderLead(); } return; } // na caixa de saída (rede/ordem): sai sozinha; saidaOk/saidaRecusada fecham o 'salvando…' (a nota idêntica já na fila não entra duas vezes)
+  if (j._enfileirado) { if (!lerSaida().some(function (x) { return x.meta && x.meta.pendId === pend.id; })) { notaPendTira(L, pend.id); if (S.L === L) renderLead(); } else L.anotou = true; return; } // na caixa de saída (rede/ordem): sai sozinha; saidaOk/saidaRecusada fecham o 'salvando…' (a nota idêntica já na fila não entra duas vezes)
   notaPendTira(L, pend.id);
   if (j.ok !== false && j._status < 300 && j.confirmado !== false) {
     if (j.lead) L.lead = livroLead(j.lead, L.dealId, 'nota'); else if (j.conferindo && j.notaNova) { notaOtimAplica(L, j.notaNova); conferirLeadDepois(L, { dealId: L.dealId, tipo: 'nota', caminho: '/nota' }); } else { var q = new Date(); L.lead.notas = [{ id: 'novo', quando: ('0' + q.getDate()).slice(-2) + '/' + ('0' + (q.getMonth() + 1)).slice(-2) + ' ' + ('0' + q.getHours()).slice(-2) + ':' + ('0' + q.getMinutes()).slice(-2), texto: tx.slice(0, 200) }].concat(L.lead.notas || []).slice(0, 3); }
-    L.notaEst = { tipo: 'ok', texto: j.jaEstava ? 'Essa nota já estava salva.' : 'Nota salva.', retry: null }; if (S.L === L) renderLead();
+    L.anotou = true; L.notaBloco = tarefasHoje(L).length > 0; L.notaEst = L.notaBloco ? null : { tipo: 'ok', texto: j.jaEstava ? 'Essa nota já estava salva.' : 'Nota salva.', retry: null }; if (S.L === L) renderLead();
     setTimeout(function () { if (L.notaEst && L.notaEst.tipo === 'ok') setNota(L, '', ''); }, 4000);
   } else { if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } L.notaEst = { tipo: 'erro', texto: msgErro(j) + ' O texto voltou para a caixa.', retry: function () { salvarNota(L); } }; if (S.L === L) renderLead(); }
 }
@@ -4181,7 +4202,7 @@ async function acaoTarefa(L, caminho, corpo, otimista) { // aparece na hora; se 
   if (j.ok !== false && j._status < 300 && j.confirmado !== false) { aplicarResposta(L, j); if (/\/concluir$/.test(caminho)) atrasConcluida(L.dealId, j.lead); if (S.L === L) { renderLead(); setEstado(L, 'ok', j.mensagem || 'Tarefa atualizada e conferida ✓'); if (j.conferindo && !j.lead) conferirLeadDepois(L, { dealId: L.dealId, tipo: 'tarefa', caminho: caminho }); } carregar(true, 'tarefas'); }
   else { L.lead = antes; if (S.L === L) { renderLead(); setEstado(L, 'erro', j.ok !== false && j.confirmado === false ? 'Não consegui salvar. Desfiz na tela. ' + (j.mensagem || '') : msgErro(j), function () { acaoTarefa(L, caminho, corpo, otimista); }); } }
 }
-$('bFecharLead').onclick = fecharLead; $('bFecharGanho').onclick = fecharGanho;
+$('bFecharLead').onclick = sairLead; $('bFecharGanho').onclick = fecharGanho;
 
 
 
@@ -4421,7 +4442,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Tab') { var dlg = document.querySelector('.lig-ov .lig-cx') || ['modalGanho', 'painelLead', 'painelAguard', 'painelFila'].map($).filter(function (x) { return !x.classList.contains('hide'); })[0]; /* 04/11: o diálogo da ligação prende o Tab dentro dele */ if (dlg) { var fs = Array.prototype.filter.call(dlg.querySelectorAll('button,a[href],input,select,textarea,[tabindex]'), function (x) { return !x.disabled && x.getAttribute('tabindex') !== '-1' && !x.closest('.hide'); }); if (fs.length) { var a0 = fs[0], z = fs[fs.length - 1]; if (e.shiftKey && (document.activeElement === a0 || !dlg.contains(document.activeElement))) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && (document.activeElement === z || !dlg.contains(document.activeElement))) { e.preventDefault(); a0.focus(); } } } return; }
   if (e.ctrlKey || e.metaKey || e.altKey || $('s-dia').classList.contains('hide')) return;
   var alvo = e.target && e.target.tagName; var digitando = alvo === 'INPUT' || alvo === 'SELECT' || alvo === 'TEXTAREA';
-  if (e.key === 'Escape') { if (!$('painelAguard').classList.contains('hide')) { fecharAguardando(); return; } if (!$('modalGanho').classList.contains('hide')) { fecharGanho(); return; } if (!$('painelLead').classList.contains('hide')) { fecharLead(); return; } if (!$('painelFila').classList.contains('hide')) { $('painelFila').classList.add('hide'); return; } $('busca').value = ''; $('busca').blur(); bgFechar(); desenharBlocos(); return; }
+  if (e.key === 'Escape') { if (!$('painelAguard').classList.contains('hide')) { fecharAguardando(); return; } if (!$('modalGanho').classList.contains('hide')) { fecharGanho(); return; } if (!$('painelLead').classList.contains('hide')) { sairLead(); return; } if (!$('painelFila').classList.contains('hide')) { $('painelFila').classList.add('hide'); return; } $('busca').value = ''; $('busca').blur(); bgFechar(); desenharBlocos(); return; }
   if (digitando || (e.target && e.target.isContentEditable)) return;
   if (['painelFila', 'painelLead', 'painelAguard', 'modalGanho'].some(function (id) { return !$(id).classList.contains('hide'); })) return; // com painel ou pop-up aberto, as teclas de atalho ficam quietas
   var k = String(e.key).toLowerCase();
