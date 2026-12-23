@@ -106,6 +106,7 @@ kbd{font-family:var(--font);font-size:13px;border:1px solid var(--border);border
 .pill{display:inline-block;font-size:13px;font-weight:800;padding:0 6px;overflow-wrap:anywhere;border-radius:9px;margin-top:3px;margin-right:4px}
 .pill.amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber)}
 .pill.red{background:var(--red);color:#fff}
+.pill.nota-hoje{background:var(--track);color:var(--muted);border:1px solid var(--border)}
 :root[data-tema="dark"] .pill.red{background:#c0392b;color:#fff}   /* 22/11: no escuro o fundo claro --red com texto branco dava contraste 2,2; agora 5,4 (AA) */
 .vazio{color:var(--muted);font-size:13px;padding:8px 4px}
 .ctl{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
@@ -824,7 +825,7 @@ var API_LISTA = 'https://gs-agendor-worker.robert131196.workers.dev/sdr-lista'; 
 var LISTA_NEGADA = false; var MSG_CNPJ_NEGADO = 'Não consegui conferir o CNPJ na Receita agora. Pode seguir e preencher à mão.';
 async function apiCnpj(d) { if (LISTA_NEGADA) return { _status: 403, _negada: true, ok: false, mensagem: MSG_CNPJ_NEGADO }; var j; try { j = await api('/cnpj?cnpj=' + d, null, null, API_LISTA); } catch (e) { logFalha('apiCnpj catch', e); j = { _status: 0 }; } if (j && (j._status === 401 || j._status === 403)) { LISTA_NEGADA = true; j.ok = false; j.mensagem = MSG_CNPJ_NEGADO; j._negada = true; } return j; }
 var $ = function (id) { return document.getElementById(id); };
-var S = { diaOrigem: '', rotOrigemDia: {}, token: '', timer: null, relogio: null, pollTimer: null, carregando: false, reqSeq: 0, ctrlCarregar: null, tem: false, dados: null, vm: null, ctl: null, fila: [], filaVis: [], filaTotais: {}, filaFunil: 'outbound', sel: {}, idem: null, ocupado: false, funil: 'todos', msgFixa: false, expande: {}, conferindo: false, ocultoDesde: 0, ocultos: {}, filaOrigem: '', L: null, emVoo: {}, saidaMem: null, abaId: 'a' + Math.random().toString(36).slice(2, 10), canal: null, pre: {}, doCache: false, saidaTimer: null, processando: false };
+var S = { diaOrigem: '', rotOrigemDia: {}, token: '', timer: null, relogio: null, pollTimer: null, carregando: false, reqSeq: 0, ctrlCarregar: null, tem: false, dados: null, vm: null, ctl: null, fila: [], filaVis: [], filaTotais: {}, filaFunil: 'outbound', sel: {}, idem: null, ocupado: false, funil: 'todos', msgFixa: false, expande: {}, conferindo: false, ocultoDesde: 0, ocultos: {}, notaHoje: {}, filaOrigem: '', L: null, emVoo: {}, saidaMem: null, abaId: 'a' + Math.random().toString(36).slice(2, 10), canal: null, pre: {}, doCache: false, saidaTimer: null, processando: false };
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { logFalha('l8 storage bloqueado = comportamento sem cache', e);  return null; /* seguro: storage bloqueado = comportamento sem cache */ } }
 function lsAvisaCheio(k) { try { if (k === SAIDA_KEY || new RegExp('^'+SH_P+'(rasc|nota)_').test(k)) faixa('armazenamento', 'Este aparelho não está conseguindo guardar o que você digita (sem espaço ou bloqueado). Não feche a página até terminar.', 'erro'); } catch (e) { logFalha('l9 o aviso é extra', e); /* o aviso é extra */ } }
 S.expande.closer = (lsGet((SH_P+'closer')) === 'e'); // 17.7: a raia Closer nasce minimizada; a escolha do Felipe fica neste aparelho
@@ -1426,6 +1427,7 @@ function estadoTxt(it) {
   if (it.estado === 'andamento') return 'Em andamento (' + it.passosFeitos + ' de ' + it.passosTotal + ' passos)' + (it.ultimoPasso ? ', último às ' + horaBRT(it.ultimoPasso) : '');
   return 'Não iniciado';
 }
+function raiaOculta(id) { var l = S.dados && S.dados.raiasOcultas; return id !== 'negociando' && Array.isArray(l) && l.indexOf(id) >= 0; } // 23/12: o servidor lista raias sem cartão que o SDR de Sucesso do Cliente não vê; com cartão (até o otimista) ela aparece
 function contar(d) {
   var emp = 0, tar = 0, feitos = 0, inb = 0; var pend = {}, ok = {}, inbV = {};
   (d.blocos || []).forEach(function (b) { if (!b.progresso) return; b.itens.forEach(function (i) { if (!visivel(i)) return; if (i.feito) ok[i.dealId] = 1; else { pend[i.dealId] = 1; tar += Math.max(0, i.passosTotal - i.passosFeitos); if (b.id === 'inbound_novo') inbV[i.dealId] = 1; } }); }); // a empresa conta UMA vez, mesmo em 2 colunas (ex.: 2º contato remarcado e 3º contato novo); as tarefas somam
@@ -1445,7 +1447,7 @@ function desenharTopo(d) {
   // 17/11 (Robert #2334): cada número diz o período. Três grupos com um cabeçalho minúsculo: Hoje | Agora | Em <mês>. Não ocupa linha nova: o cabeçalho vai na mesma linha, antes dos números.
   var _dadoAntigo = !!(S.dados && S.dados.tarefasEm && diaBRT(S.dados.tarefasEm) !== diaBRT(agoraMs()));   // 17/11 (auditor): dado de OUTRO dia não pode parecer de hoje: o cabeçalho do grupo avisa
   grupo(_dadoAntigo ? 'Hoje (dado antigo)' : 'Hoje', _dadoAntigo ? 'Hoje, mas o dado é de outro dia: atualizando' : 'Hoje');
-  if (S.funil !== 'outbound') chip(c.inboundNovo, 'Inbound novo', c.inboundNovo ? 'inbc' : '', null, 'hoje').setAttribute('data-k', '1'); // data-k: os 3 números que ficam na barra recolhida
+  if (S.funil !== 'outbound' && (c.inboundNovo || !raiaOculta('inbound_novo'))) chip(c.inboundNovo, 'Inbound novo', c.inboundNovo ? 'inbc' : '', null, 'hoje').setAttribute('data-k', '1'); // data-k: os 3 números que ficam na barra recolhida
   chip(c.atrasadasEmpresas, c.atrasadasEmpresas === 1 ? 'empresa com tarefa atrasada' : 'empresas com tarefas atrasadas', c.atrasadasEmpresas ? 'alerta' : '', null, 'hoje', c.atrasadasEmpresas === 1 ? 'atrasada' : 'atrasadas').setAttribute('data-k', '1');
   chip(c.empresas, 'empresas para atender hoje (' + plural(c.tarefas, 'tarefa', 'tarefas') + ')', 'forte', null, null, 'para hoje · ' + plural(c.tarefas, 'tarefa', 'tarefas')).setAttribute('data-k', '1');
   chip((d.liberadosHoje || []).filter(visivel).length, 'iniciados hoje', 'cl', function () { fixaColuna('liberados', !S.expande.liberados); desenharBlocos(); });
@@ -1534,6 +1536,10 @@ function seloAna(it) { // 09/12 (#5278): etiqueta CURTA na mesma linha da origem
   var v = Date.parse(it.chegouEm || ''); if (isFinite(v)) { var min = Math.max(0, Math.round((Date.now() - v) / 60000)); if (min < 1440) { var w = el('span', 'sa-wrap'); w.appendChild(d); w.appendChild(el('span', 'sa-novo', 'NOVO · ' + (min < 60 ? min + ' min' : Math.round(min / 60) + ' h'))); return w; } }
   return d;
 }
+function seloNotaHoje() { var sn = el('span', 'pill nota-hoje', 'Anotou hoje, falta concluir'); sn.setAttribute('data-fk', 'nota-hoje'); return sn; }
+function notaSeloDom(dealId, poe) { // põe ou tira o selo direto nos cartões já desenhados (barato: não redesenha a página, não atrasa o envio da nota)
+  try { Array.prototype.forEach.call($('blocos').querySelectorAll('.item[data-passo][data-deal="' + String(dealId).replace(/"/g, '') + '"]'), function (li) { var s0 = li.querySelector('[data-fk="nota-hoje"]'); if (poe && !s0 && !li.classList.contains('feito')) { var ex = li.querySelector('.extra'); if (ex) ex.insertBefore(seloNotaHoje(), ex.firstChild); } else if (!poe && s0) s0.remove(); }); } catch (e) { logFalha('nota: selo no cartão', e); }
+}
 function cartao(it, opts) {
   var abriu = opts.sem_abriu ? null : lerAbriu()[it.dealId]; var feito = it.feito || it.estado === 'feito';
   var li = el('div', 'item' + (feito ? ' feito' : '') + (opts.atras ? ' atrasado' : '') + (opts.inb && !feito ? ' inbitem' : '') + (abriu && !feito ? ' aberto' : ''));
@@ -1550,6 +1556,8 @@ function cartao(it, opts) {
   if (opts.texto) li.appendChild(el('div', 'pas', opts.texto(it)));
   var extra = el('div', 'extra');
   if (opts.atras) extra.appendChild(el('span', 'pill red', 'Atrasado'));
+  if (opts.passo) li.setAttribute('data-passo', '1');
+  if (opts.passo && !feito && (it.notaSdrHoje === true || S.notaHoje[String(it.dealId)])) extra.appendChild(seloNotaHoje()); // 23/12: nota gravada hoje e tarefa ainda aberta; o aparelho só acrescenta (leitura velha nunca tira)
   if (it.depoisExpediente) extra.appendChild(el('span', 'pill amber', 'Chegou ontem depois das 17:30. Atenda primeiro.'));
   li.appendChild(extra);
   if (abriu && !feito) li.appendChild(el('div', 'abriu', 'Você abriu às ' + horaClique(abriu) + '. Quando finalizar, fica verde aqui em poucos segundos.'));
@@ -1981,7 +1989,7 @@ function desenharBlocos() {
     if (b.id === 'inbound_follow' && !b.total) return;
     var inb = b.id.indexOf('inbound') === 0 || b.id === 'ana_qualificou' || b.id === 'repasse_ana' || b.id === 'da_ana'; // 15/11: fluxo novo da Ana (colunas sem cadência: o Felipe completa os dados e atribui)
     if (S.funil === 'outbound' && inb) return; if (S.funil === 'inbound' && !inb && b.id !== 'fim') return;
-    var itens = b.itens.filter(visivel); var feitas = itens.filter(function (i) { return i.feito; }).length;
+    var itens = b.itens.filter(visivel); if (!itens.length && raiaOculta(b.id)) return; var feitas = itens.filter(function (i) { return i.feito; }).length;
     var conf = b.id === 'fim' ? d.negociosEm : d.tarefasEm;
     var k2 = coluna(b.id, b.titulo, b.dica, b.progresso ? (feitas + '/' + itens.length + ' feitos') : plural(itens.length, 'empresa', 'empresas'), inb ? 'inb' : '', conf);
     var lista = (b.id === 'da_ana' ? itens : ordenar(itens, modo === 'hora' ? 'pend' : modo)).filter(function (it) { return passa(it) && !(esconder && it.feito); });
@@ -2274,7 +2282,7 @@ async function entrar(token, silencioso) {
   if (haAbertoSemConfirmar()) iniciarPoll();
   return true;
 }
-function sair(msg) { try { livroLimpa(); } catch (eL) { logFalha('livro: limpar ao sair', eL); } try { bgFechar(); } catch (e) { logFalha('l682 fechar a busca que já estava fechada', e); /* fechar a busca que já estava fechada */ } S.cont.rodando = false; S.L = null; S.atualizaPendente = false; S.filaMudou = false; pontoFila(false); /* 17.5 (auditor): sem ponto velho no 1º lead depois de relogar */ S.ag.itens = []; S.ag.total = 0; S.ag.ocultos = {}; if (S.ag.timer) { clearInterval(S.ag.timer); S.ag.timer = null; } S.ag.aberto = false; $('painelAguard').classList.add('hide'); S.ocultos = {}; $('painelLead').classList.add('hide'); $('painelFila').classList.add('hide'); lsDel((SH_P+'tok')); lsDel((SH_P+'ultimo')); fonesApagar(); S.token = ''; S.tem = false; S.dados = null; S.vm = null; if (S.timer) clearInterval(S.timer); if (S.relogio) clearInterval(S.relogio); if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; } $('tok').value = ''; $('loginMsg').textContent = msg || ''; mostrar('s-login'); }
+function sair(msg) { try { livroLimpa(); } catch (eL) { logFalha('livro: limpar ao sair', eL); } try { bgFechar(); } catch (e) { logFalha('l682 fechar a busca que já estava fechada', e); /* fechar a busca que já estava fechada */ } S.cont.rodando = false; S.L = null; S.atualizaPendente = false; S.filaMudou = false; pontoFila(false); /* 17.5 (auditor): sem ponto velho no 1º lead depois de relogar */ S.ag.itens = []; S.ag.total = 0; S.ag.ocultos = {}; if (S.ag.timer) { clearInterval(S.ag.timer); S.ag.timer = null; } S.ag.aberto = false; $('painelAguard').classList.add('hide'); S.ocultos = {}; S.notaHoje = {}; $('painelLead').classList.add('hide'); $('painelFila').classList.add('hide'); lsDel((SH_P+'tok')); lsDel((SH_P+'ultimo')); fonesApagar(); S.token = ''; S.tem = false; S.dados = null; S.vm = null; if (S.timer) clearInterval(S.timer); if (S.relogio) clearInterval(S.relogio); if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; } $('tok').value = ''; $('loginMsg').textContent = msg || ''; mostrar('s-login'); }
 
 // ---------- iniciar ----------
 function novaChave() { var a = new Uint8Array(12); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.floor(Math.random() * 256); } return 'c' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
@@ -3969,16 +3977,17 @@ async function salvarNota(L) {
   var tx = String(L.notaTexto || '').trim();
   if (!tx) { setNota(L, 'erro', 'Escreva a nota.'); return; } if (tx.length > NOTA_MAX) { setNota(L, 'erro', 'A nota passou de ' + NOTA_MAX + ' caracteres.'); return; }
   var _tV = rumAgora(); var q0 = new Date(); var pend = { id: 'p' + novaChave(), quando: ('0' + q0.getDate()).slice(-2) + '/' + ('0' + (q0.getMonth() + 1)).slice(-2) + ' ' + ('0' + q0.getHours()).slice(-2) + ':' + ('0' + q0.getMinutes()).slice(-2), texto: tx, salvando: true };
+  var _jaNH = !!S.notaHoje[String(L.dealId)]; S.notaHoje[String(L.dealId)] = true; var _tiraNH = function () { if (_jaNH) return; delete S.notaHoje[String(L.dealId)]; notaSeloDom(L.dealId, false); }; notaSeloDom(L.dealId, true); // selo na hora, antes do servidor
   L.notasPend = [pend].concat(L.notasPend || []); L.notaTexto = ''; notaRascGravar(L.dealId, ''); setNota(L, '', ''); if (S.L === L) renderLead(); rumVisual(_tV);
   var j; try { j = await chamarLead(L, '/nota', { texto: tx }, null, { tipo: 'nota', meta: { titulo: L.lead.titulo, texto: tx, pendId: pend.id } }); } catch (e) { logFalha('l1833 catch', e);  j = { _status: 0, ok: false }; }
-  if (!j) { notaPendTira(L, pend.id); if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } if (S.L === L) renderLead(); return; } // 401: já saiu para o login, o texto fica guardado
+  if (!j) { _tiraNH(); notaPendTira(L, pend.id); if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } if (S.L === L) renderLead(); return; } // 401: já saiu para o login, o texto fica guardado
   if (j._enfileirado) { if (!lerSaida().some(function (x) { return x.meta && x.meta.pendId === pend.id; })) { notaPendTira(L, pend.id); if (S.L === L) renderLead(); } else L.anotou = true; return; } // na caixa de saída (rede/ordem): sai sozinha; saidaOk/saidaRecusada fecham o 'salvando…' (a nota idêntica já na fila não entra duas vezes)
   notaPendTira(L, pend.id);
   if (j.ok !== false && j._status < 300 && j.confirmado !== false) {
     if (j.lead) L.lead = livroLead(j.lead, L.dealId, 'nota'); else if (j.conferindo && j.notaNova) { notaOtimAplica(L, j.notaNova); conferirLeadDepois(L, { dealId: L.dealId, tipo: 'nota', caminho: '/nota' }); } else { var q = new Date(); L.lead.notas = [{ id: 'novo', quando: ('0' + q.getDate()).slice(-2) + '/' + ('0' + (q.getMonth() + 1)).slice(-2) + ' ' + ('0' + q.getHours()).slice(-2) + ':' + ('0' + q.getMinutes()).slice(-2), texto: tx.slice(0, 200) }].concat(L.lead.notas || []).slice(0, 3); }
     L.anotou = true; L.notaBloco = tarefasHoje(L).length > 0; L.notaEst = L.notaBloco ? null : { tipo: 'ok', texto: j.jaEstava ? 'Essa nota já estava salva.' : 'Nota salva.', retry: null }; if (S.L === L) { renderLead(); var q = L.notaBloco && document.querySelector('[data-fk="nota-tarefas"]'); if (q && q.scrollIntoView) q.scrollIntoView({ block: 'center' }); }
     setTimeout(function () { if (L.notaEst && L.notaEst.tipo === 'ok') setNota(L, '', ''); }, 4000);
-  } else { if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } L.notaEst = { tipo: 'erro', texto: msgErro(j) + ' O texto voltou para a caixa.', retry: function () { salvarNota(L); } }; if (S.L === L) renderLead(); }
+  } else { _tiraNH(); if (!String(L.notaTexto || '').trim()) { L.notaTexto = tx; notaRascGravar(L.dealId, tx); } L.notaEst = { tipo: 'erro', texto: msgErro(j) + ' O texto voltou para a caixa.', retry: function () { salvarNota(L); } }; if (S.L === L) renderLead(); }
 }
 // concluir: aparece feita na hora; a ação fica guardada na caixa de saída e só sai depois de 5 s (dá tempo de desfazer); se a aba fechar, ela sai mesmo assim
 function guardarAcaoAdiada(def, atrasoMs) {
