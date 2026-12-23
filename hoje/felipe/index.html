@@ -798,7 +798,7 @@ html{overflow-x:hidden}
 <script>
 (function () {
 'use strict';
-// Hoje 2.0: nenhum erro some em silêncio. Todo catch de conforto passa por aqui: conta, escreve no console (a 1ª vez de cada tipo e depois a cada 50) e, para tipos que mexem com dado do usuário, avisa o servidor (limitado). Nunca lança.
+
 var FALHAS = {}, FALHAS_REENTRA = false;
 function logFalha(ctx, e) {
   if (FALHAS_REENTRA) return; FALHAS_REENTRA = true;
@@ -812,7 +812,7 @@ function logFalha(ctx, e) {
 // nota 1 em tools/hoje/NOTAS-DO-CODIGO.md
 var SDR_SLUG = (function () { try { var m = /^\/hoje\/([a-z0-9][a-z0-9-]{1,29})\/?/.exec(location.pathname || ''); return m && m[1] !== 'felipe' ? m[1] : 'felipe'; } catch (e) { return 'felipe'; } })();
 var SH_P = SDR_SLUG === 'felipe' ? 'sh_' : 'sh_' + SDR_SLUG.replace(/-/g, '') + '_';
-function vdAtiva() { return SDR_SLUG === 'paulo' && !!(S && S.dados && S.dados.vendaDiretaAtiva === true); } // 06/12: o servidor manda `vendaDiretaAtiva` (chave SDR_HOJE_VENDA_DIRETA=live + slug paulo) em /dados. Só com true a página do Paulo troca a raia Closer pela Venda direta e renomeia o Ganho; com false/ausente fica EXATAMENTE como antes
+function vdAtiva() { return SDR_SLUG === 'paulo' && !!(S && S.dados && S.dados.vendaDiretaAtiva === true); }
 function rotGanho() { return vdAtiva() ? 'Passar ao representante' : 'Marcar como Ganho / Qualificado'; }
 
 try { localStorage.setItem('sh_slug_ultimo', SDR_SLUG); /* o /hoje/ (redirecionamento) abre a página da última pessoa que usou este aparelho */ } catch (e) { /* só conforto */ }
@@ -942,7 +942,6 @@ function casaBusca(it, q) {
   return false;
 }
 
-
 // Rede de segurança (Hoje 2.0): qualquer texto/atributo visível que ainda traga "Agendor" (mensagem do servidor, erro novo) é trocado na hora. Só o link marcado data-crm (item "Ver no CRM") fica de fora.
 (function () {
   try {
@@ -995,7 +994,7 @@ function marcaRede(ok, motivo) { try { setTimeout(atualizarSelo, 0); } catch (e0
   if (ok) { REDE.falhas = 0; REDE.motivo = ''; faixa('rede', ''); } else { REDE.falhas++; REDE.motivo = motivo || REDE.motivo || 'rede'; var m = REDE.motivo; if (disjuntorAberto()) faixa('rede', (m === 'rede' ? 'Sem conexão estável.' : 'O servidor está instável.') + ' Seus dados estão salvos neste aparelho. Tentando de novo a cada 15 segundos.', 'aviso'); else if (REDE.falhas >= 2) faixa('rede', m === 'lento' ? 'O servidor está lento, tentando de novo...' : m === 'servidor' ? 'O servidor não está respondendo direito, tentando de novo...' : 'Sem conexão, tentando de novo...', 'aviso'); }
 }
 // uma chamada com timeout, tentativas e espera crescente. Só repete o que é seguro: GET, ou POST com x-idem (o servidor devolve a mesma resposta sem repetir a escrita).
-// DIAGNÓSTICO DE VELOCIDADE (Robert 11/11: "ainda sinto tudo muito lento"): cada chamada à API registra quanto levou no aparelho e quanto o servidor disse (Server-Timing). Fica só neste navegador; abra a página com ?diag=1 para ver o painel.
+
 var PERF = [];
 function perfRegistra(path, ms, r) { var rota = String(path).replace(/\/lead\/\d+/, '/lead/:id').replace(/\?.*$/, ''); var st = 0; try { var h = r.headers && r.headers.get ? r.headers.get('server-timing') : ''; var m = /dur=(\d+(\.\d+)?)/.exec(h || ''); st = m ? Number(m[1]) : 0; } catch (e) { logFalha('l144 telemetria opcional de desempenho', e); /* telemetria opcional de desempenho */ } PERF.push({ rota: rota, ms: Math.round(ms), srv: Math.round(st), http: r.status, t: Date.now() }); if (PERF.length > 300) PERF.shift(); try { sessionStorage.setItem((SH_P+'perf'), JSON.stringify(PERF.slice(-120))); } catch (e) { logFalha('l144 telemetria opcional (sessionStorage)', e); /* telemetria opcional (sessionStorage) */ } if (typeof window !== 'undefined' && window.__perfPainel) window.__perfPainel(); }
 function perfResumo() { var por = {}; PERF.forEach(function (x) { (por[x.rota] = por[x.rota] || []).push(x); }); return Object.keys(por).map(function (k) { var a = por[k].map(function (x) { return x.ms; }).sort(function (x, y) { return x - y; }); var sv = por[k].map(function (x) { return x.srv; }).sort(function (x, y) { return x - y; }); var q = function (v, p) { return v[Math.min(v.length - 1, Math.floor(v.length * p))]; }; return { rota: k, n: a.length, p50: q(a, 0.5), p90: q(a, 0.9), servidorP50: q(sv, 0.5) }; }); }
@@ -1046,14 +1045,14 @@ var SAIDA_KEY = (SH_P+'saida');
 function lerSaida() { var raw = lsGet(SAIDA_KEY); try { var a = JSON.parse(raw || 'null'); if (Array.isArray(a)) return a; } catch (e) { try { faixa('saida', 'Não consegui ler as ações guardadas neste aparelho. Se alguma não saiu, faça de novo.', 'erro'); falhaDePagina('saida ilegível: ' + (e && e.message), 'saida'); } catch (e2) { logFalha('l189 o aviso é extra; o retorno abaixo não depende dele', e2); /* o aviso é extra; o retorno abaixo não depende dele */ } } return S.saidaMem || []; }
 function gravarSaida(a) { S.saidaMem = a; if (!a.length) lsDel(SAIDA_KEY); else lsSet(SAIDA_KEY, JSON.stringify(a)); atualizarSelo(); try { estadoRender(); } catch (e) { logFalha('estado: render', e); } try { if (S.canal) S.canal.postMessage({ t: 'saida' }); } catch (e) { logFalha('l190 aviso a outras abas é opcional; elas atualizam sozinhas', e); /* aviso a outras abas é opcional; elas atualizam sozinhas */ } }
 // ---------- 17.6B: LIVRO LOCAL DE AÇÕES (a Hoje é um sistema independente: toda ação vale na hora do nosso lado e a sincronização é em segundo plano; o usuário nunca vê o estado velho) ----------
-// Uma entrada por ação de tarefa (concluir, adiar, criar), guardada SÓ na memória da aba (nada novo no aparelho: a fila sh_saida já existia). Estados: 'fila' (na fila adiada de 5 s ou esperando rede), 'voo' (enviada, sem resposta),
+
 // nota 2 em tools/hoje/NOTAS-DO-CODIGO.md
 // nota 3 em tools/hoje/NOTAS-DO-CODIGO.md
 S.livro = Object.create(null); var LIVRO_TETO_MS = 15 * 60000, LIVRO_CAUDA_MS = 90000, LIVRO_PODA_MS = 60 * 60000, LIVRO_MAX = 300, LIVRO_FALHA_MS = 30 * 60000;
 S.livroTrilha = []; // os últimos 6 passos do livro (tipo + tempo), só para o relato de regressão: sem nome, sem telefone, sem texto
 function livroHash(x) { var h = 5381, q = String(x); for (var i = 0; i < q.length; i++) h = ((h * 33) ^ q.charCodeAt(i)) >>> 0; return ('000000' + h.toString(16)).slice(-6); }
 function livroPasso(k, tid) { var a = S.livroTrilha; a.push({ k: k, t: Date.now(), h: tid ? livroHash(tid) : '' }); if (a.length > 6) a.shift(); }
-function livroRelata(tipo, tid, ant, atu, onde) { // INVARIANTE em tempo de execução: tarefa que o usuário já viu feita/adiada reapareceu aberta. A tela já foi corrigida (o livro reaplica); aqui só se REGISTRA no servidor (rota /erro que a 17.5 já usa), sem dado pessoal: ≤1 por tarefa por minuto, ≤10 por sessão (leitura velha corrigida: ≤4, para não esconder regressão de verdade)
+function livroRelata(tipo, tid, ant, atu, onde) {
   try {
     var R = S.livroRel = S.livroRel || { ult: {}, n: 0, nv: 0 }; var agora = Date.now(); var h = livroHash(tid); var vel = tipo === 'leitura_velha';
     var ch = tipo + h; if (R.ult[ch] && agora - R.ult[ch] < 60000) return; if (vel ? R.nv >= 4 : R.n >= 10) return; if (vel) R.nv++; else R.n++; R.ult[ch] = agora; /* 1 por tarefa e tipo por minuto: uma leitura velha já relatada não pode esconder uma regressão de tela da mesma tarefa */
@@ -1157,7 +1156,7 @@ function livroVarre() { // a cada 3 s (junto da fila): lápides velhas saem; sem
     if (en.tEnv && en.estado !== 'fila' && !en.avisado && agora - en.tEnv >= LIVRO_TETO_MS) { en.avisado = true; livroConfere(en); }
   });
 }
-// ---- indicador ÚNICO de sincronização (Hoje 2.0, seção 3 do plano): Salvo ✓ / Sincronizando… / Aguardando conexão: n ações (nada se perde) / Não consegui salvar: motivo + Tentar agora. Diz a verdade, sem citar o fornecedor. ----
+
 S.h2Ops = { pendentes: 0, falhou: [] }; S.salvoAte = 0; S.h2Visto = Object.create(null);
 function marcaSalvo(j) { if (j && j.notaPendente) { S.syncAte = Date.now() + 60000; S.salvoAte = 0; atualizarSelo(); setTimeout(atualizarSelo, 60200); return; } S.salvoAte = Date.now() + 5000; atualizarSelo(); setTimeout(atualizarSelo, 5200); }   // parte ainda por gravar (ex.: a nota do Perdido): continua 'Sincronizando…', nunca 'Salvo ✓'
 function motivoOp(x) { var m = String(x && x.ultimo_erro || x && x.motivo || '').trim(); return semForn(m) || 'confira o lead'; }
@@ -1206,7 +1205,7 @@ function classe(j, imediato) { // 'ok' | 'rede' (tenta de novo) | 'recusa' (defi
   if (j.fila === true) return 'fila';   // 13/11 (auditoria 5, A1): o SERVIDOR guardou a ação na fila durável e conclui sozinho: a página NÃO repete (senão duplicava)
   if (j.ok !== false && st < 300 && j.confirmado !== false && !j._quebrado) return 'ok';
   if (st === 0 || j._disjuntor || st === 429 || st === 423 || j._quebrado || (st >= 500 && st !== 502) || (st === 409 && j.erro === 'ocupado')) return 'rede';
-  if (st === 502) return (j.erro && j.mensagem && imediato) ? 'recusa' : 'rede'; /* 502 com erro nomeado + mensagem do worker (ex.: vinculo_nao_confirmou) é resposta de negócio: mostra a mensagem; 502 de gateway (sem erro) repete */ // 17.5: 502 em ação IDEMPOTENTE (campos, perdido, retirar contato: valores absolutos) é repetido; para ganho/nota/tarefa/contato novo o 502 NÃO vem aqui: o servidor não guarda a resposta de um 502 e repetir reexecutaria a ação, então confirmar502() relê o lead antes
+  if (st === 502) return (j.erro && j.mensagem && imediato) ? 'recusa' : 'rede'; /* 502 com erro nomeado + mensagem do worker (ex.: vinculo_nao_confirmou) é resposta de negócio: mostra a mensagem; 502 de gateway (sem erro) repete */
   return 'recusa';
 }
 function normCmp(campo, v) { v = String(v == null ? '' : v); if (/cnpj|cep/.test(campo)) return soDigitos(v); return semAcento(v).replace(/\s+/g, ' ').trim(); }
@@ -1357,7 +1356,7 @@ function aplicarStatus(j) {
   if (j && j.paginaVersao && versaoMaisNova(j.paginaVersao, PAGINA_VERSAO)) { S.versaoNova = j.paginaVersao; decideVersao(); } // só quando o worker é MAIS NOVO que esta página (igual ou mais antigo não faz nada)
   else if (!S.versaoNova) faixa('versao', '');
 }
-// 17/11: página nova no ar. NUNCA recarrega no meio de uma ação: só avisa ('Nova versão disponível: Atualizar'). Recarrega sozinha apenas se a aba está parada/oculta há 2 min+ e não há rascunho, ação pendente nem painel aberto; filtros e posição voltam.
+
 function decideVersao() {
   if (!S.versaoNova) return;
   var ult = lerRecarga(); var recente = ult && ult.v === S.versaoNova && Date.now() - ult.t < 180000 * REDE.escala; // trava anti-loop: não recarrega sozinho de novo para a mesma versão antes de 3 min
@@ -1561,7 +1560,7 @@ function cartao(it, opts) {
   return li;
 }
 // ---------- 10/12/2026: MINERAÇÃO SOB PEDIDO (botão "Minerar" no cartão e na ficha; bloco "Contatos achados") ----------
-// SÓ NA FICHA do lead (decisão do dono #5461: o cartão da lista não tem espaço e não mostra nada do Minerar). O SDR pede uma busca mais funda de UM lead. POST /minerar {dealId} responde na hora; a Bia avisa no WhatsApp; a ficha consulta GET /minerar?dealId= a cada ~10 s (até 5 min, e só com a ficha aberta).
+
 // Tudo que o SDR faz vale na hora do nosso lado (estado em MIN.d, separado do que o servidor devolve): uma leitura atrasada nunca desfaz "gravado no sistema", "é contador" nem volta de 'pronto' para 'fila'.
 // Os textos dizem 'no sistema' (a página nunca mostra o nome do CRM: semForn).
 // Rota ainda não existe (404) ou chave desligada: o botão some em todo lugar, sem aviso de erro.
@@ -1851,7 +1850,7 @@ function minAtualizaTela(id) {
   var b = document.getElementById('minBloco'); if (b && b.getAttribute('data-min-deal') === String(id)) minBloco(id, b);
 }
 function minAtualizaTudo() { var b = document.getElementById('minBloco'); if (b && b.parentNode) b.parentNode.removeChild(b); }
-// ISOLAMENTO (10/12, exigência do dono #5443): qualquer erro do Minerar (exceção, resposta torta, HTML, JSON cortado, tempo esgotado) para AQUI. Nada sobe para a lista de leads nem para as outras ações; o que o SDR vê é uma frase clara e um 'Tentar de novo'.
+
 function minTry(nome, fn, aoFalhar) { return function () { var a = arguments; try { if (MIN.forca && MIN.forca.indexOf(nome) >= 0) throw new Error('injetado ' + nome); /* gancho só dos testes */ var r = fn.apply(this, a); if (r && typeof r.then === 'function') return r.then(null, function (e) { return minFalhou(nome, e, aoFalhar, a); }); return r; } catch (e) { return minFalhou(nome, e, aoFalhar, a); } }; }
 function minFalhou(nome, e, aoFalhar, a) { try { logFalha('min: ' + nome, e); } catch (e0) { /* o log nunca atrapalha */ } try { if (aoFalhar) return aoFalhar(a); } catch (e1) { /* sem mais nada a fazer */ } }
 function minErroBox(box) { try { box.textContent = ''; box.appendChild(el('p', 'minerro', 'Não consegui mostrar a mineração agora. Se continuar, recarregue a página.')); } catch (e) { /* ok */ } }
@@ -1902,7 +1901,7 @@ function fixaColuna(id, on) { S.expande[id] = !!on; if (id === 'closer') lsSet((
 function larguraBlocos(bl) { try { var w = bl && bl.clientWidth; return w > 0 ? w : 0; } catch (e) { logFalha('largura das raias', e); return 0; } }
 function modoComputador() { try { if (typeof window.matchMedia === 'function') return !!window.matchMedia('(min-width: 1000px)').matches; return window.innerWidth >= 1000; } catch (e) { logFalha('matchMedia das raias', e); return false; } } // abaixo de 1000 px a página empilha como na 17.5: não mexe
 function medidasBlocos(bl) { var gap = 8, pad = 20; try { var cs = window.getComputedStyle(bl); var g = parseFloat(cs.columnGap || cs.gap); if (g >= 0) gap = g; var pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight); if (pl >= 0 && pr >= 0) pad = pl + pr; } catch (e) { logFalha('medidas das raias', e); } return { gap: gap, pad: pad }; }
-// Devolve a lista de ids que ficam ABERTOS (ou null = não se aplica: tela estreita/sem medida, tudo como a 17.5). Prioridade: abertas por você (a mais recente primeiro), depois maior volume, depois a ordem da tela.
+
 function planoColunas(meta, W, med) {
   if (!W || !modoComputador()) return null; med = med || { gap: 8, pad: 20 };
   var abertas = meta.filter(function (m) { return m.abre; }); var total = meta.length; var util = W - med.pad; var fx = abertas.filter(function (m) { return m.fixa; }).length; // fixa = nunca vira faixa (Em negociação comigo)
@@ -1964,7 +1963,7 @@ function desenharOrigensDia(d) { // chips de origem do dia: aparecem sozinhos co
 function desenharBlocos() {
   var d = S.dados; if (!d) return; desenharOrigensDia(d); topoFiltros();
   var bl = $('blocos'); var rolagem = {}; var y0 = window.scrollY || 0; var anc = null; // anc = ancora: o 1o cartao visivel e sua distancia do topo da janela (a altura dos cartoes novos e so estimada, entao a posicao em pixels nao se repete; o cartao sim)
-  if (y0 > 0) { try { var ancIts = bl.querySelectorAll('.item[data-deal]'); for (var ai = 0; ai < ancIts.length; ai++) { var ar = ancIts[ai].getBoundingClientRect(); if (ar.bottom > 0) { if (ar.top < window.innerHeight) { var ac = ancIts[ai].closest('[data-col]'); anc = { id: ancIts[ai].getAttribute('data-deal'), col: ac ? ac.getAttribute('data-col') : '', top: ar.top }; } break; } } } catch (e) { logFalha('rolagem: ancora', e); anc = null; } } // 27/11 (OTIMIZACAO, provado em Chromium com o volume real): a cada atualizacao as colunas sao refeitas; no celular a pagina pulava para o TOPO (rolagem 17319 -> 0) e no computador as colunas do meio/fim voltavam ao topo, porque a rolagem era devolvida coluna a coluna COM o quadro ainda incompleto (a leitura de scrollTop forca o layout e o navegador encolhe a rolagem). Agora anexa TODAS as colunas e so depois devolve as rolagens (da pagina e de cada coluna).
+  if (y0 > 0) { try { var ancIts = bl.querySelectorAll('.item[data-deal]'); for (var ai = 0; ai < ancIts.length; ai++) { var ar = ancIts[ai].getBoundingClientRect(); if (ar.bottom > 0) { if (ar.top < window.innerHeight) { var ac = ancIts[ai].closest('[data-col]'); anc = { id: ancIts[ai].getAttribute('data-deal'), col: ac ? ac.getAttribute('data-col') : '', top: ar.top }; } break; } } } catch (e) { logFalha('rolagem: ancora', e); anc = null; } }
   Array.prototype.forEach.call(bl.querySelectorAll('.lista'), function (l) { rolagem[l.getAttribute('data-bloco')] = l.scrollTop; });
   var busca = $('busca').value.trim(), modo = $('ordem').value, esconder = $('esconder').checked, atrasado = passouDas18();
   var passa = function (it) { return visivel(it) && casaBusca(it, busca); };
@@ -1973,7 +1972,7 @@ function desenharBlocos() {
   if (!contar(d).empresas && !(d.atrasadas && d.atrasadas.total) && !busca) { var vz = el('div', 'vazio-dia'); vz.appendChild(el('strong', null, 'Tudo em dia por aqui.')); vz.appendChild(el('div', null, 'Nenhuma empresa para atender agora. Para ter mais trabalho, abra "Começar leads novos" e inicie os próximos da lista.')); bl.appendChild(vz); }
   var porId = {}; (d.blocos || []).forEach(function (b) { porId[b.id] = b; });
   // nota 7 em tools/hoje/NOTAS-DO-CODIGO.md
-  // Só conta como "na raia do dia" quem ainda tem cartão PENDENTE hoje: se o de hoje já foi feito (cartão riscado, que o filtro 'esconder feitos' oculta), a empresa continua na raia Atrasadas, para a tarefa atrasada nunca sumir da vista.
+
   var pendenteHoje = function (it) { return !(it.feito || it.estado === 'feito'); };
   var emDia = {}; (d.blocos || []).forEach(function (b) { (b.itens || []).forEach(function (it) { if (pendenteHoje(it)) emDia[String(it.dealId)] = true; }); }); (d.liberadosHoje || []).forEach(function (it) { if (pendenteHoje(it)) emDia[String(it.dealId)] = true; });
   S.atrasPorDeal = {}; ((d.atrasadas && d.atrasadas.grupos) || []).forEach(function (g) { if (emDia[String(g.dealId)]) S.atrasPorDeal[String(g.dealId)] = g; });
@@ -2149,7 +2148,7 @@ function sessaoCaiu(m) { // 17/11 (.3): com lead aberto a tela não cai: guarda 
   sair(m);
 }
 function carregarAuto(modo) { // chamadas automáticas (relógio de 60 s, volta à aba, outra aba): com lead/atividade aberto a fila NÃO muda por baixo (Robert #2660); entra ao fechar (sem faixa; só o ponto no botão Fechar)
-  if (S.tem && leadAberto()) { S.atualizaPendente = true; tickRelogio(); return; } // 17/11 (.3): com lead aberto: nenhum pedido e nenhum aviso a cada ciclo; só marca 'pendente'. O ponto no Fechar só acende quando uma leitura (poll de 10 s do 'abri no Agendor', outra aba) mostra versão mais nova de verdade
+  if (S.tem && leadAberto()) { S.atualizaPendente = true; tickRelogio(); return; }
   carregar(true, modo);
 }
 function pontoFila(on) { try { var b = $('bFecharLead'); if (!b) return; b.classList.toggle('fila-nova', !!on); b.title = on ? 'Fechar (Esc). Há atualização da fila: entra quando você fechar.' : 'Fechar (Esc)'; var a = $('leadAtualiza'); if (a) { if (on) { if (!S.avisouFila) { S.avisouFila = true; a.textContent = 'Há atualização da fila: entra quando você fechar'; a.classList.add('so-leitor'); a.classList.remove('hide'); } } else { S.avisouFila = false; if (a.classList.contains('so-leitor')) { a.classList.remove('so-leitor'); a.textContent = 'Atualizando...'; a.classList.add('hide'); } } } } catch (e) { logFalha('ponto da fila: só visual', e); } } // 17.5 (auditor): o status (role=status) é escrito UMA vez para o leitor de tela, sem aparecer na tela // 17.5 (Robert #3047): indicador discreto (pseudo-elemento, não mexe no layout)
@@ -2161,7 +2160,7 @@ function tetoAtualiza() { // fila retida por lead aberto: passou 3 min sem digit
   S.atualizaPendente = false; S.filaMudou = false; pontoFila(false); carregarTudo(); // aplica em silêncio (.3)
 }
 function aplicaAtualizaPendente() { if (!S.atualizaPendente || leadAberto()) return; S.atualizaPendente = false; S.filaMudou = false; pontoFila(false); if (S.token && S.tem) carregar(true, 'tarefas'); }
-// ---- 17/11: carregamento blindado. Cada parte (dia, aguardando, perdas) tem o seu pedido, o seu aviso pontual e a sua nova tentativa com espera crescente (4 s, 8 s, 16 s, com jitter, no máximo 3). Uma parte que falha não derruba as outras. ----
+
 S.rt = {};
 function limpaRetenta(nome) { if (S.rt[nome]) { clearTimeout(S.rt[nome].tm); } delete S.rt[nome]; }
 S.rtRod = {};
@@ -2240,7 +2239,7 @@ function iniciarCanal() {
   if (S.canal || typeof BroadcastChannel === 'undefined') return;
   try { S.canal = new BroadcastChannel((SH_P+'hoje')); S.canal.onmessage = function (ev) { var t = ev && ev.data && ev.data.t; if (t === 'continuar') iniciarContinuar(); else if (t === 'saida') { atualizarSelo(); limparBaseSeVazia(); } else if (t === 'dados' && S.token && S.tem && !document.hidden) carregarAuto('tarefas'); }; } catch (e) { logFalha('l653 catch', e);  S.canal = null; }
 }
-window.addEventListener('beforeunload', function (ev) { try { var haFila = lerSaida().length > 0; if (haFila || (S.L && S.L.ocupado)) processarSaida({ keepalive: true, agora: true }); /* a fila está guardada neste aparelho e sai sozinha: não precisa avisar */ var sujo = 0; try { sujo = S.L ? calcDiff(S.L).length : 0; } catch (e0) { logFalha('beforeunload: conta de alterações', e0); } /* 17/11 (Robert #2647): o aviso nativo 'alterações feitas podem não ser salvas' só aparece quando há alteração REAL (valor diferente do carregado, já normalizado) ou envio em voo; antes aparecia só porque havia item na fila ou lead 'ocupado' */ if ((S.L && S.L.ocupado && Object.keys(S.emVoo || {}).length) || sujo > 0) { ev.preventDefault(); ev.returnValue = ''; return ''; } } catch (e) { logFalha('l655 beforeunload: melhor esforço', e); /* beforeunload: melhor esforço */ } });
+window.addEventListener('beforeunload', function (ev) { try { var haFila = lerSaida().length > 0; if (haFila || (S.L && S.L.ocupado)) processarSaida({ keepalive: true, agora: true }); /* a fila está guardada neste aparelho e sai sozinha: não precisa avisar */ var sujo = 0; try { sujo = S.L ? calcDiff(S.L).length : 0; } catch (e0) { logFalha('beforeunload: conta de alterações', e0); }  if ((S.L && S.L.ocupado && Object.keys(S.emVoo || {}).length) || sujo > 0) { ev.preventDefault(); ev.returnValue = ''; return ''; } } catch (e) { logFalha('l655 beforeunload: melhor esforço', e); /* beforeunload: melhor esforço */ } });
 window.addEventListener('storage', function (e) { if (e.key === SAIDA_KEY) { atualizarSelo(); limparBaseSeVazia(); } }); // a caixa de saída mudou em outra aba
 window.addEventListener('storage', function (e) { // outra aba leu mais novo: esta aba também mostra (só se a versão não for mais velha)
   if (e.key !== (SH_P+'ultimo') || !e.newValue || !S.tem) return;
@@ -2279,7 +2278,7 @@ function sair(msg) { try { livroLimpa(); } catch (eL) { logFalha('livro: limpar 
 
 // ---------- iniciar ----------
 function novaChave() { var a = new Uint8Array(12); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 12; i++) a[i] = Math.floor(Math.random() * 256); } return 'c' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
-// 10/12 (Robert #5492): a mensagem do 'Iniciar' acompanha o número real, some sozinha 8 s depois de terminar (some = ms) e tem um × para fechar na hora. Erro e aviso que pedem ação NÃO somem sozinhos. O × é só desenho (CSS), então o textContent da mensagem continua sendo só o texto.
+
 function msg(t, tipo, some) {
   S.msgFixa = !!t; var m = $('msgAcao'); if (S.msgTimer) { clearTimeout(S.msgTimer); S.msgTimer = null; } m.textContent = semForn(t) || ''; m.className = 'msgacao' + (tipo ? ' ' + tipo : '');
   if (t) { var x = el('button', 'msgx'); x.type = 'button'; x.setAttribute('aria-label', 'Fechar a mensagem'); x.title = 'Fechar'; x.onclick = function () { S.msgFechada = true; msg(''); }; m.appendChild(x); if (some) S.msgTimer = setTimeout(function () { S.msgTimer = null; msg(''); }, some); }
@@ -2647,7 +2646,7 @@ async function buscarGeral() {
   if (j._status === 401) { sair('Senha não confere.'); return; }
   if (!j || !j.ok) {
     var msg = j && j._status === 409 && j.erro === 'desligado' ? (j.mensagem || 'A página está desligada no momento.') : (j && (j._status === 404 || j.erro === 'rota_desconhecida')) ? 'A busca em todos os leads ainda não está ligada no servidor. Avise o Robert.' : (j && j.mensagem) || 'Não consegui buscar agora.';
-    // 19/11 (auditor): erro do servidor da busca (404/rede/tempo esgotado) NUNCA apaga o que já está na tela: mostra os leads LOCAIS que casam (se houver) ou devolve as colunas do dia; a mensagem diz só o que é verdade.
+
     $('bgAviso').classList.add('hide'); S.bg.ultimo = null; var locais = []; try { locais = bgLocalItens(q); } catch (e1) { logFalha('busca: leads locais no erro do servidor', e1); }
     $('bgLista').textContent = ''; locais.slice(0, 30).forEach(function (x) { x.localErro = true; $('bgLista').appendChild(bgCartao(x)); }); S.bg.ativo = -1;
     $('bgResumo').textContent = locais.length ? locais.length + (locais.length === 1 ? ' lead na tela' : ' leads na tela') : '';
@@ -2756,7 +2755,7 @@ function fmtOrig(k, v) { return /\.whatsapp$/.test(k) ? mascFone(v) : (k === 'e.
 var RE_RECUP = /^\s*Recupera[cç][aã]o\s*:/i;
 function obsTexto(L) { return String(valorAtual('n.observacao_sdr') || '').trim(); }
 function obsNorm(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\s.,;:!?…-]+$/, ''); }   // compara sem diferença de maiúsculas, espaços e pontuação final
-// Texto AUTOMÁTICO = só o que vem de fonte inequívoca: o campo `contextoAuto` do servidor (quando existir) ou o "Recuperação: ..." que o sistema escreve. A observação salva do próprio SDR NUNCA é tratada como automática.
+
 var RE_AUTO_PREFIXO = /^\s*(Recupera[cç][aã]o|Reativa[cç][aã]o|Resumo da Ana)\s*:/i;   // prefixos que SÓ o sistema escreve
 function obsAutoTexto(L) { var l = (L && L.lead) || {}; if (l.contextoAuto != null) return String(l.contextoAuto).trim(); var o = String(l.observacaoSdr || '').trim(); return RE_AUTO_PREFIXO.test(o) ? o : ''; }
 function obsIgualAuto(L) { var v = obsNorm(obsTexto(L)), a = obsNorm(obsAutoTexto(L)); return !!v && !!a && v === a; }
@@ -2842,8 +2841,7 @@ function msgErro(j) {
   if (st >= 500) return 'O sistema falhou agora. O que você digitou continua aqui. Tente de novo.';
   return 'Não consegui concluir. Tente de novo.';
 }
-// ---- 01/12 Hoje RAPIDA fase 1: VIGIA DE REALIDADE (RUM). Mede no aparelho do SDR e manda em lote, de forma leve (fetch keepalive, nunca bloqueia): só nome da ação + milissegundos (sem nome de lead, sem telefone, sem texto).
-// visual = clique até a mudança aparecer na tela; salvo = envio até a resposta confirmada (a janela de 5 s de desfazer fica de fora, é por desenho); abrir_lead; dados = carregar /dados; ganho = clique até a resposta do Ganho; atribuir.
+
 var RUM = { q: [], off: false, ult: 0 };
 function rumTipoSalvo(e) { var t = e && e.tipo; return t === 'tarefa' ? 'salvo_tarefa' : t === 'campos' ? 'salvo_campos' : t === 'nota' ? 'salvo_nota' : t === 'perdido' ? 'salvo_perdido' : 'salvo_outro'; }
 function rumAdd(a, ms) { try { if (RUM.off || !isFinite(ms) || ms < 0 || ms > 600000) return; RUM.q.push({ a: a, ms: Math.round(ms) }); if (RUM.q.length > 200) RUM.q.splice(0, RUM.q.length - 200); if (RUM.q.length >= 40) rumEnviar(); } catch (e) { logFalha('rum: medir nunca atrapalha', e); } }
@@ -2884,12 +2882,12 @@ function buscarLead(id) { // várias chamadas para o mesmo lead reaproveitam a m
   var hh = S.hint && S.hint[id]; var p = api('/lead/' + encodeURIComponent(id) + (hh ? '?c=1&p=' + (hh.p || 0) + '&o=' + (hh.o || 0) : '')).then(function (j) { if (j && typeof j === 'object') j._t0 = t0; if (j && j.ok && j.lead && !(S.inval[id] > t0)) guardaPre(id, j); return j; }, function () { return { _status: 0, ok: false }; }).then(function (j) { if (S.preProm[id] === p) delete S.preProm[id]; return j; });
   S.preProm[id] = p; return p;
 }
-function prefetchLead(id) { // pré-carga: no máximo 1 em voo, 1,5 s entre uma e outra, nunca com a leitura do lead real em andamento (01/12: continua DURANTE gravação; a leitura iniciada antes de uma escrita nunca é usada: invalidaLead/S.inval)
+function prefetchLead(id) {
   if (!S.token || S.preProm[id] || S.preVoo || S.leadReal > 0 || (S.pre[id] && Date.now() - S.pre[id].t < 5000) || Date.now() - (S.preUlt || 0) < 1500) return;
   S.preVoo = true; S.preUlt = Date.now();
   buscarLead(id).then(function () { S.preVoo = false; }, function () { S.preVoo = false; });
 }
-function ligaPrefetch(elm, id) { elm.addEventListener('pointerdown', function (ev) { if (ev && ev.pointerType === 'touch') return; prefetchLead(id); }, { passive: true }); var tm = null; elm.addEventListener('pointerenter', function (ev) { if (ev && ev.pointerType === 'touch') return; clearTimeout(tm); tm = setTimeout(function () { prefetchLead(id); }, 130); }, { passive: true }); elm.addEventListener('pointerleave', function () { clearTimeout(tm); }, { passive: true }); }   // 12/11 (lentidão ao abrir): com o mouse EM CIMA do cartão por 130 ms a leitura do lead já começa (antes só no clique); no toque continua só no clique // só mouse e caneta: no toque a leitura começa no clique (rolar a lista não dispara nada)
+function ligaPrefetch(elm, id) { elm.addEventListener('pointerdown', function (ev) { if (ev && ev.pointerType === 'touch') return; prefetchLead(id); }, { passive: true }); var tm = null; elm.addEventListener('pointerenter', function (ev) { if (ev && ev.pointerType === 'touch') return; clearTimeout(tm); tm = setTimeout(function () { prefetchLead(id); }, 130); }, { passive: true }); elm.addEventListener('pointerleave', function () { clearTimeout(tm); }, { passive: true }); }
 function redeBoa() { try { var cn = navigator.connection; if (cn && (cn.saveData || /(^|-)2g$/.test(cn.effectiveType || ''))) return false; } catch (e) { logFalha('l1172 API de rede ausente: assume conexão boa', e); /* API de rede ausente: assume conexão boa */ } return true; }
 function proximoDaColuna(opener) { var e = opener && opener.closest ? opener.closest('[data-deal]') : null; var n = e ? e.nextElementSibling : null; while (n && !n.getAttribute('data-deal')) n = n.nextElementSibling; return n ? Number(n.getAttribute('data-deal')) : null; }
 function prefetchProximo(L) { // abriu um lead: deixa o próximo da mesma coluna pronto (só com rede boa e sem gravação em andamento)
@@ -2939,7 +2937,7 @@ function marcarAbertoNaLista(dealId, feito) {
   } catch (e) { logFalha('l1194 marca visual: nunca atrapalha abrir o lead', e); /* marca visual: nunca atrapalha abrir o lead */ }
 }
 try { window.__marcarAbertoNaLista = marcarAbertoNaLista; } catch (e) { logFalha('l1196 gancho só para teste', e); /* gancho só para teste */ }
-function rodapeEsqueleto() { // 17.5 (CLS): o rodapé do lead nasce com a MESMA altura do definitivo (3 botões desativados) e é trocado pelo real quando o servidor responde; antes crescia 21 -> 121 px e empurrava o corpo (CLS 0,1 a 0,19 no celular)
+function rodapeEsqueleto() {
   var rd = $('leadRodape'); rd.textContent = ''; var row = el('div', 'row esqueleto'); row.setAttribute('aria-hidden', 'true'); [['forte', 'Salvar'], ['sec', rotGanho()], ['sec', 'Marcar como Perdido']].forEach(function (b) { var x = el('button', b[0], b[1]); x.type = 'button'; x.disabled = true; x.tabIndex = -1; row.appendChild(x); }); rd.appendChild(row);
 }
 async function abrirLead(dealId, opener, item, ctx) {
@@ -2999,7 +2997,7 @@ function avisoConferencia(L, lead) {
 }
 // 06/12 (auditor A2, item 4): uma leitura iniciada DEPOIS da resposta otimista, mas antes de o CRM refletir a gravação, trazia o valor antigo e apagava da tela o que o SDR digitou
 // (L.edits já limpo, sem erro nenhum). Por 2 minutos o valor enviado vence a leitura; a `conferencia` (não bateu) ou o prazo encerram a proteção. Valor igual ao lido = confirmado, sai da lista.
-// 11/12 (Robert: 'salvar' tarefa/nota levava 10-12 s; chave SDR_HOJE_TAREFA_RAPIDA no servidor): a resposta pode vir SEM o lead (`conferindo:true`). A página já aplicou a ação na tela (o livro das tarefas; a nota pendente);
+
 // aqui busca o lead em 2º plano e NUNCA deixa essa leitura desfazer a ação: tarefa concluída/adiada = livro (livroLead/livroAplica); nota nova = notasOtim (reaplicada por 10 min, até a leitura trazer a nota).
 function conferirLeadDepois(L, e) {
   try { invalidaLead(e.dealId); var p = carregarLead(L, true); Promise.resolve(p).then(function () { if (e.tipo === 'tarefa' && /\/concluir$/.test(e.caminho || '') && S.L === L && L.lead) atrasConcluida(e.dealId, livroAplica(L.lead, e.dealId)); }).catch(function (x) { logFalha('conferirLeadDepois: leitura', x); }); } catch (x) { logFalha('conferirLeadDepois', x); }
@@ -3025,7 +3023,7 @@ function reaplicarOtimista(L, lead) {
 }
 function ocultaGrupoAtrasado(id) { var a = S.dados && S.dados.atrasadas; if (!a || !Array.isArray(a.grupos)) return; var ant = a.grupos.length; var tira = 0; a.grupos = a.grupos.filter(function (g) { if (String(g.dealId) === String(id)) { tira += Number(g.n) || 0; return false; } return true; }); if (a.grupos.length === ant) return; a.total = Math.max(0, (Number(a.total) || 0) - tira); desenharBlocos(); }
 function aplicarResposta(L, j, onde) { if (j.lead && j.lead.funil === 'closer') closerMarcaId(L.dealId); if (j.lead) L.lead = livroLead(j.lead, L.dealId, onde, j._t0); if (j.opcoes && typeof j.opcoes === 'object') { var op0 = Object.assign({}, L.opcoes); Object.keys(j.opcoes).forEach(function (k) { if (Array.isArray(j.opcoes[k]) && j.opcoes[k].length) op0[k] = j.opcoes[k]; }); L.opcoes = op0; } if (j.motivosPerda) L.motivos = j.motivosPerda; if (j.responsaveis) L.responsaveis = j.responsaveis; S.listas = { opcoes: L.opcoes, motivos: L.motivos, responsaveis: L.responsaveis }; if (Array.isArray(j.avisos)) L.avisos = j.avisos; } // guarda as listas do pop-up de Ganho: o próximo lead já abre com elas
-// 17.5 (Robert #2915): a função MINIMIZAR foi removida (a bandeja de pílulas ficava por cima do cartão no celular). Fechar o lead mantém o que foi digitado: S.L e o rascunho em sh_rasc_<id> continuam e voltam ao reabrir o mesmo lead.
+
 function fecharLead() { var L = S.L; $('painelLead').classList.add('hide'); try { minParaTodos(); } catch (eMp) { logFalha('min: parar', eMp); } try { if (/^#lead=/.test(location.hash)) { if (S.pushou) { S.pushou = false; S.ignoraPop = Date.now(); history.back(); } else history.replaceState(null, '', location.pathname + location.search); } } catch (e) { logFalha('l1255 histórico indisponível: o lead fecha do mesmo jeito', e); /* histórico indisponível: o lead fecha do mesmo jeito */ } if (L && L.opener) { try { L.opener.focus(); } catch (e) { logFalha('l1255 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } }  setTimeout(aplicaAtualizaPendente, 0); }
 function aoMudarHash() {
   if (S.ignoraPop && Date.now() - S.ignoraPop < 800) return; // eco do history.back() que a própria página pediu ao fechar
@@ -3038,7 +3036,7 @@ function acoesDe(L) { if (L.lead && L.lead.status && L.lead.status !== 'andament
 
 function redesenhar(L) { if (L.modalAberto) renderGanho(L); else renderLead(); }
 function fmtQuandoRepasse(q) { var m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(q || '')); return m ? (m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] + ':' + m[5] : '')) : ''; }
-// 20/11 (Robert #3789, caso Geanny 47179411): o lead repassado pela Ana abre com a OBSERVAÇÃO de quem repassou, o RESUMO da Ana e de onde veio, em destaque no topo. Tudo por textContent (nada de HTML). Sem nenhuma nota = aviso 'SEM nota de repasse'.
+
 // 09/12 (#5183): resumo da Ana organizado (só textContent)
 var RESUMO_ROTULOS = ['Lead', 'Segmento', 'CNPJ', 'Empresa', 'Cidade', 'UF', 'Lojas', 'Faturamento', 'Decisor', 'Horário combinado', 'Horário', 'Interesse', 'Origem', 'Falta', 'O que o lead disse (literal)', 'O que o lead disse'];
 function limparObsAutoAna(t) { return String(t || '').replace(/^\s*Ana\s*\(sem obs\. de [^)]{0,40}\)\s*:\s*/i, '').replace(/^\s*Resumo da Ana\s*:\s*/i, '').trim(); }
@@ -3089,7 +3087,7 @@ function renderLead() {
   corpo.textContent = ''; L.refs = L.refs || {}; var ac = acoesDe(L); if (L.saidaAv && !tarefasHoje(L).length) L.saidaAv = null; if (L.saidaAv) corpo.appendChild(avisoSaida(L));
   if (lead.reativacao && lead.status === 'andamento') { var nr = el('div', 'secao reativacao-aviso'); nr.setAttribute('data-fk', 'reativacao-aviso'); nr.appendChild(el('p', 'sub', lead.completo ? 'Reativação: o Serasa já está conferido.' : 'Reativação: só falta consultar o Serasa.')); corpo.appendChild(nr); } // 17.8 (Robert #3642): cliente que já teve projeto; os outros dados já foram preenchidos antes
   if (lead.status && lead.status !== 'andamento') { var st = el('div', 'secao'); st.appendChild(el('strong', null, lead.status === 'ganho' ? 'Este negócio já está Ganho.' : 'Este negócio está Perdido.')); corpo.appendChild(st); }
-  // 19/11 (Robert #3623, lead 46044521): no negócio do ARENA (raia Closer) a OBSERVAÇÃO DO SDR é o que o SDR escreveu para o representante: aparece em destaque, inteira, logo no topo (antes só aparecia 'Resumo da Ana: Origem INBOUND')
+
   if (lead.funil === 'closer' && String(lead.observacaoSdr || '').trim()) { var ob = el('div', 'secao obs-sdr-closer'); ob.setAttribute('data-fk', 'obs-sdr-closer'); ob.appendChild(el('h3', null, 'Observação do SDR (vai para o representante)')); ob.appendChild(el('p', null, String(lead.observacaoSdr).trim())); corpo.appendChild(ob); }
   if (lead.repasse) { var bra = blocoRepasseAna(lead.repasse); if (bra) corpo.appendChild(bra); }   // 20/11 (Robert #3789): repasse da Ana em destaque no topo
   // 1) pessoas e telefones (o que o SDR mais usa)
@@ -3194,7 +3192,7 @@ function campoEl(L, f, pref, req, marcar) {
   if (marcar) mostrarErro();
   return wrap;
 }
-// 04/11 (Robert: "se temos o CNPJ temos tudo isso"): ao abrir o lead/Ganho com CNPJ válido e campos da Receita vazios (rua, número, bairro...), consulta e PREENCHE sozinho (só campos vazios); o SDR só confere e salva
+
 function autoReceita(L) {
   if (!L || L.autoReceitaFeita || !acoesDe(L).campos) return;
   var d = soDigitos(valorAtual('e.cnpj')); if (!cnpjValido(d)) return;
@@ -3347,7 +3345,7 @@ async function confirmarVenda(L) {
   if (S.L === L) { renderRodape(L); setEstado(L, 'erro', t0, retentavel ? function () { confirmarVenda(L); } : null); }
 }
 // ---- 06/12 (Robert): VENDA DIRETA do Paulo (Sucesso do Cliente vende a reposição ele mesmo; não passa ao representante) ----
-// Valor em reais OBRIGATÓRIO (máscara), nº do pedido e observação opcionais. Tudo OTIMISTA: ao tocar em Registrar o lead já sai da tela com "Venda registrada ✓"; o servidor responde assim que o Agendor ACEITA e confere em 2º plano.
+
 // Se o servidor recusar, ou a conferência não bater (a página pergunta ao servidor 3 vezes: 4 s, 12 s e 30 s), o lead VOLTA com o aviso e "Tentar de novo" (1 vez); o Robert recebe o relatório completo do servidor.
 function mascReais(v) { // só dígitos e uma vírgula; milhar com ponto na parte inteira; no máximo 2 casas decimais (4200 -> 4.200 ; 4200,5 -> 4.200,5)
   var x = String(v == null ? '' : v).replace(/R\$/g, '').replace(/[^\d,]/g, ''); var i = x.indexOf(','); var inteiro = i >= 0 ? x.slice(0, i) : x; var dec = i >= 0 ? x.slice(i + 1).replace(/,/g, '').slice(0, 2) : null;
@@ -3425,7 +3423,7 @@ async function salvarCampos(L) { // botão Salvar do painel
 // grava só o que mudou, com atualização otimista; devolve 'ok' | 'erro' | 'nada'
 function campoApi(k) { var p = k.split('.'); if (p[0] === 'e' && p[1] === 'end') return 'empresa.endereco.' + p[2]; if (p[0] === 'e') return 'empresa.' + p[1]; if (p[0] === 'n') return 'negocio.' + p[1]; if (p[0] === 'p') return 'pessoa.' + p[2]; return k; }
 function campoDeApi(L, campo) { var p = String(campo).split('.'); if (p[0] === 'empresa' && p[1] === 'endereco') return 'e.end.' + p[2]; if (p[0] === 'empresa') return 'e.' + p[1]; if (p[0] === 'negocio') return 'n.' + p[1]; if (p[0] === 'pessoa') { var pp = pessoaPrincipal(L.lead); return pp ? 'p.' + pp.id + '.' + p[1] : null; } return null; }
-// 01/12 Hoje RAPIDA fase 1: Salvar NÃO desliga o botão nem trava a edição enquanto grava. Uma gravação por vez por lead (a 2ª espera a 1ª, na ordem); o que o SDR mudou durante o envio fica (versão local vence leitura velha) e sai logo atrás.
+
 async function enviarCampos(L) {
   while (L.campoVoo) { try { await L.campoVoo; } catch (e) { logFalha('campos: espera da gravação anterior', e); } }
   var pr = enviarCamposUm(L); L.campoVoo = pr;
@@ -3436,7 +3434,7 @@ async function enviarCamposUm(L) {
   var corpo = montarCorpo(diff); if (L.confirmaTelefone) corpo.confirmaTelefone = true; var antes = copia(L.lead); var edits = {};
   L.baseConf = L.baseConf || {}; corpo.base = {}; diff.forEach(function (d) { if (!Object.prototype.hasOwnProperty.call(L.baseConf, d.k)) L.baseConf[d.k] = baseDe(L, d.k); corpo.base[campoApi(d.k)] = L.baseConf[d.k]; edits[d.k] = L.edits[d.k]; }); // o valor que a página LEU: se mudou no Agendor, o servidor avisa em vez de sobrescrever
   diff.forEach(function (d) { gravarLocal(L.lead, d.k, d.v); }); // aparece na hora
-  L.salvandoCampos = true; var _tV = rumAgora(); redesenhar(L); rumVisual(_tV); setEstado(L, 'ok', 'Salvo ✓'); // 06/12 (Fase A3, Robert #4715/#4723 "sem dúvida na cabeça do SDR": só 'Salvo ✓'; erro só se o CRM recusar) "apertar e ver feito, como no painel do representante"): o clique já mostra feito; o envio segue por trás e, se o CRM recusar, vira erro com Tentar de novo (o texto digitado fica)
+  L.salvandoCampos = true; var _tV = rumAgora(); redesenhar(L); rumVisual(_tV); setEstado(L, 'ok', 'Salvo ✓');
   var _mudou = function (k) { return Object.prototype.hasOwnProperty.call(L.edits, k) && L.edits[k] !== edits[k]; }; // o SDR mudou ESTE campo durante o envio: a versão dele fica
   var j = await chamarLead(L, '/campos', corpo, null, { tipo: 'campos', meta: { titulo: L.lead.titulo, edits: edits } }); if (!j) { L.salvandoCampos = false; return 'erro'; } L.salvandoCampos = false;
   if (!j._enfileirado) diff.forEach(function (d) { delete L.baseConf[d.k]; }); // resolvido (confirmado ou recusado): a próxima edição lê o valor do servidor de novo
@@ -3460,7 +3458,7 @@ async function enviarCamposUm(L) {
   if (S.L === L) { redesenhar(L); setEstado(L, 'erro', j.ok && j.confirmado === false ? 'Não consegui salvar. Desfiz na tela. ' + (j.mensagem || '') : msg2, function () { (L.modalAberto ? confirmarGanho : salvarCampos)(L); }); }
   return 'erro';
 }
-// 17/11: o CNPJ já existe em outra empresa (ou em várias, ou ela já tem outro negócio do SDR aberto): o servidor não grava nada. O Felipe decide: abrir a empresa existente (link) ou corrigir o CNPJ. Sem botão de repetir (daria o mesmo erro).
+
 function avisoEmpresaExistente(L, j) {
   setEstado(L, 'erro', j.mensagem || 'Esse CNPJ já está cadastrado em outra empresa. Nada foi salvo.');
   var box = L.refs && L.refs.estado; if (!box || S.L !== L) return;
@@ -3621,7 +3619,7 @@ function renderGanho(L) {
   var cn = el('button', 'sec', 'Cancelar'); cn.type = 'button'; cn.onclick = fecharGanho; row.appendChild(L.refs.ganhoBtn); row.appendChild(cn); rd.appendChild(row);
   atualizarGanhoBtn(L);
 }
-function preencherFalta(L, g, falta, compacto, reservar) { // 03/11 (Robert: "Falta 1 campo obrigatório. Número *" sem dizer onde): diz QUAIS campos faltam e cada nome leva direto ao campo. No rodapé (celular, teclado aberto) fica compacto: o primeiro campo e quantos mais faltam.
+function preencherFalta(L, g, falta, compacto, reservar) {
   if (!g) return; if (reservar) g.style.visibility = falta.length ? '' : 'hidden'; else g.classList.toggle('hide', !falta.length); var sig = falta.join('|') + (compacto ? 'c' : 'f'); if (g.getAttribute('data-sig') === sig) return; g.setAttribute('data-sig', sig); g.textContent = '';
   if (!falta.length) return;
   function btn(k) { var f = campoDeK(L.lead, k) || {}; var bt = el('button', 'link-falta', f.rot || k); bt.type = 'button'; bt.onclick = function () { var inp = $('gf_' + k.replace(/\./g, '_')); if (inp) { try { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); inp.focus({ preventScroll: true }); } catch (e) { logFalha('l1593 foco/rolagem/seleção é só conforto; se falhar a ação já foi feit', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } } }; return bt; }
@@ -3685,7 +3683,7 @@ async function enviarGanho(L) { // só o POST /ganho (usado no "Tentar de novo" 
   if (j._enfileirado) { setEstado(L, 'salvando', 'Qualificação guardada e sendo enviada. Conclui sozinha, não precisa repetir.'); return; }
   resolverGanho(L, j);
 }
-// 11/12 (Robert: qualificar levava ~20 s; chave SDR_HOJE_GANHO_RAPIDO no servidor): a resposta 'aceito' pode vir SEM o lead (o servidor leu só o necessário). A página já tem o lead dela: marca como Ganho aqui (o mesmo que o servidor faria),
+
 // sem pedir nada ao servidor; uma leitura velha que chegue depois NÃO desfaz isso (o negócio fica oculto da lista por S.ocultos e a sobreposição do servidor vale por 10 min).
 function ganhoAceitoLocal(L) { try { if (!L || !L.lead) return; L.lead.status = 'ganho'; L.lead.acoes = { campos: false, perdido: false, ganho: false, representante: false, tarefas: false }; L.lead.faltando = { empresa: [], negocio: [] }; L.lead.completo = true; } catch (e) { logFalha('ganhoAceitoLocal', e); } }
 function resolverGanho(L, j) { // resposta final do /ganho: mostra o resultado ou reabre exatamente onde está o problema
@@ -4218,8 +4216,6 @@ async function acaoTarefa(L, caminho, corpo, otimista) { // aparece na hora; se 
 }
 $('bFecharLead').onclick = sairLead; $('bFecharGanho').onclick = fecharGanho;
 
-
-
 // ---------- Perdas sem contexto (09/11): lead perdido direto no Agendor sem contar o que houve. Fica em vermelho no topo até o SDR contar (nunca reabre o lead) ----------
 S.pcx = { itens: [] };
 async function carregarPerdasCtx() {
@@ -4307,7 +4303,7 @@ function ngItens() {
   base.forEach(function (i) { var g = G[i.dealId]; vis[i.dealId] = 1; if (g && now - g.ts > (g.sai ? 360000 : 1200000)) { delete G[i.dealId]; g = null; if (S.ocultos[i.dealId] === 'neg') delete S.ocultos[i.dealId]; }
     if (g && g.sai) return; if (g && g.item && !(g.item.passo === i.passo && g.item.ate === i.ate)) { out.push(g.item); return; }
     if (g) { delete G[i.dealId]; if (S.ocultos[i.dealId] === 'neg') delete S.ocultos[i.dealId]; } if (S.ocultos[i.dealId] && S.ocultos[i.dealId] !== 'neg') return; out.push(i); });
-  Object.keys(G).forEach(function (k) { var g = G[k]; if (vis[k]) return; if (g.sai || now - g.ts > 1200000) { delete G[k]; return; } if (g.item && S.ocultos[k] === 'neg') out.push(g.item); });
+  Object.keys(G).forEach(function (k) { var g = G[k]; if (vis[k]) return; if (g.sai ? now - g.ts > 360000 : now - g.ts > 1200000) delete G[k]; if (!G[k] || g.sai) return; if (g.item && S.ocultos[k] === 'neg') out.push(g.item); });
   var pe = function (i) { return (i.vencido ? 2 : 0) + (i.parado ? 1 : 0); };
   return out.sort(function (a, b) { return (pe(b) - pe(a)) || (b.diasVencido - a.diasVencido) || (b.diasParado - a.diasParado) || (a.ate < b.ate ? -1 : a.ate > b.ate ? 1 : 0); });
 }
@@ -4409,7 +4405,7 @@ async function congelarLead(L) {
 function congDesenhar() {
   var l = $('cgLista'); l.textContent = ''; var n = S.cg.itens.length, nn = S.cg.nativos.length;
   $('cgResumo').textContent = S.cg.indisp ? 'Não consegui ler a lista agora.' : (n || nn) ? [n ? plural(n, 'lead congelado por você', 'leads congelados por você') : '', nn ? plural(nn, 'congelado no CRM', 'congelados no CRM') : ''].filter(Boolean).join(' · ') + '.' : 'Nenhum lead congelado.';
-  // 23/12/2026 (Robert #7913): a lista era uma fila única de dezenas de linhas iguais. Agora: busca, os de volta mais próxima em cima e os congelados em bloco (mesma data, motivo e observação, 4 ou mais) recolhidos num grupo só.
+
   var q = String(($('cgBusca') || {}).value || '').toLowerCase().trim(); var casa = function (i) { return !q || [i.loja, i.pessoa, i.cidade, i.fone].join(' ').toLowerCase().indexOf(q) >= 0; };
   var porAte = function (a, b) { return String(a.ate || '9') < String(b.ate || '9') ? -1 : String(a.ate || '9') > String(b.ate || '9') ? 1 : String(a.loja || '').localeCompare(String(b.loja || '')); };
   var ch = function (i) { return [i.ate || '', i.motivo || '', i.obs || ''].join('|'); }; var cont = {}; S.cg.itens.forEach(function (i) { cont[ch(i)] = (cont[ch(i)] || 0) + 1; });
