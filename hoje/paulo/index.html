@@ -959,7 +959,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-23.6';
+var PAGINA_VERSAO = '2026-12-23.7';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -3254,8 +3254,11 @@ function aplicarReceita(L) {
 }
 function atualizarSalvar(L) { var b = L.refs && L.refs.salvar; if (!b) return; if (!$('modalGanho').classList.contains('hide')) return; /* 17.5 (CLS): com o pop-up de Ganho aberto o rótulo do Salvar (atrás) não muda a cada seleção (o rodapé crescia 50 px e deslocava a tela); fecharGanho refaz tudo */ var n = calcDiff(L).length; b.textContent = n ? (L.salvandoCampos ? 'Salvando… (' : 'Salvar (') + n + (n === 1 ? ' alteração)' : ' alterações)') : 'Salvar'; b.disabled = !n || L.ocupado; } // 01/12: durante a gravação o botão continua LIGADO (L.salvandoCampos não desliga)
 
+function rodapeChave(e) { return e.tagName + '|' + (e.id || e.getAttribute('data-fk') || e.getAttribute('aria-label') || (e.tagName === 'BUTTON' ? e.textContent : '')); }
 function renderRodape(L) {
-  var rd = $('leadRodape'); rd.textContent = ''; var lead = L.lead; var ac = acoesDe(L);
+  var rd = $('leadRodape'); var af = document.activeElement, afK = null, afS = null; // 23/12: quem redesenha o rodapé (renderLead, 2ª e 3ª montagem) não derruba o foco nem o cursor
+  if (af && rd.contains(af)) { afK = rodapeChave(af); try { afS = [af.selectionStart, af.selectionEnd, af.scrollTop]; } catch (eS) { afS = null; } }
+  rd.textContent = ''; var lead = L.lead; var ac = acoesDe(L);
   L.refs.estado = el('div', 'estado hide'); L.refs.estado.setAttribute('role', 'status'); L.refs.estado.setAttribute('aria-live', 'polite'); rd.appendChild(L.refs.estado);
   if (L.estado) setEstado(L, L.estado.tipo, L.estado.texto, L.estado.retry);
   var andamento = lead.status === 'andamento';
@@ -3292,6 +3295,7 @@ function renderRodape(L) {
   if (L.perdidoAberto && ac.perdido && andamento && lead.funil === 'closer' && !(L.motivos || []).length) carregarMotivosCloser(L);
   if (lead.status === 'perdido' && perdaSemCtx(L.dealId)) formContextoPerda(L, rd);
   rd.appendChild(row);
+  if (afK) { try { var nf = [].slice.call(rd.querySelectorAll('input,select,textarea,button,a[href]')).filter(function (x) { return rodapeChave(x) === afK; })[0]; if (nf && !nf.disabled) { nf.focus({ preventScroll: true }); if (afS && afS[0] != null && nf.setSelectionRange) { nf.setSelectionRange(afS[0], afS[1]); nf.scrollTop = afS[2]; } } } catch (eF) { logFalha('foco do rodapé é só conforto', eF); } }
 }
 // ---- 07/12 (Robert #4806/#4841): SOLICITAR CONTATO AO REPRESENTANTE (só com o sinal acoes.solicitarContato do servidor = empresa cujo dono é representante) ----
 // Selo otimista e NUNCA revertido por leitura atrasada: o estado fica guardado neste aparelho por 7 dias e só cresce (pedido -> respondeu). Erro do servidor: o selo fica e aparece "Tentar de novo".
