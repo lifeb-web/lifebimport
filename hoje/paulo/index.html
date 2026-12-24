@@ -959,7 +959,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-23.7';
+var PAGINA_VERSAO = '2026-12-24.1';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -2300,7 +2300,7 @@ function mostrarNaoIniciados(lista) { // 10/12 (#5494): a lista de quem foi inic
   var bx = det.querySelector('.msgx'); if (!bx) { bx = el('button', 'msgx detx'); bx.type = 'button'; bx.setAttribute('aria-label', 'Fechar a lista'); bx.title = 'Fechar'; bx.onclick = function () { det.classList.add('hide'); det.open = false; }; det.appendChild(bx); }
 }
 function qtdEscolhida() { var v = $('qtd').value === 'outro' ? Number($('qtdOutro').value) : Number($('qtd').value); return Number.isInteger(v) && v >= 1 ? v : null; }
-function foraDoExpediente() { var b = partesBRT(); var fim = false; try { var w = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date(agoraMs())); fim = (w === 'Sat' || w === 'Sun'); } catch (e) { logFalha('fim de semana: sem Intl, vale só o horário', e); } return fim || b.h < 8 || b.h > 17 || (b.h === 17 && b.m >= 30); }
+function foraDoExpediente() { if (!S.doCache && S.ctl && S.ctl.diaUtil === false) return true; /* 24/12: feriado e dia sem expediente vêm do servidor (controle.diaUtil); sem o campo vale a regra antiga */ var b = partesBRT(); var fim = false; try { var w = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date(agoraMs())); fim = (w === 'Sat' || w === 'Sun'); } catch (e) { logFalha('fim de semana: sem Intl, vale só o horário', e); } return fim || b.h < 8 || b.h > 17 || (b.h === 17 && b.m >= 30); }
 function avisoTarde() { if (foraDoExpediente()) return ' Fora do expediente: as tarefas deste lead começam no próximo dia útil.'; return depoisDas1630() ? ' As tarefas vencem hoje às 18:00. Se não der tempo, viram atrasadas amanhã.' : ''; } /* 16/11: o início vale a qualquer hora (Robert #2162) */
 // envia o pedido com a MESMA chave até dar certo (duplo clique e nova tentativa nunca iniciam duas vezes); espera crescente em 503
 async function liberar(corpo) {
