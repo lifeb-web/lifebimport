@@ -81,3 +81,12 @@ Antes de: `var FONES_KEY = (SH_P+'fones'), FONES_TTL = 86400000, FONES_MAX = 300
 Antes de: `var EST_IDS = { rede: 1, agendor: 1, fila: 1, offline: 1 };`
 
 // Regra de 14/11 (a tela nunca cita o fornecedor): o texto diz 'Sistema lento', não 'Agendor lento' (semForn trocaria de qualquer jeito). Avisos de AÇÃO (desfazer, erro de um lead, versão, sessão) continuam faixas próprias: são transitórios, não estado.
+
+## Nota 15 (28/12/2026): linha "Em espera" no pé de cada raia
+Funções `espItens`, `espRodape`, `espTxt`, `irAoCartao`, `naTela` (antes de `desenharBlocos`) e o chip/selo em `desenharTopo`. Só usa o que o `/dados` já traz (`espera`, `semLugar`); servidor antigo (sem esses campos) = página idêntica à anterior.
+- Lugar: rodapé da própria raia (fora da área que rola), fechada por padrão; aberta/fechada vive em `S.espAb` (só na sessão). Raia que só tem espera não vira faixa fina nem some.
+- Nunca repete lead que já tem cartão (blocos, Iniciados hoje, Atrasadas) e some na hora o que o SDR tirou (`S.ocultos`, via `visivel`).
+- Selo "sem lugar": só mostra o zero verde se `semLugar.completo === true` e `n` inteiro; incompleto = "conferindo"; desligado/ausente = nada. Na barra compacta vira "0 ✓" (a barra é apertada); o chip "N em espera" só aparece com o cabeçalho expandido.
+- "Esconder feitos (N)": o número é de quem foi escondido (raias + Iniciados hoje). A tecla H já ignora campo de texto e lista de escolha (`digitando`).
+- "Ir ao cartão" (busca): limpa o texto da busca, fecha o painel, abre a raia/linha, rola (de novo aos 150 e 400 ms: os cartões vizinhos ganham altura real depois do 1º desenho) e destaca por 2 s. O painel da busca nesta página NÃO cobre as raias: com a busca aberta as colunas saem de cena (`#s-dia.buscando #blocos{display:none}`).
+- Comentários longos que saíram para a página caber no teto de 175 KB: `COMENTARIOS-REMOVIDOS-28dez.md`.

@@ -103,6 +103,7 @@ kbd{font-family:var(--font);font-size:13px;border:1px solid var(--border);border
 .item.atrasado .pas{color:var(--red);font-weight:700}
 .item .pas.atras-aviso{color:var(--red);font-weight:700}
 .item.inbitem{border-left-color:var(--magenta)}
+.esp{flex:none;border-top:1px dashed var(--purple)}.esp>button{width:100%;min-height:36px;display:flex;justify-content:space-between;gap:6px;text-align:left;border:0;border-radius:0;font-size:13px}.esp-l{max-height:40vh;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:5px}.item.espera{border-style:dashed;opacity:.9}.item.achado{outline:3px solid var(--magenta);outline-offset:1px}.chip.esp{border-color:var(--purple);color:var(--purple)}.chip.sl-ok{border-color:var(--green-bd);background:var(--green-bg);color:var(--green)}.chip.sl-x{border-color:var(--red);background:var(--red-bg);color:var(--red)}
 .pill{display:inline-block;font-size:13px;font-weight:800;padding:0 6px;overflow-wrap:anywhere;border-radius:9px;margin-top:3px;margin-right:4px}
 .pill.amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber)}
 .pill.red{background:var(--red);color:#fff}
@@ -825,7 +826,7 @@ var API_LISTA = 'https://gs-agendor-worker.robert131196.workers.dev/sdr-lista'; 
 var LISTA_NEGADA = false; var MSG_CNPJ_NEGADO = 'Não consegui conferir o CNPJ na Receita agora. Pode seguir e preencher à mão.';
 async function apiCnpj(d) { if (LISTA_NEGADA) return { _status: 403, _negada: true, ok: false, mensagem: MSG_CNPJ_NEGADO }; var j; try { j = await api('/cnpj?cnpj=' + d, null, null, API_LISTA); } catch (e) { logFalha('apiCnpj catch', e); j = { _status: 0 }; } if (j && (j._status === 401 || j._status === 403)) { LISTA_NEGADA = true; j.ok = false; j.mensagem = MSG_CNPJ_NEGADO; j._negada = true; } return j; }
 var $ = function (id) { return document.getElementById(id); };
-var S = { diaOrigem: '', rotOrigemDia: {}, token: '', timer: null, relogio: null, pollTimer: null, carregando: false, reqSeq: 0, ctrlCarregar: null, tem: false, dados: null, vm: null, ctl: null, fila: [], filaVis: [], filaTotais: {}, filaFunil: 'outbound', sel: {}, idem: null, ocupado: false, funil: 'todos', msgFixa: false, expande: {}, conferindo: false, ocultoDesde: 0, ocultos: {}, notaHoje: {}, filaOrigem: '', L: null, emVoo: {}, saidaMem: null, abaId: 'a' + Math.random().toString(36).slice(2, 10), canal: null, pre: {}, doCache: false, saidaTimer: null, processando: false };
+var S = { espAb: {}, diaOrigem: '', rotOrigemDia: {}, token: '', timer: null, relogio: null, pollTimer: null, carregando: false, reqSeq: 0, ctrlCarregar: null, tem: false, dados: null, vm: null, ctl: null, fila: [], filaVis: [], filaTotais: {}, filaFunil: 'outbound', sel: {}, idem: null, ocupado: false, funil: 'todos', msgFixa: false, expande: {}, conferindo: false, ocultoDesde: 0, ocultos: {}, notaHoje: {}, filaOrigem: '', L: null, emVoo: {}, saidaMem: null, abaId: 'a' + Math.random().toString(36).slice(2, 10), canal: null, pre: {}, doCache: false, saidaTimer: null, processando: false };
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { logFalha('l8 storage bloqueado = comportamento sem cache', e);  return null; /* seguro: storage bloqueado = comportamento sem cache */ } }
 function lsAvisaCheio(k) { try { if (k === SAIDA_KEY || new RegExp('^'+SH_P+'(rasc|nota)_').test(k)) faixa('armazenamento', 'Este aparelho não está conseguindo guardar o que você digita (sem espaço ou bloqueado). Não feche a página até terminar.', 'erro'); } catch (e) { logFalha('l9 o aviso é extra', e); /* o aviso é extra */ } }
 S.expande.closer = (lsGet((SH_P+'closer')) === 'e'); // 17.7: a raia Closer nasce minimizada; a escolha do Felipe fica neste aparelho
@@ -991,7 +992,7 @@ function faixa(id, texto, tipo, botao) { // faixa discreta e única por id (vers
   if (botao) { var b = el('button', 'sec', botao.rot); b.type = 'button'; b.onclick = botao.acao; f.appendChild(b); }
   faixasAltura();
 }
-function marcaRede(ok, motivo) { try { setTimeout(atualizarSelo, 0); } catch (e0) { logFalha('selo: agendar', e0); } // motivo: 'rede' (sem internet), 'lento' (o servidor não respondeu a tempo) ou 'servidor' (erro 5xx): o aviso diz a verdade, em vez de culpar sempre a conexão
+function marcaRede(ok, motivo) { try { setTimeout(atualizarSelo, 0); } catch (e0) { logFalha('selo: agendar', e0); }
   if (ok) { REDE.falhas = 0; REDE.motivo = ''; faixa('rede', ''); } else { REDE.falhas++; REDE.motivo = motivo || REDE.motivo || 'rede'; var m = REDE.motivo; if (disjuntorAberto()) faixa('rede', (m === 'rede' ? 'Sem conexão estável.' : 'O servidor está instável.') + ' Seus dados estão salvos neste aparelho. Tentando de novo a cada 15 segundos.', 'aviso'); else if (REDE.falhas >= 2) faixa('rede', m === 'lento' ? 'O servidor está lento, tentando de novo...' : m === 'servidor' ? 'O servidor não está respondendo direito, tentando de novo...' : 'Sem conexão, tentando de novo...', 'aviso'); }
 }
 // uma chamada com timeout, tentativas e espera crescente. Só repete o que é seguro: GET, ou POST com x-idem (o servidor devolve a mesma resposta sem repetir a escrita).
@@ -1070,7 +1071,7 @@ function livroDif(pre, pos) { // o que a reaplicação do livro mudou em relaç�
 }
 function livroNorm(t) { return semAcento(limpaTarefa(t) || String(t || '')).toLowerCase().replace(/\s+/g, ' ').trim(); }
 function livroCasaCriar(en, t) { if (!t || t.id === 'novo' || String(t.id).indexOf('novo:') === 0 || en.idsAntes.indexOf(String(t.id)) >= 0) return false; var a = livroNorm(t.texto), b = livroNorm(en.texto); return !!a && !!b && (a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0); }
-function livroAdd(e, antes) { // chamado quando a ação entra na fila (concluirComDesfazer, enviarAcao) ou, de reserva, quando a fila (sh_saida) já tem uma ação que o livro não conhece
+function livroAdd(e, antes) {
   if (!e || e.tipo !== 'tarefa') return null; if (S.livro[e.id]) return S.livro[e.id];
   var m = /^\/tarefa\/(\d+)\/(concluir|resultado|adiar)$/.exec(e.caminho || ''); var cr = /^\/tarefa$/.test(e.caminho || ''); if (!m && !cr) return null;
   try { livroPoda(); } catch (eP) { logFalha('livro: poda', eP); } var en = { id: e.id, dealId: String(e.dealId), op: m ? (m[2] === 'adiar' ? 'adiar' : 'concluir') : 'criar', tid: m ? m[1] : '', estado: 'fila', criado: Date.now(), tEnv: 0, obs: 0, avisado: false, texto: '' };
@@ -1094,7 +1095,7 @@ function livroSync() { // a fila guardada no aparelho (sh_saida, também de outr
   Object.keys(S.livro).forEach(function (k) { var en = S.livro[k]; if (en.estado === 'fila' && (S.emVoo[k] || !ids[k])) { en.estado = 'voo'; en.tEnv = en.tEnv || Date.now(); } }); // saiu da fila sem resposta registrada aqui: foi enviada (por outra aba ou por este caminho): fica 'em voo' até a resposta
 }
 function livroDoLead(lead, dealId) { var d = String(dealId != null ? dealId : (lead && lead.dealId)); return Object.keys(S.livro).map(function (k) { return S.livro[k]; }).filter(function (o) { return o.dealId === d; }).sort(function (a, b) { return a.criado - b.criado; }); }
-function livroObserva(lead, dealId, t0) { // o servidor mostra o efeito da ação? então ela está confirmada (lápide de 90 s). t0 = quando a leitura COMEÇOU (sem t0: resposta de escrita, vale como atual)
+function livroObserva(lead, dealId, t0) {
   if (!lead || !Array.isArray(lead.tarefas)) return; var agora = Date.now();
   livroDoLead(lead, dealId).forEach(function (en) {
     if (en.obs && en.estado !== 'falhou') { if (typeof t0 !== 'number' || t0 < en.obs) return; /* leitura que começou antes da observação: a lápide segura */ var tk = lead.tarefas.filter(function (x) { return String(x.id) === en.tid; })[0]; var aberta = en.op === 'concluir' ? !!tk && !tk.feita : en.op === 'adiar' ? !!tk && !tk.feita && tk.venc !== en.para : en.op === 'criar' ? !lead.tarefas.some(function (x) { return String(x.id) === en.realTid; }) : false; if (aberta) { livroPasso('reab', en.tid); livroDel(en.id); } return; }
@@ -1126,7 +1127,7 @@ function livroLead(lead, dealId, onde, t0) {
   if (lead && lead.status === 'andamento' && ganhoAceitoVale(dealId)) { lead = Object.assign({}, lead, { status: 'ganho', acoes: { campos: false, perdido: false, ganho: false, representante: false, tarefas: false } }); } // leitura VELHA do servidor (a tarefa já vista feita/adiada vem aberta): corrige na hora (o livro reaplica) e registra
   if (lead && Array.isArray(lead.tarefas)) { try { livroDoLead(lead, dealId).forEach(function (en) { if (en.estado === 'falhou' || en.op !== 'concluir') return; var t = lead.tarefas.filter(function (x) { return String(x.id) === en.tid; })[0]; if (t && !t.feita) { livroPasso('leit', en.tid); livroRelata('leitura_velha', en.tid, en.estado + (en.obs ? '+obs' : ''), 'aberta', onde || 'resposta'); } }); } catch (x) { logFalha('livro: relato', x); } }
   livroObserva(lead, dealId, t0); return livroAplica(lead, dealId); } // TODA resposta de lead passa por aqui antes de trocar L.lead // TODA resposta de lead passa por aqui antes de trocar L.lead
-function livroTela(L, onde) { // chamado em todo desenho do lead: se o que está na tela tem uma tarefa que o livro dá como feita/adiada mas aparece aberta, corrige na hora e registra a regressão
+function livroTela(L, onde) {
   var pre = L.lead, pos = livroAplica(pre, L.dealId); if (pos !== pre) { try { livroDif(pre, pos).forEach(function (d) { var en = livroDoLead(pre, L.dealId).filter(function (o) { return o.tid === String(d.tid); })[0]; livroPasso('reg', d.tid); livroRelata('regressao_tela', d.tid, en ? en.estado + (en.obs ? '+obs' : '') : '?', 'aberta', onde); }); } catch (x) { logFalha('livro: relato', x); } } L.lead = pos;
 }
 function livroReverte(en) { // recusa definitiva: reabre SÓ essa tarefa na tela aberta
@@ -1211,7 +1212,7 @@ function classe(j, imediato) { // 'ok' | 'rede' (tenta de novo) | 'recusa' (defi
 }
 function normCmp(campo, v) { v = String(v == null ? '' : v); if (/cnpj|cep/.test(campo)) return soDigitos(v); return semAcento(v).replace(/\s+/g, ' ').trim(); }
 function valorEnviado(corpo, campo) { var p = String(campo).split('.'), o = corpo; for (var i = 0; i < p.length; i++) { if (o == null || typeof o !== 'object') return undefined; o = o[p[i]]; } return o; }
-function jaSalvo(corpo, j) { // 409 "conflito" em que o valor atual é exatamente o que esta ação enviava: é a própria gravação (reenvio depois da janela da idempotência, ou duas abas)
+function jaSalvo(corpo, j) {
   if (!j || j._status !== 409 || j.erro !== 'conflito' || !Array.isArray(j.conflitos) || !j.conflitos.length) return false;
   return j.conflitos.every(function (c) { var env = valorEnviado(corpo, c.campo); return env !== undefined && normCmp(c.campo, env) === normCmp(c.campo, c.atual); });
 }
@@ -1274,7 +1275,7 @@ async function processarSaida(opt) {
 }
 function limparBaseSeVazia() { if (S.L && S.L.baseConf && !lerSaida().some(function (x) { return x.dealId === S.L.dealId && x.tipo === 'campos'; })) S.L.baseConf = {}; } // fila esvaziada (aqui ou em outra aba): a próxima edição lê o valor do servidor
 function propagarBase(ok, j) {
-  var nao = ((j && Array.isArray(j.naoConfirmados)) ? j.naoConfirmados : []).map(function (x) { return String(x).split('.').pop(); }); // o servidor devolve 'empresa.endereco.numero'; aqui se compara o último trecho // o que esta ação gravou passa a ser o valor CONFIRMADO: as próximas da fila (mesmo lead) esperam esse valor como base
+  var nao = ((j && Array.isArray(j.naoConfirmados)) ? j.naoConfirmados : []).map(function (x) { return String(x).split('.').pop(); });
   if (ok.tipo !== 'campos' || !ok.corpo || !ok.corpo.base) return; var a = lerSaida(), mexeu = false;
   a.forEach(function (x) { if (x.id !== ok.id && x.dealId === ok.dealId && x.tipo === 'campos' && x.corpo && x.corpo.base) Object.keys(ok.corpo.base).forEach(function (campo) { if (nao.indexOf(campo.split('.').pop()) >= 0) return; var v = valorEnviado(ok.corpo, campo); if (v !== undefined && Object.prototype.hasOwnProperty.call(x.corpo.base, campo)) { x.corpo.base[campo] = String(v); mexeu = true; } }); });
   if (mexeu) gravarSaida(a);
@@ -1343,11 +1344,11 @@ S.ultAtiv = Date.now(); S.ultToque = 0; // 27/11: ultToque = ultimo gesto REAL d
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, function () { S.ultToque = Date.now(); }, { passive: true, capture: true }); });
 ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (ev) { window.addEventListener(ev, function () { S.ultAtiv = Date.now(); }, { passive: true, capture: true }); });
 function ociosoMs() { var ref = document.hidden && S.ocultoDesde ? Math.min(S.ocultoDesde, S.ultAtiv) : S.ultAtiv; return Date.now() - ref; }
-function rascunhoValido(k) { try { var o = JSON.parse(localStorage.getItem(k) || 'null'); return !!(o && o.e && Object.keys(o.e).length && Date.now() - (o.t || 0) < 3 * 86400000); } catch (e) { logFalha('rascunho ilegível: não conta', e); return false; } } // 17.5 (auditor): só rascunho com conteúdo e dentro da validade (3 dias, igual lerRascunho/contarRascunhos) segura o teto de 3 min e a recarga por versão
+function rascunhoValido(k) { try { var o = JSON.parse(localStorage.getItem(k) || 'null'); return !!(o && o.e && Object.keys(o.e).length && Date.now() - (o.t || 0) < 3 * 86400000); } catch (e) { logFalha('rascunho ilegível: não conta', e); return false; } }
 function podarRascunhos() { try { var mortos = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf((SH_P+'rasc_')) === 0 && !rascunhoValido(k)) mortos.push(k); } mortos.forEach(function (k) { lsDel(k); }); return mortos.length; } catch (e) { logFalha('podar rascunhos: só limpeza', e); return 0; } } // ao entrar: chaves vencidas, vazias ou ilegíveis saem
 function temRascunho() { try { var meu = S.L ? rascKey(S.L.dealId) : null; var real = !!(S.L && calcDiff(S.L).length); for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf((SH_P+'rasc_')) === 0) { if (!rascunhoValido(k)) continue; if (k === meu && !real && Object.keys(S.L.edits).length) continue; /* só o rascunho DESTE lead gerado por campo tocado e devolvido ao original; rascunho vindo de outro lugar segura */ return true; } } } catch (e) { logFalha('l303 só pergunta se há rascunho: na dúvida a página trata como se houvesse (não recarrega sozinha)', e); return true; } return !!(S.L && (S.L.ocupado || calcDiff(S.L).length)); } // 17.5: campo tocado e devolvido ao valor original NÃO é rascunho (calcDiff); rascunho vencido/vazio/ilegível também não
 function podeRecarregarSozinha() { return !temRascunho() && !lerSaida().length && !S.ocupado && !(S.L && (S.L.ocupado || S.L.salvandoCampos)) && $('painelLead').classList.contains('hide') && $('modalGanho').classList.contains('hide'); }
-function parseVersao(v) { var m = /^(\d{4})-(\d{2})-(\d{2})\.(\d+)([A-Za-z]?)$/.exec(String(v || '')); return m ? [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), m[5] ? m[5].toUpperCase().charCodeAt(0) - 64 : 0] : null; } // 17.6A: sufixo de letra opcional ('17.6' < '17.6A' < '17.6B' < '17.7'); sem isso a página 17.6A não saberia comparar e nunca avisaria de versão mais nova
+function parseVersao(v) { var m = /^(\d{4})-(\d{2})-(\d{2})\.(\d+)([A-Za-z]?)$/.exec(String(v || '')); return m ? [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), m[5] ? m[5].toUpperCase().charCodeAt(0) - 64 : 0] : null; }
 function versaoMaisNova(a, b) { var x = parseVersao(a), y = parseVersao(b); if (!x || !y) return false; for (var i = 0; i < 5; i++) { if (x[i] !== y[i]) return x[i] > y[i]; } return false; } // 'AAAA-MM-DD.N': o dia e depois o N como número ('.10' é maior que '.9')
 S.recargaMem = null;
 function lerRecarga() { var o = null; try { o = JSON.parse(sessionStorage.getItem((SH_P+'recarga')) || 'null'); } catch (e) { logFalha('l308 lê o contador de recargas: sem ele assume 0', e); /* lê o contador de recargas: sem ele assume 0 */ } if (!o) { try { o = JSON.parse(localStorage.getItem((SH_P+'recarga')) || 'null'); } catch (e) { logFalha('l308 idem', e); /* idem */ } } if (!o) o = S.recargaMem; return o; }
@@ -1384,7 +1385,7 @@ function reportarErro(msg, rota) {
   } catch (e) { logFalha('l326 o relatório de erro nunca gera outro erro (para por 5 min, sem lo', e); /* o relatório de erro nunca gera outro erro (para por 5 min, sem loop) */ }
 }
 var ERRO_BENIGNO = /ResizeObserver|^Script error\.?$|AbortError|aborted|Failed to fetch|Load failed|NetworkError|The user aborted/i;
-function falhaDePagina(msg, rota) { // 17/11 (.3): reporta sempre; a faixa vermelha só para erro do próprio código (render/seguro) ou 3+ erros globais em 60 s; erros benignos do navegador/extensão/rede nunca
+function falhaDePagina(msg, rota) {
   reportarErro(msg, rota); var m = String(msg || ''); if (ERRO_BENIGNO.test(m)) return;
   var global = rota === 'window.onerror' || rota === 'unhandledrejection';
   if (global) { var ag = Date.now(); S.errJan = (S.errJan || []).filter(function (t) { return ag - t < 60000; }); S.errJan.push(ag); if (S.errJan.length < 3) return; }
@@ -1451,6 +1452,9 @@ function desenharTopo(d) {
   chip(c.atrasadasEmpresas, c.atrasadasEmpresas === 1 ? 'empresa com tarefa atrasada' : 'empresas com tarefas atrasadas', c.atrasadasEmpresas ? 'alerta' : '', null, 'hoje', c.atrasadasEmpresas === 1 ? 'atrasada' : 'atrasadas').setAttribute('data-k', '1');
   chip(c.empresas, 'empresas para atender hoje (' + plural(c.tarefas, 'tarefa', 'tarefas') + ')', 'forte', null, null, 'para hoje · ' + plural(c.tarefas, 'tarefa', 'tarefas')).setAttribute('data-k', '1');
   chip((d.liberadosHoje || []).filter(visivel).length, 'iniciados hoje', 'cl', function () { fixaColuna('liberados', !S.expande.liberados); desenharBlocos(); });
+  var E = espItens(d); if (E.n) { var ce = chip(E.n, 'em espera', 'esp', function () { var ks = Object.keys(E.por), t = ks.every(function (r) { return S.espAb[r]; }); ks.forEach(function (r) { S.espAb[r] = !t; }); desenharBlocos(); }); ce.title = 'Leads já trabalhados que esperam o próximo passo. Clique para abrir ou fechar as linhas Em espera.'; }
+  var sl = d && d.semLugar; if (sl && typeof sl === 'object' && !sl.desligado) { var ok = sl.completo === true && Number.isInteger(sl.n) && sl.n >= 0; var cs = ok ? (sl.n ? chip(sl.n, 'sem lugar', 'sl-x') : chip(0, 'sem lugar ✓', 'sl-ok', null, null, '✓')) : chip('…', 'sem lugar: conferindo', ''); cs.setAttribute('role', 'status'); if (ok) cs.setAttribute('data-k', '1'); // na barra compacta o selo vira '0 ✓' (a barra é apertada); '3 sem lugar' e o resto aparecem inteiros
+   if (ok) cs.title = sl.n ? 'Leads abertos que não aparecem em nenhum lugar da Hoje' + (/^\d{4}-\d{2}-\d{2}/.test(sl.desde || '') ? ' desde ' + dataBR(sl.desde) : '') + '. Avise o administrador.' : 'Sem lugar: nenhum lead aberto ficou fora da Hoje'; }
   var m = d && d.mes; // 04/11: números do mês NO TOPO, pequenos e na mesma fileira dos outros (não tomam espaço do kanban); clicar abre o detalhe
   var temMes = !!(m && typeof m.emCadencia === 'number'); var nm = temMes ? nomeMes(m) : '';
   var algumAgora = (S.funil !== 'inbound') || temMes;
@@ -1589,12 +1593,12 @@ function minIndispTimer() { // enquanto 'Mineração indisponível agora' está 
   if (MIN.indTm || MIN.live || MIN.off || !MIN.indisp) return;
   MIN.indTm = setTimeout(function () { MIN.indTm = null; if (MIN.live || MIN.off || !MIN.indisp) return; var pl = $('painelLead'); if (!pl || pl.classList.contains('hide')) return; if (document.hidden) { MIN.indPausa = true; return; } MIN.desc = 0; minDescobre(true); }, MIN.indMs);
 }
-async function minDescobre(manual) { // UMA chamada leve no carregamento: o servidor diz o modo. Só em 'live' o Minerar aparece (sombra, off ou rota inexistente: some e a página lembra por 10 min). Sem botão piscando: nada aparece antes de saber.
+async function minDescobre(manual) {
   if (MIN.live || MIN.off || MIN.desc && Date.now() - MIN.desc < 30000) return; MIN.desc = Date.now(); var j;
   try { j = await api('/minerar?dealId=0', null, null, null, { timeout: MIN.tmo, h2: true }); } catch (e) { logFalha('min: descobrir', e); j = null; }
   if (MIN.off || MIN.live) return;
   if (j && (j._status === 404 || j._status === 405)) { MIN.indisp = false; minDesliga(); return; }
-  if (!j || !j.ok) { // 10/12 (auditoria): falhar não some em silêncio: linha discreta 'Mineração indisponível agora' + 'Tentar de novo' (e tenta de novo sozinha a cada 30 s)
+  if (!j || !j.ok) {
     var ja = MIN.indisp; MIN.indisp = true; if (j) logFalha('min: descobrir', new Error('resposta ' + (j._status || 0)));
     minIndispTimer(); if (!ja || manual === true) minMostraTudo(); return; }
   MIN.indisp = false;
@@ -1764,7 +1768,7 @@ function minContatos(id, box, d, r) { // lista dos contatos (também enquanto ai
   var mf = r.melhor && r.melhor.fone; if (mf) cs = cs.filter(function (c) { return c.fone === mf; }).concat(cs.filter(function (c) { return c.fone !== mf; }));   // 15/12: o melhor número SEMPRE primeiro
   cs.forEach(function (c) { box.appendChild(minLinhaContato(id, c, d, r)); }); return cs.length;
 }
-function minOficial(o) { // 15/12: ficha oficial da loja (Receita Federal pelo CNPJá): situação, MEI de hoje, dono e as outras empresas do mesmo dono. Sem e-mail e sem capital social, de propósito.
+function minOficial(o) {
   if (!o || typeof o !== 'object') return null; var bx = el('div', 'minof'); bx.setAttribute('data-min', 'oficial'); var txt = function (v) { return typeof v === 'string' ? v : ''; };
   var cab = el('div', 'minof-cab'); cab.appendChild(el('strong', 'minof-tit', 'Na Receita Federal'));
   if (o.cnpjInvalido || o.naoExiste) { bx.appendChild(cab); (Array.isArray(o.avisos) ? o.avisos : []).forEach(function (a) { if (txt(a)) bx.appendChild(el('p', 'minaviso-box', a)); }); return bx; }
@@ -1787,7 +1791,7 @@ function minPoeOficial(box, r) { var o = minOficial(r && r.oficial); if (o) box.
 function minDesfazLinhas(id, box, d) { // "Marcado como contador · Desfazer"
   Object.keys(d.ctd).forEach(function (f) { var c = d.ctd[f]; if (c.fase !== 'ok' && c.fase !== 'desf') return; var li = el('div', 'mincontado'); li.appendChild(el('span', 'minmarca', 'Marcado como contador: ' + minFone(f) + ' · ')); if (c.fase === 'desf') li.appendChild(el('span', 'minmarca andando', 'Desfazendo…')); else { var b = el('button', 'link', 'Desfazer'); b.type = 'button'; b.setAttribute('data-min', 'desfazer'); b.onclick = function () { minDesfazer(id, f); }; li.appendChild(b); } if (c.erroDesf && c.msg) li.appendChild(el('span', 'minerro', ' ' + c.msg)); box.appendChild(li); });
 }
-function minRefazer(id, d) { // 10/12 (auditoria): depois de uma mineração completa o botão some por 30 dias; este link pede de novo (o servidor aceita 'forcar' do SDR; conta no limite do dia). Confirmação na própria página, nunca confirm().
+function minRefazer(id, d) {
   var w = el('span', 'minrefaz');
   if (!d.refazConf) { var l = el('button', 'link', 'Minerar de novo'); l.type = 'button'; l.setAttribute('data-min', 'refazer'); l.onclick = function () { d.refazConf = true; minAtualizaTela(id); }; w.appendChild(l); return w; }
   w.appendChild(el('span', 'minpergunta', ' Buscar de novo? Conta no limite de minerações de hoje. Os números já gravados no lead continuam lá. '));
@@ -1882,7 +1886,7 @@ function cartaoAtrasado(g) {
   li.appendChild(el('div', 'pas', (g.passos || []).slice(0, 3).join(' · ')));
   acoesCartao(li, g.dealId, g.link, null, g); return li;
 }
-var JANELA_COLUNA = 250;   // Hoje 2.0: lista janelada. Uma coluna nunca desenha mais que 250 cartões de uma vez (o resto entra por "Mostrar mais"); 10 mil leads não travam a tela.
+var JANELA_COLUNA = 250;
 function anexarEmBlocos(cont, itens, fazer) { // listas grandes entram aos poucos (não trava o celular) e em janela
   var tok = (cont._tok = (cont._tok || 0) + 1), i = 0, limite = Math.min(itens.length, JANELA_COLUNA);
   function passo() {
@@ -1968,15 +1972,44 @@ function desenharOrigensDia(d) { // chips de origem do dia: aparecem sozinhos co
   chip('', 'Todas as origens', ordem.reduce(function (t, k) { return t + cont[k]; }, 0), null);
   ordem.forEach(function (k) { var r = S.rotOrigemDia[k] || (k === SEM_ORIGEM ? 'Sem origem' : k); chip(k, r, cont[k], k === SEM_ORIGEM ? null : seloOrigem(r)); });
 }
+// Em espera: lead aberto sem passo hoje (campo `espera` do servidor; servidor antigo = nada muda). Quem já tem cartão na tela ou saiu por ação do SDR não repete aqui.
+function espItens(d) {
+  var l = d && d.espera, por = {}, n = 0, ja = {}; if (!Array.isArray(l) || !l.length) return { por: por, n: 0 };
+  todosItens(d, function (i) { ja[i.dealId] = 1; }); ((d.atrasadas && d.atrasadas.grupos) || []).forEach(function (g) { ja[g.dealId] = 1; });
+  l.forEach(function (i) { if (!i || typeof i !== 'object' || i.dealId == null || ja[i.dealId] || typeof i.raia !== 'string' || !visivel(i)) return; ja[i.dealId] = 1; (por[i.raia] = por[i.raia] || []).push(i); n++; });
+  return { por: por, n: n };
+}
+function espTxt(i) { var t = []; if (i.voltaEm) t.push('volta em ' + dataBR(i.voltaEm, true) + (i.voltaEmEstimado ? ' (data estimada)' : '')); if (!i.voltaEm || i.tarefaAvulsa) t.push(String(i.motivoTexto || '').slice(0, 120)); return t.filter(Boolean).join(' · ') || 'Em espera'; }
+function espRodape(raia, its) {
+  var ds = its.map(function (i) { return /^\d{4}-\d{2}-\d{2}$/.test(i.voltaEm || '') ? i.voltaEm : ''; }), dt = ds.filter(Boolean).sort(), ab = !!S.espAb[raia], f = el('div', 'esp');
+  var b = el('button', 'sec', 'Em espera (' + its.length + ')' + (dt.length ? ' · ' + (dt.length === its.length && dt[0] === dt[dt.length - 1] ? 'volta ' : 'a partir de ') + dataBR(dt[0]) : '') + (ab ? ' ▴' : ' ▾')); b.type = 'button'; b.setAttribute('aria-expanded', String(ab));
+  b.onclick = function () { S.espAb[raia] = !ab; desenharBlocos(); }; f.appendChild(b);
+  if (ab) { var l = el('div', 'esp-l'); f.appendChild(l); anexarEmBlocos(l, its, function (i) { var li = cartao(i, { sem_abriu: true, texto: espTxt }); li.classList.add('espera'); return li; }); }
+  return f;
+}
+function irAoCartao(id) { // da busca para o cartão: abre a raia e a linha Em espera se preciso, e destaca por 2 s
+  var d = S.dados || {}, col = '', it = null, E = espItens(d).por; todosItens(d, function (i, b) { if (i.dealId == id) { it = i; col = b ? b.id : 'liberados'; } });
+  ((d.atrasadas && d.atrasadas.grupos) || []).forEach(function (g) { if (g.dealId == id && !col) col = 'atrasadas'; });
+  Object.keys(E).forEach(function (r) { if (E[r].some(function (i) { return i.dealId == id; })) { S.espAb[r] = true; col = r; } });
+  $('busca').value = ''; bgFechar(); S.diaOrigem = ''; if (S.funil !== 'todos') $('fTodos').click(); if (it && it.feito) $('esconder').checked = false; if (col) fixaColuna(col, true); desenharBlocos();
+  var n = 0, q = '#blocos .item[data-deal="' + String(id).replace(/\D/g, '') + '"]';
+  (function acha() {
+    var c = document.querySelector(q);
+    if (!c) { Array.prototype.forEach.call(document.querySelectorAll('#blocos .col-mais'), function (m) { m.click(); }); if (++n < 12) setTimeout(acha, 150); else msg('Não achei o cartão na tela. Use "Abrir" na busca.', 'aviso'); return; }
+    var t0 = Date.now(), vai = function () { if (c.isConnected && (S.ultToque || 0) < t0) try { c.scrollIntoView({ block: 'center' }); } catch (e) { logFalha('ir ao cartão: rolagem é só conforto', e); } }; // os cartões ao redor ganham altura real depois do 1º desenho: rola de novo até o dedo tocar
+    vai(); [150, 400].forEach(function (ms) { setTimeout(vai, ms); }); var ab = c.querySelector('button.abrir'); if (ab) ab.focus({ preventScroll: true });
+    S.gRol = (S.gRol || 0) + 1; c.classList.add('achado'); setTimeout(function () { c.classList.remove('achado'); }, 2000);
+  })();
+}
 function desenharBlocos() {
   var d = S.dados; if (!d) return; desenharOrigensDia(d); topoFiltros();
-  var bl = $('blocos'); var rolagem = {}; var y0 = window.scrollY || 0; var anc = null; // anc = ancora: o 1o cartao visivel e sua distancia do topo da janela (a altura dos cartoes novos e so estimada, entao a posicao em pixels nao se repete; o cartao sim)
+  var bl = $('blocos'); var rolagem = {}; var y0 = window.scrollY || 0; var anc = null;
   if (y0 > 0) { try { var ancIts = bl.querySelectorAll('.item[data-deal]'); for (var ai = 0; ai < ancIts.length; ai++) { var ar = ancIts[ai].getBoundingClientRect(); if (ar.bottom > 0) { if (ar.top < window.innerHeight) { var ac = ancIts[ai].closest('[data-col]'); anc = { id: ancIts[ai].getAttribute('data-deal'), col: ac ? ac.getAttribute('data-col') : '', top: ar.top }; } break; } } } catch (e) { logFalha('rolagem: ancora', e); anc = null; } }
   Array.prototype.forEach.call(bl.querySelectorAll('.lista'), function (l) { rolagem[l.getAttribute('data-bloco')] = l.scrollTop; });
   var busca = $('busca').value.trim(), modo = $('ordem').value, esconder = $('esconder').checked, atrasado = passouDas18();
   var passa = function (it) { return visivel(it) && casaBusca(it, busca); };
   bl.textContent = '';
-  var cols = [];
+  var cols = [], EP = espItens(d).por, escN = 0;
   if (!contar(d).empresas && !(d.atrasadas && d.atrasadas.total) && !busca) { var vz = el('div', 'vazio-dia'); vz.appendChild(el('strong', null, 'Tudo em dia por aqui.')); vz.appendChild(el('div', null, 'Nenhuma empresa para atender agora. Para ter mais trabalho, abra "Começar leads novos" e inicie os próximos da lista.')); bl.appendChild(vz); }
   var porId = {}; (d.blocos || []).forEach(function (b) { porId[b.id] = b; });
   // nota 7 em tools/hoje/NOTAS-DO-CODIGO.md
@@ -1986,17 +2019,18 @@ function desenharBlocos() {
   S.atrasPorDeal = {}; ((d.atrasadas && d.atrasadas.grupos) || []).forEach(function (g) { if (emDia[String(g.dealId)]) S.atrasPorDeal[String(g.dealId)] = g; });
   function colBloco(b) {
     if (!b) return;
-    if (b.id === 'inbound_follow' && !b.total) return;
+    if (b.id === 'inbound_follow' && !b.total && !(EP[b.id] || []).length) return;
     var inb = b.id.indexOf('inbound') === 0 || b.id === 'ana_qualificou' || b.id === 'repasse_ana' || b.id === 'da_ana'; // 15/11: fluxo novo da Ana (colunas sem cadência: o Felipe completa os dados e atribui)
     if (S.funil === 'outbound' && inb) return; if (S.funil === 'inbound' && !inb && b.id !== 'fim') return;
-    var itens = b.itens.filter(visivel); if (!itens.length && raiaOculta(b.id)) return; var feitas = itens.filter(function (i) { return i.feito; }).length;
+    var itens = b.itens.filter(visivel), ep = (EP[b.id] || []).filter(passa); if (!itens.length && !ep.length && raiaOculta(b.id)) return; var feitas = itens.filter(function (i) { return i.feito; }).length;
     var conf = b.id === 'fim' ? d.negociosEm : d.tarefasEm;
     var k2 = coluna(b.id, b.titulo, b.dica, b.progresso ? (feitas + '/' + itens.length + ' feitos') : plural(itens.length, 'empresa', 'empresas'), inb ? 'inb' : '', conf);
+    if (esconder) escN += itens.filter(function (it) { return it.feito && passa(it); }).length;
     var lista = (b.id === 'da_ana' ? itens : ordenar(itens, modo === 'hora' ? 'pend' : modo)).filter(function (it) { return passa(it) && !(esconder && it.feito); });
     if (!itens.length) k2.l.appendChild(el('p', 'vazio', 'Nada para hoje aqui.'));
     else if (!lista.length) k2.l.appendChild(el('p', 'vazio', busca ? 'Nenhum resultado para essa busca aqui.' : 'Tudo certo por aqui.'));
     anexarEmBlocos(k2.l, lista, function (it) { return cartao(it, { atras: atrasado && b.progresso && !it.feito && !it.semTarefas, inb: inb, ana: b.id === 'ana_qualificou' || b.id === 'repasse_ana' || b.id === 'da_ana', estado: b.progresso, passo: true, fim: b.id === 'fim' }); });
-    k2.vazio = itens.length === 0; k2.id = b.id; k2.titulo = b.titulo; k2.n = itens.length; cols.push(k2);
+    k2.vazio = itens.length === 0 && !ep.length; k2.id = b.id; k2.titulo = b.titulo; k2.n = itens.length; k2.esp = ep.length; if (ep.length) k2.c.appendChild(espRodape(b.id, ep)); cols.push(k2);
   }
   colBloco(blocoDaAna(porId.ana_qualificou, porId.repasse_ana)); colBloco(porId.inbound_novo);
   // CLOSER (17.6A): negócios do Arena em que o Felipe é o dono (por id). Só existe se o servidor mandar d.closer; fica entre Inbound novo e Atrasadas.
@@ -2030,6 +2064,7 @@ function desenharBlocos() {
   // INICIADOS HOJE (automático e manual): uma lista só; no fim e recolhida por padrão (o chip abre)
   var lib = (d.liberadosHoje || []).filter(visivel); var lf = lib.filter(function (x) { return x.estado === 'feito'; }).length;
   var kl = coluna('liberados', 'Iniciados hoje', 'Todos que foram iniciados hoje (por você ou pela Bia), com o estado de cada um.', lf + '/' + lib.length + ' feitos', 'lib-col');
+  if (esconder) escN += lib.filter(function (it) { return it.estado === 'feito' && passa(it); }).length;
   var li = ordenar(lib, modo).filter(function (it) { return passa(it) && !(esconder && it.estado === 'feito'); });
   if (!lib.length) kl.l.appendChild(el('p', 'vazio', 'Nenhum lead iniciado hoje. Os do Outbound ficam em "Esperando você iniciar" e só começam quando você clica em Iniciar. Nada do Outbound começa sozinho.'));
   li.forEach(function (it) { it.feito = it.estado === 'feito'; kl.l.appendChild(cartao(it, { estado: true, texto: function (x) { return (x.funil === 'inbound' ? 'Inbound' : 'Outbound') + (x.quando ? ', iniciado às ' + x.quando : '') + (x.origem === 'auto' ? ' pela Bia' : ' por você'); } })); });
@@ -2042,15 +2077,16 @@ function desenharBlocos() {
     if (k.fixa) return k; var colapsar = k.recolherPadrao ? !S.expande[k.id] : (k.vazio && !S.expande[k.id]); var porLargura = false;
     if (!colapsar && plano && plano.indexOf(k.id) < 0) { colapsar = true; porLargura = true; }
     if (!colapsar) { if ((k.vazio || k.recolherPadrao) && S.expande[k.id]) { var rc = el('button', 'recolher', 'recolher'); rc.onclick = function () { fixaColuna(k.id, false); desenharBlocos(); }; k.c.querySelector('.col-h h3').appendChild(rc); } return k; }
-    var f = el('section', 'col colapsada'); f.setAttribute('data-col', k.id); if (porLargura) f.setAttribute('data-por-largura', '1'); var fb = el('button', 'faixa', k.titulo + ' (' + k.n + ')' + (k.verRotulo ? ' · Ver' : '')); fb.type = 'button'; fb.setAttribute('aria-expanded', 'false'); fb.title = porLargura ? 'Não coube na largura da tela. Clique para abrir esta raia (a de menor volume vira faixa).' : 'Clique para abrir'; fb.onclick = function () { fixaColuna(k.id, true); desenharBlocos(); }; f.appendChild(fb);
+    var f = el('section', 'col colapsada'); f.setAttribute('data-col', k.id); if (porLargura) f.setAttribute('data-por-largura', '1'); var fb = el('button', 'faixa', k.titulo + ' (' + k.n + ')' + (k.esp ? ' + ' + k.esp + ' em espera' : '') + (k.verRotulo ? ' · Ver' : '')); fb.type = 'button'; fb.setAttribute('aria-expanded', 'false'); fb.title = porLargura ? 'Não coube na largura da tela. Clique para abrir esta raia (a de menor volume vira faixa).' : 'Clique para abrir'; fb.onclick = function () { fixaColuna(k.id, true); desenharBlocos(); }; f.appendChild(fb);
     return { c: f, l: el('div'), vazio: true, colapsada: true, id: k.id };
   });
+  try { var lbE = $('lbEsconder').lastChild; if (lbE && lbE.nodeType === 3) lbE.nodeValue = ' Esconder feitos (' + (esconder ? escN : 'H') + ')'; } catch (eE) { logFalha('contador de feitos escondidos', eE); }
   bl.style.setProperty('--tpl1', cols.map(function (k) { return k.colapsada ? '34px' : 'minmax(0,560px)'; }).join(' '));
   cols.forEach(function (k) { bl.appendChild(k.c); });
   var alvoRol = []; cols.forEach(function (k) { var id = k.c.getAttribute('data-col'); if (rolagem[id]) { k.l._rolar = rolagem[id]; k.l.scrollTop = rolagem[id]; alvoRol.push({ l: k.l, v: rolagem[id] }); } });
   var ajustaPag = function () { if (y0 <= 0) return; if (anc) { var cc = anc.col ? bl.querySelector('[data-col="' + anc.col + '"]') : null; var ee = (cc && cc.querySelector('.item[data-deal="' + anc.id + '"]')) || bl.querySelector('.item[data-deal="' + anc.id + '"]'); if (ee) { var dd = ee.getBoundingClientRect().top - anc.top; if (Math.abs(dd) > 1) window.scrollBy(0, dd); return; } } if (Math.abs((window.scrollY || 0) - y0) > 1) window.scrollTo(0, y0); };
   try { ajustaPag(); } catch (e) { logFalha('rolagem da pagina', e); }
-  if (alvoRol.length || y0 > 0) { // os cartoes tem content-visibility:auto: a altura certa so aparece depois do 1o desenho; reaplica a rolagem enquanto o usuario nao tocou em nada (nunca briga com o dedo)
+  if (alvoRol.length || y0 > 0) {
     var tRol = Date.now(), gRol = (S.gRol = (S.gRol || 0) + 1);
     [0, 50, 150, 400, 900].forEach(function (ms) { setTimeout(function () { try { if (S.gRol !== gRol || (S.ultToque || 0) >= tRol) return; alvoRol.forEach(function (a) { if (a.l.isConnected && Math.abs(a.l.scrollTop - a.v) > 1) a.l.scrollTop = a.v; }); ajustaPag(); } catch (e) { logFalha('rolagem: reaplicar', e); } }, ms); });
   }
@@ -2106,7 +2142,7 @@ function tickRelogio() {
 function versaoDe(j) { return j && j.versao ? j.versao : null; }
 var CAMPOS_ESTADO = ['feito', 'estado', 'passosFeitos', 'passosTotal', 'ultimoPasso', 'passoPendente'];
 function todosItens(d, fn) { (d.blocos || []).forEach(function (b) { (b.itens || []).forEach(function (i) { fn(i, b); }); }); (d.liberadosHoje || []).forEach(function (i) { fn(i, null); }); }
-function mesclar(j, manual) { // junta camada por camada, guardando a MAIS NOVA de cada uma: nunca regride, e a tarefa finalizada nunca deixa de ficar verde por causa de outra camada mais velha
+function mesclar(j, manual) {
   if (!S.dados || !S.vm) return j;
   if (j.dia && S.dados.dia && j.dia !== S.dados.dia) return j; // virada de dia
   var v = versaoDe(j); if (!v) return j; // servidor antigo sem versão: aceita
@@ -2127,7 +2163,7 @@ function mesclar(j, manual) { // junta camada por camada, guardando a MAIS NOVA 
 var FONES_KEY = (SH_P+'fones'), FONES_TTL = 86400000, FONES_MAX = 3000;
 function fonesId() { var out = ''; try { var a = new Uint8Array(16); crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) out += (a[i] % 36).toString(36); } catch (e) { out = ''; } if (!out) out = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2); return out; } // identificador ALEATÓRIO deste aparelho/sessão (16 bytes); nada derivado da senha
 function fonesStore() { try { return S.lembrar === false ? window.sessionStorage : window.localStorage; } catch (e) { return null; } } // 'Lembrar neste aparelho' desmarcado: o mapa fica só na aba (sessionStorage), como o sh_tok que nem é gravado
-function fonesAguardaFim() { if (!S.doCache) return; S.foneSemResp = true; try { var ls = document.querySelectorAll('.fone-aguarda'); for (var i = 0; i < ls.length; i++) ls[i].textContent = 'sem telefone'; } catch (e) { logFalha('fone-aguarda: texto', e); } } // /dados falhou ou passou de 15 s: a MESMA linha reservada passa a dizer 'sem telefone' (sem mudar a altura); quando o /dados chegar o cartão é redesenhado normalmente
+function fonesAguardaFim() { if (!S.doCache) return; S.foneSemResp = true; try { var ls = document.querySelectorAll('.fone-aguarda'); for (var i = 0; i < ls.length; i++) ls[i].textContent = 'sem telefone'; } catch (e) { logFalha('fone-aguarda: texto', e); } }
 function fonesApagar() { try { localStorage.removeItem(FONES_KEY); } catch (e) { logFalha('sh_fones: apagar (localStorage)', e); } try { sessionStorage.removeItem(FONES_KEY); } catch (e) { logFalha('sh_fones: apagar (sessionStorage)', e); } }
 function fonesLerBruto() { var st = fonesStore(); if (!st) return null; try { var m = JSON.parse(st.getItem(FONES_KEY) || 'null'); return m && typeof m === 'object' && m._fmt === 1 && typeof m.u === 'string' && m.u.length >= 16 && m.d && typeof m.d === 'object' ? m : null; } catch (e) { logFalha('sh_fones ilegível: segue sem o mapa', e); return null; } }
 function fonesPoda(d) { // 24 h por entrada, formato válido, e teto de 3.000 (as mais antigas saem): vale na leitura E na gravação
@@ -2155,12 +2191,12 @@ function sessaoCaiu(m) { // 17/11 (.3): com lead aberto a tela não cai: guarda 
   if (S.tem && leadAberto()) { try { if (S.L && Object.keys(S.L.edits || {}).length) gravarRascunho(S.L); } catch (e) { logFalha('sessão: rascunho', e); } faixa('sessao', 'Entre de novo: ' + m + ' O que você digitou fica guardado.', 'erro', { rot: 'Entrar de novo', acao: function () { sair(m); } }); return; }
   sair(m);
 }
-function carregarAuto(modo) { // chamadas automáticas (relógio de 60 s, volta à aba, outra aba): com lead/atividade aberto a fila NÃO muda por baixo (Robert #2660); entra ao fechar (sem faixa; só o ponto no botão Fechar)
+function carregarAuto(modo) {
   if (S.tem && leadAberto()) { S.atualizaPendente = true; tickRelogio(); return; }
   carregar(true, modo);
 }
-function pontoFila(on) { try { var b = $('bFecharLead'); if (!b) return; b.classList.toggle('fila-nova', !!on); b.title = on ? 'Fechar (Esc). Há atualização da fila: entra quando você fechar.' : 'Fechar (Esc)'; var a = $('leadAtualiza'); if (a) { if (on) { if (!S.avisouFila) { S.avisouFila = true; a.textContent = 'Há atualização da fila: entra quando você fechar'; a.classList.add('so-leitor'); a.classList.remove('hide'); } } else { S.avisouFila = false; if (a.classList.contains('so-leitor')) { a.classList.remove('so-leitor'); a.textContent = 'Atualizando...'; a.classList.add('hide'); } } } } catch (e) { logFalha('ponto da fila: só visual', e); } } // 17.5 (auditor): o status (role=status) é escrito UMA vez para o leitor de tela, sem aparecer na tela // 17.5 (Robert #3047): indicador discreto (pseudo-elemento, não mexe no layout)
-function avisaFilaMudou() { S.filaMudou = true; pontoFila(true); } // 17.5 (Robert #3047): a faixa 'Há atualização da fila' SAIU (aparecia a cada tarefa, inclusive as do próprio Felipe). Com lead aberto a mudança só fica marcada; a fila entra ao fechar o lead ou pelo teto de 3 min
+function pontoFila(on) { try { var b = $('bFecharLead'); if (!b) return; b.classList.toggle('fila-nova', !!on); b.title = on ? 'Fechar (Esc). Há atualização da fila: entra quando você fechar.' : 'Fechar (Esc)'; var a = $('leadAtualiza'); if (a) { if (on) { if (!S.avisouFila) { S.avisouFila = true; a.textContent = 'Há atualização da fila: entra quando você fechar'; a.classList.add('so-leitor'); a.classList.remove('hide'); } } else { S.avisouFila = false; if (a.classList.contains('so-leitor')) { a.classList.remove('so-leitor'); a.textContent = 'Atualizando...'; a.classList.add('hide'); } } } } catch (e) { logFalha('ponto da fila: só visual', e); } }
+function avisaFilaMudou() { S.filaMudou = true; pontoFila(true); }
 function carregarTudo() { S.aplicaTudo = true; var fim = function () { S.aplicaTudo = false; }; return carregar(true, 'tarefas').then(fim, fim); } // aplica a fila inteira mesmo com lead aberto (teto de 3 min ou 'Atualizar agora')
 function tetoAtualiza() { // fila retida por lead aberto: passou 3 min sem digitar, sem rascunho/alteração/envio em voo e sem pop-up de ganho => aplica e avisa
   if (!S.atualizaPendente || !leadAberto() || !$('modalGanho').classList.contains('hide')) return; if (Date.now() - (S.ultAtiv || 0) < 180000 * REDE.escala) return;
@@ -2263,7 +2299,7 @@ async function entrar(token, silencioso) {
   if (S.livroToken && S.livroToken !== token) { try { livroLimpa(); } catch (eL) { logFalha('livro: limpar na troca de usuário', eL); } } S.livroToken = token;
   S.token = token; S.lembrar = silencioso ? true : !!$('lembrar').checked; /* com a senha já salva (silencioso) o 'lembrar' estava marcado */ avisoOffline();
   var ult = silencioso ? lerUltimo() : null; var dadosP = null;
-  if (silencioso) { pintarInicial(ult); S.conferindo = true; dadosP = carregar(false, false); } // 17/11: com a senha já salva, pinta o dado guardado AGORA e dispara o dia em paralelo com a conferência do /status (antes: status, depois tela, depois dia)
+  if (silencioso) { pintarInicial(ult); S.conferindo = true; dadosP = carregar(false, false); }
   var j;
   try { j = await api('/status'); } catch (e) { logFalha('l665 catch', e);  j = { _status: 0 }; }
   function desfazPintura() { if (silencioso) { try { S.ctrlCarregar.abort(); } catch (e) { logFalha('entrar: cancelar leitura', e); } S.carregando = false; S.tem = false; S.doCache = false; S.dados = null; S.token = ''; S.reqSeq++; } } // zera o token e invalida o pedido em voo: o catch do carregar vê que não é mais o atual e não escreve 'Sem conexão' por cima do login
@@ -2293,7 +2329,7 @@ function msg(t, tipo, some) {
 }
 function msgProg(t, tipo, some) { if (S.msgFechada) return; msg(t, tipo, some); } // andamento do Iniciar: não volta se o SDR fechou no ×
 var MSG_SOME_MS = 8000;
-function mostrarNaoIniciados(lista) { // 10/12 (#5494): a lista de quem foi iniciado saiu (os leads já aparecem na raia certa). Só aparece quem NÃO pôde ser iniciado, com o motivo; não some sozinha e tem ×
+function mostrarNaoIniciados(lista) {
   var arr = Array.isArray(lista) ? lista : []; var det = $('detLiberados'), ul = $('listaLiberados'); ul.textContent = '';
   arr.forEach(function (x) { x = x && typeof x === 'object' ? x : { dealId: x }; ul.appendChild(el('li', null, (x.empresa || ('Negócio ' + x.dealId)) + (x.motivo ? ' (' + x.motivo + ')' : ''))); });
   $('detResumo').textContent = 'Não iniciados (' + arr.length + ')'; det.open = arr.length > 0; det.classList.toggle('hide', !arr.length);
@@ -2539,7 +2575,7 @@ function desenharGrupo(cont, k, itens, agrupado, aberto, totalSrv) {   // totalS
   h.appendChild(t); h.appendChild(mk); g.appendChild(h); g.appendChild(corpo); cont.appendChild(g);
   if (aberto) abrir(); rot();
 }
-S.filaIniciados = Object.create(null);   // 14/11 (auditor E4): quem acabou de ser iniciado some da fila na hora, mesmo que o retrato do servidor ainda seja velho (2º clique nunca reenvia os mesmos)
+S.filaIniciados = Object.create(null);
 function iniciadoRecente(id) { var t = S.filaIniciados[id]; if (!t) return false; if (Date.now() - t > 120000) { delete S.filaIniciados[id]; return false; } return true; }
 function desenharFila() {
   var l = $('filaLista'); l.textContent = '';
@@ -2623,6 +2659,7 @@ function bgLocalItens(q) {
   d.blocos.forEach(function (b) { (b.itens || []).forEach(function (it) { if (!it || it.dealId == null || vistos[it.dealId]) return; var sc = bgPontuar(it, q); if (!sc) return; vistos[it.dealId] = 1; var feito = it.feito || it.estado === 'feito'; out.push({ dealId: it.dealId, funil: it.funil, funilNome: it.funil === 'inbound' ? 'SDR · Inbound' : 'SDR · Outbound', empresa: it.empresa, pessoa: it.pessoa || '', fone: it.fone || '', cidade: it.cidade || '', origem: it.origem || '', origemNome: it.origemNome, tipoRetorno: it.tipoRetorno, status: feito ? 'cadencia' : 'pendente', statusTexto: feito ? 'Feito hoje' : 'Na lista de hoje', etapa: it.subtitulo || '', podeIniciar: false, achouPor: [], local: true, _sc: sc }); }); });
   out.sort(function (a, b) { return (b._sc - a._sc) || String(a.empresa).localeCompare(String(b.empresa), 'pt-BR'); }); return out;
 }
+function naTela(id) { var d = S.dados || {}, f = false; todosItens(d, function (i) { if (i.dealId == id) f = true; }); ((d.atrasadas && d.atrasadas.grupos) || []).forEach(function (g) { if (g.dealId == id) f = true; }); var E = espItens(d).por; Object.keys(E).forEach(function (r) { if (E[r].some(function (i) { return i.dealId == id; })) f = true; }); return f; }
 function bgEspera(id) { var l = S.dados && S.dados.espera; if (!Array.isArray(l)) return ''; for (var i = 0; i < l.length; i++) if (l[i] && l[i].dealId == id) return 'Em espera' + (l[i].voltaEm ? ', volta em ' + dataBR(l[i].voltaEm, true) : '') + '.'; return ''; }
 function bgValida(q) { var l = semAcento(q).replace(/[^a-z]/g, '').length; return l >= 2 || soDigitos(q).length >= 4; }
 function bgFechar() { clearTimeout(S.bg.timer); S.bg.seq++; if (S.bg.ctrl) { try { S.bg.ctrl.abort(); } catch (e) { logFalha('l952 cancelar busca que já terminou', e); /* cancelar busca que já terminou */ } } S.bg.ctrl = null; S.bg.ultimo = null; S.bg.ativo = -1; $('buscaGeral').classList.add('hide'); $('s-dia').classList.remove('buscando'); $('buscaGeral').removeAttribute('aria-busy'); }
@@ -2680,6 +2717,7 @@ function bgCartao(it) {
   if (it.local) li.appendChild(el('div', 'bg-nota', it.localErro ? 'Da lista de hoje (não consegui conferir os outros leads)' : 'Da lista de hoje (conferindo nos outros leads...)'));
   var ac = el('div', 'acoes');
   var ab = el('button', 'abrir', 'Abrir'); ab.type = 'button'; ab.setAttribute('aria-label', 'Abrir o lead completo: ' + it.empresa); ab.onclick = function () { abrirLead(it.dealId, ab, it); }; ligaPrefetch(ab, it.dealId); ac.appendChild(ab);
+  if (naTela(it.dealId)) { var ir = el('button', 'sec', 'Ir ao cartão'); ir.type = 'button'; ir.setAttribute('aria-label', 'Ir ao cartão de ' + it.empresa + ' na tela'); ir.onclick = function () { irAoCartao(it.dealId); }; ac.appendChild(ir); }
   var tb = el('button', 'sec', 'Tarefas'); tb.type = 'button'; tb.setAttribute('aria-label', 'Ver as tarefas de ' + it.empresa); tb.onclick = function () { abrirLead(it.dealId, tb, it); var n = 0; var rola = function () { var sec = document.querySelector('#painelLead .secao-tarefas'); if (sec) { try { sec.scrollIntoView({ block: 'start' }); } catch (e) { logFalha('l993 foco/rolagem/seleção é só conforto; se falhar a ação já foi feita', e); /* foco/rolagem/seleção é só conforto; se falhar a ação já foi feita */ } } else if (++n < 12) setTimeout(rola, 250); }; setTimeout(rola, 250); }; ac.appendChild(tb);
   if (it.podeIniciar) {
     var pode = !!(S.ctl && S.ctl.cadenciaLive && (it.funil === 'inbound' || S.ctl.ligada));
@@ -2746,7 +2784,7 @@ function valorOrig(lead, k) {
   if (p[0] === 'p') { var ps = lead.pessoas || []; for (var i = 0; i < ps.length; i++) if (String(ps[i].id) === p[1]) return (p[2] === 'whatsapp' ? ps[i].whatsappPrincipal : ps[i][p[2]]) || ''; }
   return '';
 }
-function baseDe(L, k) { // o valor que a página LEU do servidor (é o `base` do envio). A Observação do SDR abre vazia na tela, mas a base é o que está gravado no negócio (senão o 2º salvamento vira 'alguém alterou' contra o próprio texto)
+function baseDe(L, k) {
   if (k === 'n.observacao_sdr') return String((L.lead && L.lead.observacaoSdr) || '');
   var v = valorOrig(L.lead, k); return String(v == null ? '' : v);
 }
@@ -3026,7 +3064,7 @@ function reaplicarOtimista(L, lead) {
   try { reaplicarNotasOtim(L, lead); } catch (e0) { logFalha('reaplicarNotasOtim', e0); }
   try {
     var o = L.otimista; if (!o) return;
-    if (!lead || (lead.conferencia && Array.isArray(lead.conferencia.naoConfirmados) && lead.conferencia.naoConfirmados.length) || Date.now() - o.ts > 600000) { L.otimista = null; return; } // 07/12 (Robert #5034, Empório União): 2 min → 10 min; um retrato atrasado do servidor (espelho/leitura em camadas) não pode apagar o que o SDR acabou de salvar enquanto ele ainda está no lead
+    if (!lead || (lead.conferencia && Array.isArray(lead.conferencia.naoConfirmados) && lead.conferencia.naoConfirmados.length) || Date.now() - o.ts > 600000) { L.otimista = null; return; }
     Object.keys(o.valores).forEach(function (k) { var v = o.valores[k]; var esperado = k === 'n.observacao_sdr' ? String(v).slice(0, 150) : String(v); if (baseDe(L, k) === esperado) { delete o.valores[k]; return; } gravarLocal(L.lead, k, v); gravouNoServidor(L, k, v); }); // baseDe = o que a página leu do servidor (a Observação abre vazia em valorOrig, por regra)
     if (!Object.keys(o.valores).length) L.otimista = null;
   } catch (e) { logFalha('reaplicarOtimista', e); }
@@ -3455,12 +3493,12 @@ async function enviarCamposUm(L) {
   if (j._enfileirado) { diff.forEach(function (d) { if (!_mudou(d.k)) delete L.edits[d.k]; }); gravarRascunho(L); if (S.L === L) { redesenhar(L); setEstado(L, 'salvando', 'Sem conexão. Guardei a alteração neste aparelho e envio sozinho quando a rede voltar.'); } return 'fila'; }
   if (j.ok && j.confirmado !== false) {
     var nao = (Array.isArray(j.naoConfirmados) ? j.naoConfirmados : []).map(function (x) { return String(x).split('.').pop(); }); aplicarResposta(L, j);
-    if (j.conferindo) { var agoraO = Date.now(); L.otimista = { ts: agoraO, valores: {} }; L.ultimoEnvio = { ts: agoraO, valores: {} }; diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) >= 0) return; L.otimista.valores[d.k] = d.v; L.ultimoEnvio.valores[d.k] = d.v; gravarLocal(L.lead, d.k, d.v); }); } // 06/12 (Fase A2): o que foi enviado vence leitura velha por 10 min (reaplicarOtimista) e fica guardado para o "salvar de novo" do aviso de conferência
+    if (j.conferindo) { var agoraO = Date.now(); L.otimista = { ts: agoraO, valores: {} }; L.ultimoEnvio = { ts: agoraO, valores: {} }; diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) >= 0) return; L.otimista.valores[d.k] = d.v; L.ultimoEnvio.valores[d.k] = d.v; gravarLocal(L.lead, d.k, d.v); }); }
     podaFaltando(L, diff.map(function (d) { return d.k; }).filter(function (k) { return nao.indexOf(k.split('.').pop()) < 0; })); // 07/12 (#5034): o que acabou de ser salvo sai de "faltando" NA HORA; o Ganho não espera o retrato do servidor
     diff.forEach(function (d) { if (nao.indexOf(d.k.split('.').pop()) < 0 && !(j.lead && j.lead.observacaoSdr != null)) gravouNoServidor(L, d.k, d.v); }); // base de TODOS os campos salvos = o que foi gravado
     diff.forEach(function (d) { var nome = d.k.split('.').pop(); if (nao.indexOf(nome) >= 0) return; if (!_mudou(d.k)) delete L.edits[d.k]; });
     gravarRascunho(L); L.receita = null; L.receitaCnpj = '';
-    if (S.L === L) { if (tocandoCampo()) atualizarSalvar(L); else redesenhar(L); setEstado(L, nao.length ? 'erro' : 'ok', nao.length ? 'Não consegui salvar tudo: ' + nao.join(', ') + '. O que você digitou continua aqui.' : (j.empresaVinculada ? 'Salvo ✓ (o negócio foi ligado à empresa que já tinha esse CNPJ' + (j.empresaVinculada.jaCliente ? '; atenção: essa empresa já é cliente' : '') + ')' : (j.telefones && j.telefones.substituidoEm && j.telefones.substituidoEm.length ? 'Telefone trocado ✓ (o novo substituiu o antigo)' : 'Salvo ✓')), nao.length ? function () { (L.modalAberto ? confirmarGanho : salvarCampos)(L); } : null); notaAvisos(L, j); } // 06/12 (Fase A2, Robert #4669): resposta otimista do servidor (aceito, conferindo) mostra "Salvo ✓ (conferindo…)"; se a conferência não bater, a próxima leitura do lead traz `conferencia` e carregarLead avisa
+    if (S.L === L) { if (tocandoCampo()) atualizarSalvar(L); else redesenhar(L); setEstado(L, nao.length ? 'erro' : 'ok', nao.length ? 'Não consegui salvar tudo: ' + nao.join(', ') + '. O que você digitou continua aqui.' : (j.empresaVinculada ? 'Salvo ✓ (o negócio foi ligado à empresa que já tinha esse CNPJ' + (j.empresaVinculada.jaCliente ? '; atenção: essa empresa já é cliente' : '') + ')' : (j.telefones && j.telefones.substituidoEm && j.telefones.substituidoEm.length ? 'Telefone trocado ✓ (o novo substituiu o antigo)' : 'Salvo ✓')), nao.length ? function () { (L.modalAberto ? confirmarGanho : salvarCampos)(L); } : null); notaAvisos(L, j); }
     if (!j.lead) carregarLead(L, true);
     return nao.length ? 'erro' : 'ok';
   }
@@ -3731,7 +3769,7 @@ async function postRep(arenaId, r) {
     var j; try { j = await api('/lead/' + arenaId + '/representante', corpo, null, null, { idem: novaChave() }); } catch (e) { logFalha('l1658 catch', e);  j = { _status: 0, ok: false }; }
     if (j._status === 401) { sair('Senha não confere.'); return null; }
     if (j._status === 409 && j.precisaConfirmar) { if (!window.confirm((j.mensagem || 'Este lead já está com um representante.') + ' Trocar mesmo?')) return { cancelado: true }; corpo = { repId: r.id, confirmaTroca: true }; continue; }
-    if (j.aceito && j.ok !== false && j._status < 300) acompanharAtrib(arenaId, r); // 01/12: o servidor aceitou e confere por trás; a tela já mostra 'Agora é de X'; aqui só se acompanha até confirmar (ou avisar a falha, nunca em silêncio)
+    if (j.aceito && j.ok !== false && j._status < 300) acompanharAtrib(arenaId, r);
     return j;
   }
   return { ok: false, _status: 409, mensagem: 'Não consegui trocar o representante.' };
@@ -3861,7 +3899,7 @@ function tipoContexto(L) {
 function contextoAuto(L) {   // devolve { tipo, titulo, linhas } ou null quando não há nada automático para mostrar
   var lead = (L && L.lead) || {}; var tipo = tipoContexto(L); var linhas = [];
   var on = lead.origemNota;
-  if (on && Array.isArray(on.resumo) && on.resumo.length) {   // 23/11 (Robert #3945/#3951): a nota roxa lê a NOTA DE ORIGEM do Agendor (feita pelo servidor), NUNCA o campo Observação do SDR (nem o contextoAuto que vem dele)
+  if (on && Array.isArray(on.resumo) && on.resumo.length) {
     var cortaN = function (x) { x = String(x); return x.length > 2800 ? x.slice(0, 2797) + '…' : x; };
     var res = on.resumo.map(cortaN), todas = (Array.isArray(on.todas) && on.todas.length ? on.todas : on.resumo).map(cortaN);
     var tem = function (arr, re) { return arr.some(function (x) { return re.test(x); }); };
