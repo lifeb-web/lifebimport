@@ -1973,16 +1973,18 @@ function desenharOrigensDia(d) { // chips de origem do dia: aparecem sozinhos co
   ordem.forEach(function (k) { var r = S.rotOrigemDia[k] || (k === SEM_ORIGEM ? 'Sem origem' : k); chip(k, r, cont[k], k === SEM_ORIGEM ? null : seloOrigem(r)); });
 }
 // Em espera: lead aberto sem passo hoje (campo `espera` do servidor; servidor antigo = nada muda). Quem já tem cartão na tela ou saiu por ação do SDR não repete aqui.
+var ESP_R = ['aberturas', 'd3', 'd5', 'd8', 'd10', 'inbound_novo', 'inbound_follow'];
 function espItens(d) {
-  var l = d && d.espera, por = {}, n = 0, ja = {}; if (!Array.isArray(l) || !l.length) return { por: por, n: 0 };
+  var l = d && d.espera, por = Object.create(null), n = 0, ja = {}; if (!Array.isArray(l) || !l.length) return { por: por, n: 0 };
   todosItens(d, function (i) { ja[i.dealId] = 1; }); ((d.atrasadas && d.atrasadas.grupos) || []).forEach(function (g) { ja[g.dealId] = 1; });
-  l.forEach(function (i) { if (!i || typeof i !== 'object' || i.dealId == null || ja[i.dealId] || typeof i.raia !== 'string' || !visivel(i)) return; ja[i.dealId] = 1; (por[i.raia] = por[i.raia] || []).push(i); n++; });
+  l.forEach(function (i) { if (!i || typeof i !== 'object' || i.dealId == null || ja[i.dealId] || ESP_R.indexOf(i.raia) < 0 || !visivel(i)) return; ja[i.dealId] = 1; (por[i.raia] = por[i.raia] || []).push(i); n++; });
   return { por: por, n: n };
 }
-function espTxt(i) { var t = [], fut = i.voltaEm && i.voltaEm > diaBRT(agoraMs()); if (fut) t.push('volta em ' + dataBR(i.voltaEm, true) + (i.voltaEmEstimado ? ' (data estimada)' : '')); if (!fut || i.tarefaAvulsa) t.push(String(i.motivoTexto || '').slice(0, 120)); return t.filter(Boolean).join(' · ') || 'Em espera'; }
+function espFut(i) { return /^\d{4}-\d{2}-\d{2}$/.test(i.voltaEm || '') && i.voltaEm > diaBRT(agoraMs()); } // data de volta que ainda não chegou
+function espTxt(i) { var t = [], fut = espFut(i); if (fut) t.push('volta em ' + dataBR(i.voltaEm, true) + (i.voltaEmEstimado ? ' (data estimada)' : '')); if (!fut || i.tarefaAvulsa) t.push(String(i.motivoTexto || '').slice(0, 120)); return t.filter(Boolean).join(' · ') || 'Em espera'; }
 function espRodape(raia, its) {
-  var ds = its.map(function (i) { return /^\d{4}-\d{2}-\d{2}$/.test(i.voltaEm || '') ? i.voltaEm : ''; }), dt = ds.filter(Boolean).sort(), hj = diaBRT(agoraMs()), jaE = dt.filter(function (x) { return x <= hj; }).length, ab = !!S.espAb[raia], f = el('div', 'esp');
-  var b = el('button', 'sec', 'Em espera (' + its.length + ')' + (jaE ? ' · ' + (jaE === its.length ? 'hoje' : 'a partir de hoje') : dt.length ? ' · ' + (dt.length === its.length && dt[0] === dt[dt.length - 1] ? 'volta ' : 'a partir de ') + dataBR(dt[0]) : '') + (ab ? ' ▴' : ' ▾')); b.type = 'button'; b.setAttribute('aria-expanded', String(ab));
+  var dt = its.filter(espFut).map(function (i) { return i.voltaEm; }).sort(), ab = !!S.espAb[raia], f = el('div', 'esp');
+  var b = el('button', 'sec', 'Em espera (' + its.length + ')' + (dt.length ? ' · ' + (dt.length === its.length && dt[0] === dt[dt.length - 1] ? 'volta ' : 'a partir de ') + dataBR(dt[0]) : '') + (ab ? ' ▴' : ' ▾')); b.type = 'button'; b.setAttribute('aria-expanded', String(ab));
   b.onclick = function () { S.espAb[raia] = !ab; desenharBlocos(); }; f.appendChild(b);
   if (ab) { var l = el('div', 'esp-l'); f.appendChild(l); anexarEmBlocos(l, its, function (i) { var li = cartao(i, { sem_abriu: true, texto: espTxt }); li.classList.add('espera'); return li; }); }
   return f;
@@ -2656,11 +2658,12 @@ function bgDestacar(raiz, q) {
 // leads que já estão na tela (colunas do dia) casados na hora, sem esperar o servidor
 function bgLocalItens(q) {
   var d = S.dados; if (!d || !Array.isArray(d.blocos)) return []; var vistos = {}, out = [];
-  d.blocos.forEach(function (b) { (b.itens || []).forEach(function (it) { if (!it || it.dealId == null || vistos[it.dealId]) return; var sc = bgPontuar(it, q); if (!sc) return; vistos[it.dealId] = 1; var feito = it.feito || it.estado === 'feito'; out.push({ dealId: it.dealId, funil: it.funil, funilNome: it.funil === 'inbound' ? 'SDR · Inbound' : 'SDR · Outbound', empresa: it.empresa, pessoa: it.pessoa || '', fone: it.fone || '', cidade: it.cidade || '', origem: it.origem || '', origemNome: it.origemNome, tipoRetorno: it.tipoRetorno, status: feito ? 'cadencia' : 'pendente', statusTexto: feito ? 'Feito hoje' : 'Na lista de hoje', etapa: it.subtitulo || '', podeIniciar: false, achouPor: [], local: true, _sc: sc }); }); });
+  var lista = []; d.blocos.forEach(function (b) { (b.itens || []).forEach(function (it) { lista.push(it); }); }); var E = espItens(d).por; Object.keys(E).forEach(function (r) { E[r].forEach(function (it) { it._esp = 1; lista.push(it); }); }); // a lista em espera também entra (lead só em espera é achado sem esperar o servidor)
+  lista.forEach(function (it) { if (!it || it.dealId == null || vistos[it.dealId]) return; var sc = bgPontuar(it, q); if (!sc) return; vistos[it.dealId] = 1; var feito = it.feito || it.estado === 'feito'; out.push({ dealId: it.dealId, funil: it.funil, funilNome: it.funil === 'inbound' ? 'SDR · Inbound' : 'SDR · Outbound', empresa: it.empresa, pessoa: it.pessoa || '', fone: it.fone || '', cidade: it.cidade || '', origem: it.origem || '', origemNome: it.origemNome, tipoRetorno: it.tipoRetorno, status: feito || it._esp ? 'cadencia' : 'pendente', statusTexto: it._esp ? 'Em espera' : feito ? 'Feito hoje' : 'Na lista de hoje', etapa: it.subtitulo || '', podeIniciar: false, achouPor: [], local: true, _sc: sc }); });
   out.sort(function (a, b) { return (b._sc - a._sc) || String(a.empresa).localeCompare(String(b.empresa), 'pt-BR'); }); return out;
 }
 function naTela(id) { var d = S.dados || {}, f = false; todosItens(d, function (i) { if (i.dealId == id) f = true; }); ((d.atrasadas && d.atrasadas.grupos) || []).forEach(function (g) { if (g.dealId == id) f = true; }); var E = espItens(d).por; Object.keys(E).forEach(function (r) { if (E[r].some(function (i) { return i.dealId == id; })) f = true; }); return f; }
-function bgEspera(id) { var l = S.dados && S.dados.espera; if (!Array.isArray(l)) return ''; for (var i = 0; i < l.length; i++) if (l[i] && l[i].dealId == id) return 'Em espera' + (l[i].voltaEm ? ', volta em ' + dataBR(l[i].voltaEm, true) : '') + '.'; return ''; }
+function bgEspera(id) { var l = S.dados && S.dados.espera; if (!Array.isArray(l)) return ''; for (var i = 0; i < l.length; i++) if (l[i] && l[i].dealId == id) { var x = l[i]; return 'Em espera' + (espFut(x) ? ', volta em ' + dataBR(x.voltaEm) + '.' : '. ' + String(x.motivoTexto || '').slice(0, 120)); } return ''; }
 function bgValida(q) { var l = semAcento(q).replace(/[^a-z]/g, '').length; return l >= 2 || soDigitos(q).length >= 4; }
 function bgFechar() { clearTimeout(S.bg.timer); S.bg.seq++; if (S.bg.ctrl) { try { S.bg.ctrl.abort(); } catch (e) { logFalha('l952 cancelar busca que já terminou', e); /* cancelar busca que já terminou */ } } S.bg.ctrl = null; S.bg.ultimo = null; S.bg.ativo = -1; $('buscaGeral').classList.add('hide'); $('s-dia').classList.remove('buscando'); $('buscaGeral').removeAttribute('aria-busy'); }
 function bgAgendar() { clearTimeout(S.bg.timer); var q = $('busca').value.trim().slice(0, BG_MAX); if (!S.token || !bgValida(q)) { bgFechar(); return; } try { bgInstantaneo(q); } catch (e) { logFalha('busca instantânea: o servidor responde em seguida', e); } S.bg.timer = setTimeout(buscarGeral, 350); } // debounce: não pergunta a cada tecla; a resposta LOCAL aparece na hora // debounce: não pergunta a cada tecla
