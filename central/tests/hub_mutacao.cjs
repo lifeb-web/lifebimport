@@ -2,6 +2,16 @@
 const fs = require("fs"), path = require("path"), os = require("os"), { spawnSync } = require("child_process");
 const orig = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 const M = [
+  // ---- 28/12: Instagram em 5 blocos ----
+  ["painel: aviso de coleta velha some", "if(P.desatualizado){", "if(false){"],
+  ["painel: sem coleta mostra outra coisa", "'Ainda sem coleta.'", "'Dados de exemplo.'"],
+  ["painel: ordenar não ordena", "return l.sort(function(a,b){return (b[ord]==null?-1:b[ord])-(a[ord]==null?-1:a[ord]);});", "return l;"],
+  ["painel: sem melhor e pior formato", "if(fm.length>=2){", "if(false){"],
+  ["painel: link do post sem validação", "if(igUrlHttps(p.link)){", "if(true){"],
+  ["painel: miniatura sem validação", "if(x.miniatura&&igUrlHttps(x.miniatura))", "if(x.miniatura)"],
+  ["painel: sem 'Mostrar mais'", "if(l.length>mostra.length){", "if(false){"],
+  ["painel: mês anterior avança", "var d=new Date(Date.UTC(ano,mm-2,1));", "var d=new Date(Date.UTC(ano,mm,1));"],
+  ["painel: análise sem rótulo Interpretação", "x.tipo==='interpretacao'?'Interpretação':'Provado'", "'Provado'"],
   ["domínio de artefato na lista de permitidos", "var HUB_HOSTS=['projetojlbv.com.br',", "var HUB_HOSTS=['claude.ai','projetojlbv.com.br',"],
   ["guarda de artefato + lista aberta", [["if(/(^|\\.)claude\\.ai$/.test(h))return false;", ""], ["return HUB_HOSTS.indexOf(h)>=0||", "return true||HUB_HOSTS.indexOf(h)>=0||"]], null],
   ["http permitido", "if(x.protocol!=='https:'||x.username||x.password||x.port)return false;", "if(x.username)return false;"],
@@ -93,6 +103,7 @@ const M = [
   ["Troca: some o aviso de que não publica", "Não publica nada: o post só sai pela Fila de aprovação, com o seu OK no texto final.", "Aprova o post."],
   ["menu: Usuários para todos", "if(id==='usuarios'&&S.eu.papel!=='robert')return false;", ""],
 ];
+if (process.env.SO_PAINEL) { for (let i = M.length - 1; i >= 0; i--) if (!/^painel:/.test(M[i][0])) M.splice(i, 1); }   // SO_PAINEL=1: roda só as mutações do painel do Instagram (28/12)
 let vivos = 0; const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hubmut-")); const alvo = path.join(dir, "index.html");
 for (const [nome, de, para] of M) {
   const pares = Array.isArray(de) ? de : [[de, para]]; let src = orig; let semAlvo = false;

@@ -17,7 +17,7 @@ const sobra = (p) => p.evaluate(() => document.documentElement.scrollWidth - win
       if (u === "/hub/representantes") return { status: 200, json: { ok: true, itens: reps } };
       if (u === "/instagram/troca") return { status: 200, json: { ok: true, euPossoAprovar: true, itens: rodadas } };
       if (u === "/instagram/fila") return { status: 200, json: { ok: true, hoje: "2026-11-20", teto: 2, euPossoAprovar: true, contagem: {}, itens: [] } };
-      if (u === "/instagram/metricas") return { status: 200, json: { ok: true, metricas: null } };
+      if (u === "/instagram/painel") return { status: 200, json: { ok: true, vazio: true, desatualizado: false, coletado_em: null, topo: null, publicados: null, pauta: null, galeria: null, analise: null } };
       return null; } });
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, hasTouch: mob, isMobile: mob && w < 500 }); await ctx.addInitScript((tm) => { window.__CENTRAL_TESTE = true; try { localStorage.setItem("central_tema", tm); } catch (e) {} }, tema);
     const p = await B.novaPagina(ctx, mock);
@@ -63,11 +63,11 @@ const sobra = (p) => p.evaluate(() => document.documentElement.scrollWidth - win
     S.ok((await p.$eval("#hubRepBusca", (e) => e.getBoundingClientRect().height)) >= 44, t + "reps: campo de busca com 44 px"); await p.fill("#hubRepBusca", "");
     await p.screenshot({ path: PR + "/reps_" + w + "_" + tema + ".png" });
     S.ok(await p.evaluate(() => { const a = [...document.querySelectorAll("#hubRepLista a")]; return a.every((x) => { const r = x.getBoundingClientRect(); return r.height >= 44 && r.right <= window.innerWidth; }); }), t + "reps: cada link com 44 px de altura e dentro da tela");
-    // ---- INSTAGRAM: Troca ----
-    await p.evaluate(() => window.__centralTeste.ir("instagram")); await p.waitForSelector(".igtab", { timeout: 6000 }); await p.click(".igtab:nth-of-type(4)"); await p.waitForSelector(".igtc", { timeout: 6000 }); await p.waitForTimeout(300);
-    S.ok((await p.$$eval(".igtc", (x) => x.length)) === 2 && (await p.$$eval(".igto", (x) => x.length)) === 3, t + "troca: 2 rodadas, 3 opções na aberta"); S.ok(await p.$eval(".igt-aprovar", (e) => e.disabled), t + "troca: Aprovar travado até escolher");
+    // ---- INSTAGRAM (28/12: 5 blocos; a Troca com o designer saiu da navegação) ----
+    await p.evaluate(() => window.__centralTeste.ir("instagram")); await p.waitForSelector(".igsec", { timeout: 6000 }); await p.waitForTimeout(300);
+    S.ok((await p.$$eval(".igsec", (x) => x.length)) === 5 && (await p.$$eval(".igtab", (x) => x.length)) === 0, t + "instagram: 5 blocos, sem sub-abas (Troca fora da navegação)");
     S.ok((await sobra(p)) <= 0, t + "troca: sem rolagem lateral");
-    await p.screenshot({ path: PR + "/troca_" + w + "_" + tema + ".png" });
+    await p.screenshot({ path: PR + "/instagram_" + w + "_" + tema + ".png" });
     await p.click(".igto:nth-of-type(1) input"); S.ok(!(await p.$eval(".igt-aprovar", (e) => e.disabled)), t + "troca: escolher liga o Aprovar");
     S.ok(await p.evaluate(() => [...document.querySelectorAll(".igtbt .btn, .igto")].every((e) => e.getBoundingClientRect().height >= 40)), t + "troca: botões e opções com altura de toque");
     await p.evaluate(() => window.__centralTeste.sair()); await p.waitForSelector("#usuario", { state: "visible", timeout: 8000 }); await p.waitForTimeout(300);
