@@ -960,7 +960,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-28.1';
+var PAGINA_VERSAO = '2026-12-29.2';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -1411,7 +1411,8 @@ function espelhoCoord() { return !!(S && S.dados && S.dados.espelhoCoord === tru
 function iniciarPoll() { if (S.pollTimer) return; var esp = espelhoCoord(); S.pollTimer = setInterval(function () { if (document.hidden || !S.token || !S.tem) return; if (!haAbertoSemConfirmar()) { clearInterval(S.pollTimer); S.pollTimer = null; return; } var esp2 = espelhoCoord(); var ult = Number(lsGet((SH_P+'ult_poll')) || 0); if (Date.now() - ult < (esp2 ? 25000 : 8000)) return; lsSet((SH_P+'ult_poll'), String(Date.now())); carregar(true, esp2 ? false : 'tarefas'); }, esp ? 30000 : 10000); } // 10 s, no máximo 3 min, compartilhado entre abas (uma aba por vez)
 
 // ---------- desenho ----------
-function visivelFunil(it) { if (it && it.dealId != null && S.ocultos[it.dealId]) return false; return S.funil === 'todos' || !it.funil || it.funil === S.funil; }
+function passaFunil(it) { return S.funil === 'todos' || !it || !it.funil || it.funil === S.funil; } // 29/12/2026: só o filtro de funil (item sem funil conhecido aparece sempre: nunca esconder o que não sei classificar)
+function visivelFunil(it) { if (it && it.dealId != null && S.ocultos[it.dealId]) return false; return passaFunil(it); }
 function visivel(it) { if (!visivelFunil(it)) return false; if (S.diaOrigem && it && origemDoItem(it) !== undefined && origemChave(it) !== S.diaOrigem) return false; return true; } // 04/11: filtro de origem do dia (as origens vêm dos próprios leads, nada fixo no código) // ocultos = marcado como Perdido agora (otimista)
 function ordenar(itens, modo) {
   var a = itens.slice(); var peso = { nao_iniciado: 0, andamento: 1, feito: 2 };
@@ -2047,10 +2048,11 @@ function desenharBlocos() {
     kc.vazio = ord.length === 0; kc.id = 'closer'; kc.titulo = 'Closer'; kc.n = ord.length; kc.recolherPadrao = true; kc.verRotulo = true; cols.push(kc); if (S.expande.closer) closerPreCarga(lc.map(function (x) { return x.it.dealId; }));
   }
   if (ngOn()) { // EM NEGOCIAÇÃO COMIGO (só Paulo): fica depois do Inbound e antes das Atrasadas; nunca recolhe
-    var ngl = ngItens(), ngv = ngl.filter(function (i) { return casaBusca(i, busca); }), ngn = ngl.filter(ngAlerta).length;
+    var ngTodos = ngItens(), ngl = ngTodos.filter(passaFunil), ngv = ngl.filter(function (i) { return casaBusca(i, busca); }), ngn = ngl.filter(ngAlerta).length; // 29/12/2026: a raia respeita o filtro de funil (cabeçalho, vazio e cartões batem); filtro é só de exibição, a lista inteira continua em ngItens
     var kn = coluna('negociando', 'Em negociação comigo', 'Lojas em que você está negociando. Elas saem da cadência até você voltar para ela. Passou da data ou parado há 3 dias úteis ou mais: aparece no topo.', plural(ngl.length, 'loja', 'lojas') + (ngn ? ' · ' + ngn + ' pedindo atenção' : ''), 'neg-col');
     if (d.negociandoIndisponivel) kn.l.appendChild(el('p', 'vazio', 'Não consegui ler a lista agora.'));
-    if (!ngl.length && !d.negociandoIndisponivel) kn.l.appendChild(el('p', 'vazio', 'Nenhuma loja em negociação agora.'));
+    if (!ngTodos.length && !d.negociandoIndisponivel) kn.l.appendChild(el('p', 'vazio', 'Nenhuma loja em negociação agora.'));
+    else if (ngTodos.length && !ngl.length) kn.l.appendChild(el('p', 'vazio', 'Nenhuma loja em negociação neste filtro.'));
     else if (ngl.length && !ngv.length) kn.l.appendChild(el('p', 'vazio', 'Nenhum resultado para essa busca aqui.'));
     anexarEmBlocos(kn.l, ngv, ngCartao);
     kn.vazio = ngl.length === 0; kn.id = 'negociando'; kn.titulo = 'Em negociação comigo'; kn.n = ngl.length; kn.fixa = true; cols.push(kn);
@@ -4391,7 +4393,7 @@ function painelNegociar(L) {
 function negFoco() { try { var f = document.querySelector('[data-fk="neg-form"]'); if (!f) return; if (f.scrollIntoView) f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); var i = f.querySelector('input'); if (i) i.focus({ preventScroll: true }); } catch (e) { logFalha('negociando: foco', e); } }
 async function negociarLead(L) {
   if (L.ocupado || S.L !== L || !ngValido(L)) return; var id = L.dealId, nome = L.lead.titulo || 'este lead', h = congYmd(Date.now()), G = S.ng.livro, g0 = G[id], oc0 = S.ocultos[id], ant = ngDe(id);
-  var corpo = { passo: String(L.ngPasso).trim(), ate: L.ngAte }, it = { dealId: id, empresa: nome, passo: corpo.passo, ate: corpo.ate, ateBr: congBr(corpo.ate), desde: ant ? ant.desde : h, desdeBr: ant ? ant.desdeBr : congBr(h), ultimoToque: h, diasParado: 0, parado: false, vencido: false, diasVencido: 0, pendente: false, pessoa: (ant && ant.pessoa) || '', fone: (ant && ant.fone) || '', cidade: (ant && ant.cidade) || '', link: (ant && ant.link) || L.lead.link || '' };
+  var corpo = { passo: String(L.ngPasso).trim(), ate: L.ngAte }, it = { dealId: id, empresa: nome, passo: corpo.passo, ate: corpo.ate, ateBr: congBr(corpo.ate), desde: ant ? ant.desde : h, desdeBr: ant ? ant.desdeBr : congBr(h), ultimoToque: h, diasParado: 0, parado: false, vencido: false, diasVencido: 0, pendente: false, pessoa: (ant && ant.pessoa) || '', fone: (ant && ant.fone) || '', cidade: (ant && ant.cidade) || '', link: (ant && ant.link) || L.lead.link || '' }; var fnl = (ant && ant.funil) || L.lead.funil; if (fnl === 'inbound' || fnl === 'outbound') it.funil = fnl;
   L.ocupado = true; G[id] = { item: it, ts: Date.now() }; S.ocultos[id] = 'neg'; redesenharTudo(); fecharLead(); msg(nome + ': registrando a negociação… (já está em "Em negociação comigo")', 'aviso');
   var j = await chamarLead(L, '/negociar', corpo); if (!j) return; L.ocupado = false;
   if (j.fila === true || j.pendente === true) { msg(nome + ': o Agendor está ocupado. O registro ficou na fila e conclui sozinho; não precisa repetir.', 'aviso'); carregar(true, 'tarefas'); return; }
