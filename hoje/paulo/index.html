@@ -225,7 +225,7 @@ textarea.recup-pend{border:2.5px solid var(--amber)!important;background:var(--a
 .item .nota{grid-column:1 / -1;font-size:13px;font-weight:600;color:var(--magenta);overflow-wrap:anywhere}
 .item .lig-falta{grid-column:1 / -1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--amber)}.item .lig-falta button{min-height:28px;padding:2px 10px}
 .item .ctx{grid-column:1 / -1;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.origem-box{border:1.5px solid var(--purple);background:var(--track);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}.origem-box h3{font-size:14px;margin:0 0 4px;color:var(--purple)}.origem-box div{overflow-wrap:anywhere}.origem-box .origem-mais{margin-top:6px;min-height:32px;padding:3px 12px;font-size:13px}.origem-box .origem-carregando,.origem-box .origem-erro{margin-top:6px}
+.origem-box{border:1.5px solid var(--purple);background:var(--track);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px}.origem-box h3{font-size:14px;margin:0 0 4px;color:var(--purple)}.origem-box div{overflow-wrap:anywhere}.origem-box[data-aberto="1"] .origem-corpo>div{margin:6px 0}.origem-box strong{color:var(--purple)}.origem-acao{background:var(--card);border-left:4px solid #E92085;padding:3px 8px}.origem-box .origem-mais{margin-top:6px;min-height:32px;padding:3px 12px;font-size:13px}.origem-box .origem-carregando,.origem-box .origem-erro{margin-top:6px}
 .item.aberto{border-color:var(--amber);border-left-color:var(--amber);background:var(--amber-bg)}
 .item .abriu{grid-column:1 / -1;font-size:13px;font-weight:700;color:var(--amber);overflow-wrap:anywhere}
 .col-h .conf{font-size:13px;color:var(--muted)}
@@ -884,7 +884,7 @@ function origemClasse(o) {
 function seloOrigem(origem, grande) {
   if (!origem) return null; var c = origemClasse(origem);
   var s = el('span', 'org ' + c + (grande ? ' grande' : '')); s.setAttribute('aria-label', 'Origem: ' + origem + (c === 'sa' ? ', prioridade máxima' : ''));
-  s.appendChild(document.createTextNode(origem)); // 10/11 (Robert): sem o texto 'prioridade máxima'; o selo da SuperAgos fica compacto e a tela aproveita o espaço para o que importa
+  s.appendChild(document.createTextNode(origem)); // 10/11: selo da SuperAgos compacto, sem o texto 'prioridade máxima'
   return s;
 }
 function linhaOrigem(it) { // selo da origem + etiqueta de retorno (se vier e for diferente), no topo do cartão
@@ -960,7 +960,7 @@ function casaBusca(it, q) {
 })();
 // ---------- chamadas ----------
 // ---------- resiliência: rede com retry, disjuntor, caixa de saída, versão, relógio do servidor, telemetria ----------
-var PAGINA_VERSAO = '2026-12-29.2';
+var PAGINA_VERSAO = '2026-12-30.1';
 var REDE = { escala: 1, falhas: 0, ultima: 0, desvio: 0 };
 function dormir(ms) { return new Promise(function (r) { setTimeout(r, ms * REDE.escala); }); }
 function jitter(ms) { return ms * (0.5 + Math.random() * 0.5); }
@@ -2048,7 +2048,7 @@ function desenharBlocos() {
     kc.vazio = ord.length === 0; kc.id = 'closer'; kc.titulo = 'Closer'; kc.n = ord.length; kc.recolherPadrao = true; kc.verRotulo = true; cols.push(kc); if (S.expande.closer) closerPreCarga(lc.map(function (x) { return x.it.dealId; }));
   }
   if (ngOn()) { // EM NEGOCIAÇÃO COMIGO (só Paulo): fica depois do Inbound e antes das Atrasadas; nunca recolhe
-    var ngTodos = ngItens(), ngl = ngTodos.filter(passaFunil), ngv = ngl.filter(function (i) { return casaBusca(i, busca); }), ngn = ngl.filter(ngAlerta).length; // 29/12/2026: a raia respeita o filtro de funil (cabeçalho, vazio e cartões batem); filtro é só de exibição, a lista inteira continua em ngItens
+    var ngTodos = ngItens(), ngl = ngTodos.filter(function (i) { return passaFunil(i) && (!S.diaOrigem || (origemDoItem(i) !== undefined && origemChave(i) === S.diaOrigem)); }), ngv = ngl.filter(function (i) { return casaBusca(i, busca); }), ngn = ngl.filter(ngAlerta).length; // 30/12 (#9121): respeita funil e origem (sem origem lida = fora do filtro de origem); só exibição
     var kn = coluna('negociando', 'Em negociação comigo', 'Lojas em que você está negociando. Elas saem da cadência até você voltar para ela. Passou da data ou parado há 3 dias úteis ou mais: aparece no topo.', plural(ngl.length, 'loja', 'lojas') + (ngn ? ' · ' + ngn + ' pedindo atenção' : ''), 'neg-col');
     if (d.negociandoIndisponivel) kn.l.appendChild(el('p', 'vazio', 'Não consegui ler a lista agora.'));
     if (!ngTodos.length && !d.negociandoIndisponivel) kn.l.appendChild(el('p', 'vazio', 'Nenhuma loja em negociação agora.'));
@@ -2520,9 +2520,9 @@ function desenharOrigens() {
   chip('', 'Todas', total, null);
   ordem.forEach(function (k) { chip(k, origemRotulo(k), cont[k], k === SEM_ORIGEM ? null : seloOrigem(origemRotulo(k))); });
 }
-// 16/11 (Robert #1956): FILTRO POR LISTA (fonte) na fila, ao lado do filtro por origem: um clique mostra só os leads daquela lista e os botões 'Iniciar os N primeiros' passam a valer só para ela.
+// 16/11 (#1956): FILTRO POR LISTA (fonte) na fila: um clique mostra só os leads daquela lista e 'Iniciar os N primeiros' vale só para ela.
 S.filaFonte = '';
-// 16/11 (Robert #2030): 'minimizar' os filtros (origem e lista) para não atrapalhar ver a fila; a escolha fica guardada neste aparelho
+// 16/11 (#2030): 'minimizar' os filtros; a escolha fica guardada neste aparelho
 S.filtrosMin = (function () { try { return lsGet((SH_P+'filtros_min')) === '1'; } catch (e) { return false; } })();
 function aplicarFiltrosMin() { ['filaOrigens', 'filaFontes'].forEach(function (id) { var b = $(id); if (b) b.classList.toggle('min', !!S.filtrosMin); }); var bt = $('bFiltrosFila'); if (bt) { var algumFiltro = ['filaOrigens', 'filaFontes'].some(function (id) { var b = $(id); return b && !b.classList.contains('hide'); }); bt.classList.toggle('hide', !algumFiltro); bt.setAttribute('aria-controls', 'filaOrigens filaFontes'); var ativos = (S.filaOrigem ? 1 : 0) + (S.filaFonte ? 1 : 0); bt.textContent = S.filtrosMin ? 'Mostrar filtros (origem e lista)' + (ativos ? ' · ' + ativos + ' ativo' + (ativos > 1 ? 's' : '') : '') : 'Ocultar filtros'; bt.setAttribute('aria-expanded', S.filtrosMin ? 'false' : 'true'); } }
 if ($('bFiltrosFila')) $('bFiltrosFila').onclick = function () { S.filtrosMin = !S.filtrosMin; try { lsSet((SH_P+'filtros_min'), S.filtrosMin ? '1' : '0'); } catch (e) { logFalha('filtros min é opcional', e); } aplicarFiltrosMin(); };
@@ -2776,7 +2776,7 @@ function pessoaPrincipal(lead) { var ps = (lead && lead.pessoas) || []; for (var
 function chavesPessoa(lead) { var p = pessoaPrincipal(lead); return p ? [{ k: 'p.' + p.id + '.nome', rot: 'Nome do contato', tipo: 'nome', tok: [] }, { k: 'p.' + p.id + '.whatsapp', rot: 'WhatsApp do contato', tipo: 'fone', tok: [] }, { k: 'p.' + p.id + '.cargo', rot: 'Cargo do contato', tipo: 'texto', tok: ['cargo'] }] : []; }
 var CAMPOS_CLOSER = ['e.nome', 'e.razao_social', 'e.end.cep', 'e.end.rua', 'e.end.numero', 'e.end.complemento', 'e.end.bairro', 'e.end.cidade', 'e.end.uf', 'n.observacao_sdr']; // 17.8: o servidor recusa CNPJ e as perguntas de qualificação no negócio do Arena
 function camposVisiveis(lead) { var t = todosCampos(lead); if (!lead || lead.funil !== 'closer') return t; return t.filter(function (f) { return CAMPOS_CLOSER.indexOf(f.k) >= 0 || /^p\./.test(f.k); }); }
-// 07/12 (Robert, adendo 2): negócio GANHO + sinal do servidor `acoes.camposEmpresaGanho === true` => só estes 3 campos da EMPRESA ficam editáveis (pela rota /campos). Sem o sinal, o ganho continua somente leitura.
+// 07/12: negócio GANHO + sinal `acoes.camposEmpresaGanho === true` => só estes 3 campos da EMPRESA são editáveis (rota /campos). Sem o sinal, ganho é somente leitura.
 var GANHO_EMP_KS = ['e.quantidade_de_lojas', 'e.cnpj_loja_02', 'e.cnpj_loja_03'];
 var CAMPOS_LOJAS = [{ k: 'e.cnpj_loja_02', rot: 'CNPJ loja 02', tipo: 'cnpj', tok: [] }, { k: 'e.cnpj_loja_03', rot: 'CNPJ loja 03', tipo: 'cnpj', tok: [] }];
 function ganhoEmpresaOn(lead) { return !!(lead && lead.status === 'ganho' && lead.acoes && lead.acoes.camposEmpresaGanho === true); }
@@ -2863,7 +2863,7 @@ function reqDe(L, faltando, chaves) { // obrigatórios do GANHO: pelas CHAVES do
   faltandoGrupos(faltando).forEach(function (g) { g.itens.forEach(function (t) { var n = semAcento(t); if (/vincul/.test(n)) { vinculo = true; return; } var achou = false; todosCampos(L.lead).forEach(function (f) { if (f.tok.some(function (k) { return n.indexOf(k) >= 0; })) { req[f.k] = true; achou = true; } }); if (!achou) soltos.push(t); }); });
   return { req: req, soltos: soltos, vinculo: vinculo };
 }
-// 07/12 (Robert #5034, Empório União): campos recém-salvos saem de faltando/faltandoChaves na página mesmo antes do servidor devolver um retrato novo (o retrato pode vir do espelho, com até 1 min de atraso)
+// 07/12 (#5034): campos recém-salvos saem de faltando/faltandoChaves antes de o servidor devolver retrato novo (pode vir do espelho, até 1 min de atraso)
 function podaFaltando(L, chaves) {
   try {
     var lead = L && L.lead; if (!lead || !chaves || !chaves.length) return;
@@ -3906,13 +3906,13 @@ function contextoAuto(L) {   // devolve { tipo, titulo, linhas } ou null quando 
   var on = lead.origemNota;
   if (on && Array.isArray(on.resumo) && on.resumo.length) {
     var cortaN = function (x) { x = String(x); return x.length > 2800 ? x.slice(0, 2797) + '…' : x; };
-    var res = on.resumo.map(cortaN), todas = (Array.isArray(on.todas) && on.todas.length ? on.todas : on.resumo).map(cortaN);
+    var semTec = function (x) { return !/^(Formato|Marcador):/.test(x); }, res = on.resumo.map(cortaN).filter(semTec), todas = (Array.isArray(on.todas) && on.todas.length ? on.todas : on.resumo).map(cortaN).filter(semTec);
     var tem = function (arr, re) { return arr.some(function (x) { return re.test(x); }); };
     var ori0 = (lead.origemDeal && lead.origemDeal.nome) || lead.origemMae || '';
     if (ori0 && tipo !== 'recuperacao' && tipo !== 'reativacao' && tipo !== 'manual' && !tem(todas, /^Origem\s*:/i)) { res.unshift('Origem: ' + ori0); todas.unshift('Origem: ' + ori0); }
     if (tipo === 'lista' && L && L.item && L.item.fonte && !tem(todas, /^Lista\s*:/i)) { res.splice(1, 0, 'Lista: ' + L.item.fonte); todas.splice(1, 0, 'Lista: ' + L.item.fonte); }
     if (lead.resumoAna && typeof lead.resumoAna === 'string' && tipo === 'inbound') { var lrn = 'Resumo da Ana: ' + String(lead.resumoAna).trim(); if (lrn.length > 15 && res.indexOf(lrn) < 0) { res.push(lrn); todas.push(lrn); } }
-    return { tipo: tipo, titulo: CTX_TITULO[tipo] || CTX_TITULO.lista, linhas: res, todas: todas, temMais: !!on.temMais || todas.length > res.length || todas.some(function (x, i) { return res[i] !== x; }), daNota: true };
+    return { tipo: tipo, titulo: CTX_TITULO[tipo] || CTX_TITULO.lista, linhas: res, todas: todas, temMais: todas.length > res.length || todas.some(function (x, i) { return res[i] !== x; }), daNota: true };
   }
   var tf = (lead.tarefas || []).filter(function (x) { return x.feita && /^\s*\[(Recuperacao|Reativacao)/i.test(x.texto || ''); })[0];
   if (tf) { var ls = String(tf.texto).split('\n').map(function (x) { return x.trim(); }).filter(Boolean); ls.shift(); if (ls.length) ls[0] = ls[0].replace(/^De onde veio:\s*/i, ''); ls.slice(0, 4).forEach(function (x) { linhas.push(x); }); }
@@ -3928,7 +3928,9 @@ function contextoAuto(L) {   // devolve { tipo, titulo, linhas } ou null quando 
 }
 function origemLinhaEl(ln) {
   var m = ln.match(/^(.*?)(https:\/\/\S+)\s*$/); var d = el('div');   // só texto (textContent): HTML dentro do texto aparece como letras, nunca é executado
-  if (m && /^https:\/\/(beta|web)\.agendor\.com\.br\//.test(m[2])) { d.appendChild(document.createTextNode(m[1])); var a = el('a', null, 'abrir negócio original'); a.href = m[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; d.appendChild(a); } else d.textContent = ln;
+  if (m && /^https:\/\/(beta|web)\.agendor\.com\.br\//.test(m[2])) { d.appendChild(document.createTextNode(m[1])); var a = el('a', null, 'abrir negócio original'); a.href = m[2]; a.target = '_blank'; a.rel = 'noopener noreferrer'; d.appendChild(a); return d; }
+  var r = ln.match(/^([A-Za-zÀ-ÿ][^:\/\n]{1,34}):(?:\s+(\S.*))?\s*$/);
+  if (r) { d.append(el('strong', null, r[1] + ': '), r[2] || ''); if (r[1] == 'O que fazer') d.className = 'origem-acao'; } else d.textContent = ln;
   return d;
 }
 function secaoOrigem(L) {
