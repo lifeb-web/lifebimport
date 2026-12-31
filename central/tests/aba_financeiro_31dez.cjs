@@ -64,8 +64,10 @@ const posts = (m) => m.log.filter((x) => x.m === "POST" && x.u.startsWith("/fina
     T.ok((await p.$$eval(".finMs.loja", (l) => l.length)) === 1 && (await p.$$eval(".finMs.agente", (l) => l.length)) === 1, "D12 direção loja/agente");
     T.ok(p._erros === undefined, "D13 sem erro de JavaScript: " + JSON.stringify(p._erros)); await ctx.close(); }
   // 3) envios parados
-  { const { p, ctx } = await abrir(b, { get: () => ({ json: ok(dados({ avisos: { mudo: true } })) }) }); await p.waitForSelector("#finSelo");
-    T.ok(/Envios PARADOS/.test(await txt(p, "#finSelo")) && /Voltar a enviar/.test(await txt(p, "#finTrava")) && !!(await p.$("#finParado")), "P1 selo vermelho, frase e botão Voltar a enviar"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { get: () => ({ json: ok(dados({ trava_parar: true })) }) }); await p.waitForSelector("#finSelo");
+    T.ok(/Envios parados por uma pessoa/.test(await txt(p, "#finSelo")) && /Voltar a enviar/.test(await txt(p, "#finTrava")) && !!(await p.$("#finParado")), "P1 selo vermelho, frase e botão Voltar a enviar"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { get: () => ({ json: ok(dados({ avisos: { mudo: true, seguidas: 3, desde: "2026-12-31T10:00:00Z" } })) }) }); await p.waitForSelector("#finSelo");
+    T.ok(/avisos não estão sendo entregues/.test(await txt(p, "#finSelo")) && /não resolve este caso/.test(await txt(p, "#finMudoAuto")) && /3 falhas seguidas/.test(await txt(p, "#finMudoAuto")) && /Parar todos os envios/.test(await txt(p, "#finTrava")) && !(await p.$("#finParado")), "P2 agente parou sozinho: selo vermelho, explica que Voltar a enviar não resolve e não oferece Voltar a enviar"); await ctx.close(); }
   // 4) erro e tentar de novo
   { let falha = true; const { p, ctx } = await abrir(b, { get: () => (falha ? { status: 502, json: { ok: false, ligado: true, mensagem: "Agente fora do ar (exemplo)." } } : { json: ok(dados()) }) }); await p.waitForSelector("#finErro");
     T.ok(/Agente fora do ar \(exemplo\)/.test(await txt(p, "#finErro")) && !!(await p.$("#finRetry")), "E1 mensagem do servidor e botão Tentar de novo"); falha = false; await p.click("#finRetry"); await p.waitForSelector("#finKpis"); T.ok(true, "E2 tentar de novo carrega"); await ctx.close(); }
@@ -100,7 +102,7 @@ const posts = (m) => m.log.filter((x) => x.m === "POST" && x.u.startsWith("/fina
     T.ok(gets(mock) >= 8, "B19 recarrega os dados depois de cada ação com sucesso (GETs: " + gets(mock) + ")");
     const nv = posts(mock).length; await p.click("#finTrava"); await p.click("#finTravaOk"); await p.waitForTimeout(300); T.ok(posts(mock).length === nv + 1, "B20 nova confirmação funciona"); await ctx.close(); }
   // 7) trava desligar
-  { const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(dados({ avisos: { mudo: true } })) }) }); await p.waitForSelector("#finTrava"); await p.click("#finTrava"); await p.click("#finTravaOk"); await p.waitForTimeout(300); T.ok(posts(mock).slice(-1)[0].body.ligar === false, "B21 Voltar a enviar manda {ligar:false}"); await ctx.close(); }
+  { const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(dados({ trava_parar: true })) }) }); await p.waitForSelector("#finTrava"); await p.click("#finTrava"); await p.click("#finTravaOk"); await p.waitForTimeout(300); T.ok(posts(mock).slice(-1)[0].body.ligar === false, "B21 Voltar a enviar manda {ligar:false}"); await ctx.close(); }
   // 8) recusa do servidor: mostra a mensagem e não mostra sucesso
   for (const [st, js] of [[422, { ok: false, mensagem: "Recusado pelo agente (exemplo)." }], [200, { ok: false, mensagem: "Não era para fazer (exemplo)." }], [200, {}]]) {
     const { p, mock, ctx } = await abrir(b, { post: () => ({ status: st, json: js }) }); await p.waitForSelector("#finKpis"); const g0 = gets(mock);
@@ -134,5 +136,53 @@ const posts = (m) => m.log.filter((x) => x.m === "POST" && x.u.startsWith("/fina
       T.ok(!(await p.$eval("#uSemTroca", (e) => e.checked)) && /Não exigir troca de senha no primeiro acesso/.test(await txt(p, ".usuSemTroca")), "U1 caixa existe e vem desmarcada");
       await p.fill("#uUsuario", "teste." + (marcar ? "a" : "b") + "@exemplo.com"); await p.fill("#uNome", "Teste"); await p.selectOption("#uPapel", "admin"); await p.fill("#uSenha", "Senha12345abc"); if (marcar) await p.check("#uSemTroca"); await p.click("#uCriar"); await p.waitForTimeout(400);
       const c = mock.log.filter((x) => x.m === "POST" && x.u === "/usuarios").slice(-1)[0]; T.ok(c && c.body.criar === true && (marcar ? c.body.semTroca === true : !("semTroca" in c.body)), `U2 marcada=${marcar}: corpo ${JSON.stringify(Object.assign({}, c && c.body, { senha: "***" }))}`); await ctx.close(); } }
+
+  // 13) respostas REAIS do agente (copiadas de financeiro_real_1.json e financeiro_real_2.json)
+  const R1 = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "financeiro_real_1.json"), "utf8")), R2 = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "financeiro_real_2.json"), "utf8"));
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  { const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(clone(R1)) }) }); await p.waitForSelector("#finKpis");
+    const n = await p.$$eval(".finK b", (l) => l.map((x) => x.textContent)); T.ok(JSON.stringify(n) === JSON.stringify(["5", "0", "0", "1"]), "RA1 números reais: " + n);
+    T.ok(/Envios parados por uma pessoa/.test(await txt(p, "#finSelo")) && /Voltar a enviar/.test(await txt(p, "#finTrava")), "RA2 trava_parar=true: parado por uma pessoa");
+    const pr = N(await txt(p, "#finPrecisa")); T.ok((await p.$$("#finPrecisa .finIt")).length === 7 && /Sem contato da loja para enviar o boleto/.test(pr) && /Mensagem de número desconhecido/.test(pr) && !/Cnpj/.test(pr) && /NF 2002 · parcela 2/.test(pr), "RA3 7 itens, motivos com rótulo humano e NF/parcela");
+    T.ok(/nenhuma fonte \(financeiro, CRM, solicitações\) tem telefone da loja/.test(pr) && /Mensagem de número que o agente não conhece\./.test(pr), "RA4 detalhe de cada pessoa aparece");
+    const tab = N(await txt(p, "#finTab")); T.ok(/Não entregue/.test(tab) && /Devolvido para uma pessoa/.test(tab) && /Parado: aguardando o arquivo do boleto/.test(tab) && /Boleto recebido do sistema/.test(tab) && /NF 1001 · parcela 1/.test(tab) && /30\/03\/2027/.test(tab) && /R\$ 1\.044,54/.test(tab) && /30\/12\/2026 09:00/.test(tab) && /Sem contato da loja para enviar o boleto: nenhuma fonte/.test(tab), "RA5 tabela com rótulos de ev, bloqueio objeto, parcela número, estado nao_entregue");
+    T.ok(!/\[object Object\]|undefined|null|_/.test(tab.replace(/CNPJ/g, "")), "RA6 nada de [object Object], undefined, null ou _ na tabela");
+    T.ok(/Liberar de novo/.test(await txt(p, "#finAprov")) && !(await p.$eval("#finAprov button:text('Liberar de novo')", (e) => e.disabled)), "RA7 quem pediu para parar (nível de cima) com botão habilitado");
+    T.ok(/escrita recusada/.test(await p.$eval("#finFalhas", (e) => e.textContent)), "RA8 falhas recentes");
+    T.ok(p._erros === undefined, "RA9 sem erro de JavaScript: " + JSON.stringify(p._erros)); await ctx.close(); }
+  { const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(clone(R2)) }) }); await p.waitForSelector("#finKpis");
+    const n = await p.$$eval(".finK b", (l) => l.map((x) => x.textContent)); T.ok(JSON.stringify(n) === JSON.stringify(["2", "0", "0", "0"]), "RB1 números reais da conversa: " + n);
+    T.ok(/Envios ligados/.test(await txt(p, "#finSelo")), "RB2 selo ligado (trava_parar=false, mudo=false)");
+    const pr = N(await txt(p, "#finPrecisa")); T.ok(/A loja contestou o boleto/.test(pr) && /E-mail novo esperando aprovação/.test(pr) && /Número em espera: a loja respondeu fora do roteiro/.test(pr) && /A loja escreveu algo que precisa de uma pessoa/.test(pr) && /“esse boleto eu ja paguei semana passada, pode conferir\?”/.test(pr), "RB3 motivos humanos; fala da loja entre aspas");
+    T.ok(/Loja contestou/.test(N(await txt(p, "#finTab"))), "RB4 estado contestada");
+    await p.click("#finAprov .finIt >> nth=0 >> text=Aprovar"); await p.waitForTimeout(250); T.ok(posts(mock).slice(-1)[0].u.endsWith("/aprovar_email") && posts(mock).slice(-1)[0].body.id === "b8fc02ec11ae", "RB5 aprovar_email com o id real");
+    await p.click("#finAprov .finIt >> nth=1 >> text=Retomar"); await p.waitForTimeout(250); T.ok(JSON.stringify(posts(mock).slice(-1)[0].body) === JSON.stringify({ ref: "PdynsQLhKV2UxkAT5OLfDK" }), "RB6 retomar_numero com o ref real");
+    await p.click("#finPrecisa .finIt >> nth=0 >> text=Ver conversa"); await p.waitForSelector(".finDet .finConv"); await p.waitForSelector(".finDet .finResp");
+    const det = N(await txt(p, ".finDet")); T.ok(/Este número recebe os boletos/.test(det) && /Sim, recebe/.test(det) && /esse boleto eu ja paguei/.test(det) && /Número confirmado/.test(det) && /anexo: 9001-1_0001234567\.pdf/.test(det) && /mensagem padrão/.test(det) && /toque em botão/.test(det), "RB7 Ver conversa leva à loja aberta com conversa e caixa de resposta");
+    T.ok(/Boleto recebido|Loja contestou/.test(det) && /motivo: a loja contestou o boleto/.test(det), "RB8 boleto contestado com motivo humano");
+    T.ok(await p.$eval(".finResp textarea", (e) => e.disabled) && /A loja não escreveu nas últimas 24 horas/.test(await txt(p, ".finResp")), "RB9 sem pode_responder_ate: caixa desabilitada com a explicação");
+    T.ok(await p.$eval(".finRespBt", (e) => e.disabled), "RB10 botão de responder desabilitado fora da janela"); await ctx.close(); }
+  // 14) caixa de resposta
+  const pronto = (mod) => { const d = clone(R2); mod(d.lojas[0].contatos[0], d); return d; };
+  const fut = () => new Date(Date.now() + 3 * 3600e3).toISOString();
+  { const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(pronto((c) => { c.pode_responder_ate = fut(); })) }) }); await p.waitForSelector("#finKpis"); await p.click("#finPrecisa .finIt >> nth=0 >> text=Ver conversa"); await p.waitForSelector(".finResp");
+    T.ok(!(await p.$eval(".finResp textarea", (e) => e.disabled)) && /Dá para responder até \d\d\/\d\d\/\d{4} \d\d:\d\d \(regra do WhatsApp: 24 horas depois da última mensagem da loja\)/.test(await txt(p, ".finResp")), "RP1 dentro da janela: habilitada e mostra o prazo");
+    await p.fill(".finResp textarea", "a"); await p.click(".finRespBt"); T.ok(/pelo menos 2 letras/.test(await txt(p, ".finResp .erro")) && posts(mock).length === 0, "RP2 texto curto demais: avisa e não envia");
+    await p.fill(".finResp textarea", "Oi, vamos conferir"); T.ok(/18\/1000 letras/.test(await txt(p, ".finCont")), "RP3 contador de letras: " + await txt(p, ".finCont"));
+    await p.click(".finRespBt"); await p.waitForTimeout(400); const u = posts(mock).slice(-1)[0]; T.ok(u && u.u === "/financeiro/acao/responder_loja" && JSON.stringify(u.body) === JSON.stringify({ cnpj: "00000000000100", ref: "oQ43z6KHzn5VNtmcAPclGb", texto: "Oi, vamos conferir" }), "RP4 responder_loja {cnpj, ref, texto}: " + JSON.stringify(u && u.body));
+    T.ok(/Resposta enviada/.test(await p.$eval("#toast", (e) => e.textContent)) && (await p.$eval(".finResp textarea", (e) => e.value)) === "", "RP5 sucesso: avisa e limpa a caixa"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { get: () => ({ json: ok(pronto((c) => { c.pode_responder_ate = new Date(Date.now() - 3600e3).toISOString(); })) }) }); await p.waitForSelector("#finKpis"); await p.click("#finPrecisa .finIt >> nth=0 >> text=Ver conversa"); await p.waitForSelector(".finResp");
+    T.ok(await p.$eval(".finResp textarea", (e) => e.disabled) && /O WhatsApp só deixa responder texto livre nesse prazo/.test(await txt(p, ".finResp")), "RP6 janela vencida: caixa desabilitada com a explicação"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { get: () => ({ json: ok(pronto((c) => { c.pode_responder_ate = fut(); c.estado = "optout"; })) }) }); await p.waitForSelector("#finKpis"); await p.click("#finPrecisa .finIt >> nth=0 >> text=Ver conversa"); await p.waitForSelector(".finResp");
+    T.ok(await p.$eval(".finResp textarea", (e) => e.disabled) && /Este número pediu para parar\./.test(await txt(p, ".finResp")), "RP7 optout: desabilitada mesmo com janela aberta"); await ctx.close(); }
+  for (const [motivo, frase] of [["fora_da_janela_24h", "A loja não escreveu nas últimas 24 horas"], ["optout", "Este número pediu para parar."], ["ref_desconhecido", "não conhece mais este número"], ["falha_envio", "não aceitou o envio agora"]]) {
+    const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(pronto((c) => { c.pode_responder_ate = fut(); })) }), post: () => ({ status: 422, json: { ok: false, motivo, mensagem: "mensagem crua do servidor" } }) }); await p.waitForSelector("#finKpis"); const g0 = gets(mock);
+    await p.click("#finPrecisa .finIt >> nth=0 >> text=Ver conversa"); await p.waitForSelector(".finResp"); await p.fill(".finResp textarea", "Texto que não pode sumir"); await p.click(".finRespBt"); await p.waitForTimeout(400);
+    T.ok(new RegExp(frase).test(await txt(p, ".finResp .erro")) && new RegExp(frase).test(await p.$eval("#toast", (e) => e.textContent)), "RP8 recusa " + motivo + ": frase humana");
+    T.ok((await p.$eval(".finResp textarea", (e) => e.value)) === "Texto que não pode sumir" && !/enviada/i.test(await p.$eval("#toast", (e) => e.textContent)) && gets(mock) === g0, "RP9 recusa: o texto fica na caixa, sem 'enviada' e sem recarregar"); await ctx.close(); }
+  { const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(pronto((c, d) => { c.pode_responder_ate = fut(); d.lojas[0].conversa[5].texto = '<img src=x onerror="window.__xss=1">oi'; d.lojas[0].conversa.push({ em: "2026-12-30T13:00:00.000Z", direcao: "saida", canal: "whatsapp", tipo: "pessoa", texto: "Resposta escrita por gente", status: "enviado", destino_final: "****4321" }); })) }) }); await p.waitForSelector("#finKpis"); await p.click("#finPrecisa .finIt >> nth=0 >> text=Ver conversa"); await p.waitForSelector(".finResp");
+    T.ok((await p.$$eval("#conteudo img", (l) => l.length)) === 0 && !(await p.evaluate(() => window.__xss)) && /<img src=x onerror=/.test(await txt(p, ".finConv")), "RP10 texto malicioso na conversa vira texto");
+    T.ok(/Resposta do financeiro/.test(await txt(p, ".finConv")) && (await p.$$eval(".finMs.pessoa", (l) => l.length)) === 1, "RP11 mensagem tipo 'pessoa' marcada como Resposta do financeiro");
+    await p.fill(".finResp textarea", '<img src=x onerror="window.__xss=2">'); await p.click(".finRespBt"); await p.waitForTimeout(300); T.ok(posts(mock).slice(-1)[0].body.texto === '<img src=x onerror="window.__xss=2">' && !(await p.evaluate(() => window.__xss)), "RP12 o que a pessoa digita vai como texto puro"); await ctx.close(); }
   await b.close(); T.fim();
 })().catch((e) => { console.log("ERRO NO TESTE:", e.stack); process.exit(2); });
