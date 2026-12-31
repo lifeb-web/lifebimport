@@ -3162,6 +3162,7 @@ function finCompleto(raiz,d){
   raiz.appendChild(finParte('Lojas e boletos',function(){return finLojasCartao(d);}));
   var fh=finLista(d.falhas_recentes);if(fh.length)raiz.appendChild(finParte('falhas',function(){var dt=el('details','card finFalhas');dt.id='finFalhas';dt.appendChild(el('summary',null,'Falhas recentes do agente ('+fh.length+')'));fh.slice(0,20).forEach(function(f){var o=(f&&typeof f==='object')?f:{mensagem:f};var li=el('div','finFalha');li.appendChild(el('b',null,finRotulo(o.componente)||'Agente'));li.appendChild(el('span',null,' '+finTxt(o.mensagem)));var qd=finDataHora(o.em||o.quando||o.ts||o.criado_em);if(qd)li.appendChild(el('small',null,' · '+qd));dt.appendChild(li);});return dt;}));
 }
+function finTelDoRef(l,d,r){var c=finObjs(l&&l.contatos).concat(finObjs(finObj(d.aprovacoes_pendentes).numeros_suspensos)).filter(function(x){return x&&x.ref===r;})[0];return c&&c.telefone?finTxt(c.telefone):'';}
 function finRefsSuspensos(l,d){var r=[];if(!l)return r;finObjs(l.contatos).forEach(function(c){if(c.estado==='suspenso'&&c.ref&&r.indexOf(c.ref)<0)r.push(c.ref);});finObjs(finObj(d.aprovacoes_pendentes).numeros_suspensos).forEach(function(x){if(x.ref&&r.indexOf(x.ref)<0&&finAcharPorRef(x.ref)===l)r.push(x.ref);});return r;}
 function finPendencias(d){   // um bloco por loja; itens iguais (mesmo motivo e mesma fala) viram uma linha só. O número do topo é o total de linhas daqui.
   var ordem=[],mapa={},ap=finObj(d.aprovacoes_pendentes),usadosEmail={},usadosRef={};
@@ -3188,7 +3189,8 @@ function finPrecisa(d,pend){
       var resolver=ids.map(function(x){return {nome:'resolver_pessoa',corpo:{id:finTxt(x)}};});
       function btn(rot,cls,passos,okm,desab){var bt=finBtn(rot,cls,null);if(desab||semId){bt.disabled=true;bt.title=FIN_SEM_REF;}else bt.onclick=function(){finSeq({passos:passos,bt:bt,er:er,ok:okm});};return bt;}
       if(it.motivo==='numero_aguardando_pessoa'){t.appendChild(el('small','finAjuda','Enquanto estiver pausado, este número não recebe boleto.'));
-        if(it.refs&&it.refs.length)ac.appendChild(btn('Retomar envios a este número','',it.refs.map(function(r){return {nome:'retomar_numero',corpo:{ref:finTxt(r)}};}).concat(resolver),'Número retomado e tirado da lista.'));
+        /* um botão POR número, com o número (mascarado) escrito: a pessoa só retoma o que está vendo */
+        (it.refs||[]).forEach(function(r){var tel=finTelDoRef(bl.l,d,r);ac.appendChild(btn('Retomar envios a '+(tel||'este número'),'',[{nome:'retomar_numero',corpo:{ref:finTxt(r)}}].concat(it.refs.length===1?resolver:[]),it.refs.length===1?'Número retomado e tirado da lista.':'Número retomado.'));});
         ac.appendChild(btn('Manter pausado e tirar da lista','ghost',resolver,'Tirado da lista. O número continua pausado.'));}
       else if(it.motivo==='email_para_aprovar'&&it.email){ac.appendChild(btn('Recusar e-mail','ghost',[{nome:'recusar_email',corpo:{id:finTxt(it.email.id)}}].concat(resolver),'E-mail recusado.'));ac.appendChild(btn('Aprovar e-mail','',[{nome:'aprovar_email',corpo:{id:finTxt(it.email.id)}}].concat(resolver),'E-mail aprovado.'));}
       else ac.appendChild(btn('Resolvido','',resolver,'Marcado como resolvido.'));
