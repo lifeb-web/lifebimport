@@ -1,5 +1,5 @@
 // MATRIZ VISUAL DA CENTRAL (Robert #3917, 23/11; CEN-37, CEN-38, CEN-56, CEN-07): cenários x larguras x temas no Chromium headless, com a auditoria automática da Hoje (tests/_auditoria_visual.cjs) em cada combinação.
-// Cenários: login, as 14 abas, lista do Atendimento, conversa, FICHA aberta (janela e entrada, formulário, repasse, entrega, instruções), modal de instrução, modal de cancelar toques, filtro "Sem próximo toque", erro 500, sem rede, sessão expirada.
+// Cenários: login, as 15 abas, lista do Atendimento, conversa, FICHA aberta (janela e entrada, formulário, repasse, entrega, instruções), modal de instrução, modal de cancelar toques, filtro "Sem próximo toque", erro 500, sem rede, sessão expirada.
 // Rodar (UMA vez, sob /tmp/chromium.lock, nice 19, TZ=UTC): CENTRAL_URL=http://127.0.0.1:8812/central/ node central/tests/central_matriz_visual.cjs <playwright-core> <chromium>
 // Variáveis: MATRIZ_LARGURAS=390,1440  MATRIZ_CENARIOS=ficha_normal,login  MATRIZ_PRINTS=/tmp/central_fim_prints  MATRIZ_MD=/tmp/central_fim/MATRIZ-VISUAL-CENTRAL-23nov.md
 // Regra de falha: rolagem lateral, controle fora da tela, sobreposição, contraste AA, texto cortado sem reticências, placeholder cortado, texto esmagado, foco invisível, erro de JavaScript. Alvo de toque < 44 px (até 768) é contado à parte (coluna "alvos") porque os controles densos da lista são decisão de desenho (reportado, não reprovado).
@@ -9,7 +9,7 @@ const PR = process.env.MATRIZ_PRINTS || "/tmp/central_fim_prints"; fs.mkdirSync(
 const MD = process.env.MATRIZ_MD || "/tmp/central_fim/MATRIZ-VISUAL-CENTRAL-23nov.md";
 const LARGURAS = (process.env.MATRIZ_LARGURAS || "320,360,390,430,768,1024,1280,1440,1920").split(",").map(Number);
 const TEMAS = ["light", "dark"];
-const ABAS = ["inicio", "visao", "estado", "leitura", "filas", "cal", "atend", "agentes", "hist", "instagram", "eco", "playbook", "usuarios", "conta"];
+const ABAS = ["inicio", "visao", "estado", "leitura", "filas", "cal", "atend", "agentes", "hist", "instagram", "eco", "playbook", "financeiro", "usuarios", "conta"];
 const NOW = X.NOW, H = X.H, D = X.D;
 // fixture rico da ficha: instruções (aplicada, guardada, sem efeito), retornos pendentes, entrega, mensagens com os 4 estados de entrega
 const fichaRica = (f) => { const v = X.fichaDe(f); if (f === X.F.LONGO) { v.instrucoes = [{ ts: NOW - 5 * H, quem: "Robert", texto: "Oferecer o projeto de comodato com calma", resolvida: true, consumidaEm: NOW - 4 * H }, { ts: NOW - 3 * H, quem: "Bruno", texto: "Pergunte quantas lojas ele tem, mas sem pressa e sem falar de preço", agora: true, naoEntendida: true }, { ts: NOW - 1 * H, quem: "Luiz", texto: "Segue o roteiro normal" }];

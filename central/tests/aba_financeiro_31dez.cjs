@@ -1,0 +1,138 @@
+// Central 31/12: aba FINANCEIRO (estados, números, ações, segurança de texto, menu por papel, caixa "sem troca" em Usuários). Dados claramente fictícios.
+// Rodar (um por vez, nice 19): CENTRAL_URL=http://127.0.0.1:8831/central/ TZ=UTC node central/tests/aba_financeiro_31dez.cjs <playwright-core> <chromium>
+const { chromium } = require(process.argv[2]); const B = require("./_base.cjs"); const T = B.suite("aba_financeiro_31dez");
+const MAL = '<img src=x onerror="window.__xss=1">Loja Exemplo';
+function dados(extra = {}) {
+  const base = {
+    gerado_em: "2026-12-31T17:40:00Z",
+    aprovacoes_pendentes: {
+      contatos_indicados: [{ id: "ci1", cnpj: "00000000000491", telefone: "****1234", ref: "r-ci1", indicado_por: "a própria loja", criado_em: "2026-12-31T12:00:00Z" }],
+      emails: [{ id: "em1", cnpj: "00000000000572", telefone: "****5678", ref: "r-em1", email: "c***@exemplo.com.br", criado_em: "2026-12-31T12:30:00Z" }],
+      numeros_suspensos: [{ telefone: "****7777", ref: "r-susp", desde: "2026-12-30T10:00:00Z" }],
+    },
+    numeros_que_pediram_parar: [{ telefone: "****9999", ref: "r-parar", desde: "2026-12-30T15:00:00Z" }],
+    avisos_pendentes: 0, avisos: { mudo: false },
+    lojas: [
+      { cnpj: "00000000000191", nome: MAL, estado_geral: "aguardando_pessoa", aguardando_pessoa: true,
+        contatos: [{ telefone: "****1111", ref: "r-c1", tem_email: true, estado: "ativo", origem: "cadastro", papel: "financeiro" }, { telefone: "****2222", tem_email: false, estado: "ativo", origem: "indicado", papel: "dono" }],
+        boletos: [{ tarefa_id: "t1", nf: "1001", parcela: "2/3", vencimento: "2027-01-05", valor: 1240, estado: "enviada", tentativas: 1, proxima_em: "2027-01-02T12:00:00Z", encerrada: false, ultimo_evento: { descricao: "boleto_enviado", em: "2026-12-31T13:03:00Z" } },
+                  { tarefa_id: "t2", nf: "1000", parcela: "1/3", vencimento: "2026-12-05", valor: 1240, estado: "cancelada_pela_loja", encerrada: true, ultimo_evento: "loja_cancelou" }],
+        conversa: [{ direcao: "entrada", texto: "Esse boleto eu já paguei <b>semana passada</b>", em: "2026-12-31T15:12:00Z" }, { direcao: "saida", texto: "Certo, vou conferir.", em: "2026-12-31T15:13:00Z", destino_final: "****1111" }],
+        pessoas: [{ id: "pessoa:1", cnpj: "00000000000191", motivo: "loja_respondeu_fora_do_roteiro", texto: MAL + " disse: já paguei", em: "2026-12-31T15:12:00Z" }] },
+      { cnpj: "00000000000272", nome: "Perfumaria Exemplo Dois", estado_geral: "aguardando_confirmacao", contatos: [{ telefone: "****3333", ref: "r-c3", tem_email: true, estado: "ativo", origem: "cadastro", papel: "financeiro" }],
+        boletos: [{ tarefa_id: "t3", nf: "1002", parcela: "1/1", vencimento: "2027-01-06", valor: 2980.5, estado: "enviada", tentativas: 2, ultimo_evento: { descricao: "boleto_enviado", em: "2026-12-31T10:03:00Z" } }], conversa: [], pessoas: [] },
+      { cnpj: "00000000000353", nome: "Farmácia Exemplo Três", estado_geral: "concluida", contatos: [], boletos: [{ tarefa_id: "t4", nf: "1003", parcela: "1/2", vencimento: "2027-01-07", valor: 860, estado: "confirmada", encerrada: true, ultimo_evento: "loja_confirmou" }], conversa: [], pessoas: [] },
+      { cnpj: "00000000000434", nome: "Drogaria Exemplo Quatro", estado_geral: "parada_por_dados", contatos: [], boletos: [{ tarefa_id: "t5", nf: "1004", parcela: "3/3", vencimento: "2027-01-08", valor: 3415.9, estado: "nova", bloqueio: "boleto_nao_chegou", motivo: "sem arquivo" }], conversa: [], pessoas: [] },
+    ],
+    aguardando_pessoa_sem_loja: [{ id: "pessoa:9", cnpj: "00000000009999", motivo: "cnpj_desconhecido", texto: "Oi, quem é?", em: "2026-12-31T16:00:00Z" }],
+    falhas_recentes: [{ componente: "envio", mensagem: "Falha de exemplo" }],
+  };
+  return Object.assign(base, extra);
+}
+const ok = (d, acoes = []) => ({ ok: true, ligado: true, acoes, dados: d });
+const txt = (p, sel) => p.$eval(sel, (e) => e.textContent);
+const N = (s) => String(s).replace(/\u00a0/g, " ");
+async function abrir(b, opts = {}, hash = "#financeiro", w = 1440) {
+  const ctx = await b.newContext({ viewport: { width: w, height: 900 } });
+  const estado = { get: opts.get || (() => ({ json: ok(dados()) })), post: opts.post || (() => ({ json: { ok: true } })) };
+  const mock = B.criarMock({ papel: opts.papel, over: async (u, url, req, body) => {
+    if (opts.papeis && u === "/papeis") return { json: opts.papeis };
+    if (u === "/financeiro" && req.method() === "GET") return estado.get(); if (u.startsWith("/financeiro/acao/")) return estado.post(u, body); return null; } });
+  const p = await B.novaPagina(ctx, mock); await B.entrar(p, hash); await p.waitForTimeout(400); return { p, mock, ctx };
+}
+const gets = (m) => m.log.filter((x) => x.m === "GET" && x.u === "/financeiro").length;
+const posts = (m) => m.log.filter((x) => x.m === "POST" && x.u.startsWith("/financeiro/acao/"));
+(async () => {
+  const b = await chromium.launch({ executablePath: process.argv[3] });
+  // 1) não ligado
+  { const { p, ctx } = await abrir(b, { get: () => ({ json: { ok: true, ligado: false, mensagem: "O agente ainda não está ligado (exemplo)." } }) });
+    T.ok(!!(await p.$("#finOff")), "N1 cartão 'ainda não ligado'"); T.ok(/ainda não está ligado \(exemplo\)/.test(await txt(p, "#finMsgSrv")), "N2 mostra a mensagem do servidor");
+    T.ok(!(await p.$("#finKpis")) && !(await p.$(".finK")), "N3 sem números zerados fingindo dado"); T.ok(!(await p.$("#finSelo")) && !(await p.$("#finTrava")), "N4 sem selo nem botão de parar"); await ctx.close(); }
+  // 2) ligado com dados
+  { const { p, mock, ctx } = await abrir(b); await p.waitForSelector("#finKpis");
+    const n = await p.$$eval(".finK b", (l) => l.map((x) => x.textContent)); T.ok(JSON.stringify(n) === JSON.stringify(["2", "2", "1", "1"]), "D1 números esperando/enviados/confirmados/parados: " + n);
+    T.ok(/Envios ligados/.test(await txt(p, "#finSelo")) && /Parar todos os envios/.test(await txt(p, "#finTrava")), "D2 selo ligado e botão Parar");
+    T.ok(/Precisa de você/.test(await txt(p, "#finPrecisa")) && (await p.$$("#finPrecisa .finIt")).length === 2, "D3 duas pessoas esperando (uma de loja, outra sem loja)");
+    const tab = N(await txt(p, "#finTab")); T.ok(/05\/01\/2027/.test(tab) && /R\$ 1\.240,00/.test(tab) && /R\$ 2\.980,50/.test(tab) && /NF 1001 · 2\/3/.test(tab), "D4 vencimento dd/mm/aaaa, valor em R$, NF e parcela");
+    T.ok(/Enviado, esperando a loja/.test(tab) && /Confirmado pela loja/.test(tab) && /Parado: boleto nao chegou|Parado: boleto não chegou/i.test(tab) && /Cancelada pela loja/.test(tab), "D5 selos de situação (conhecidos e desconhecido com _ trocado)");
+    const chips = await p.$$eval(".finChips .chip", (l) => l.map((x) => x.textContent)); T.ok(chips[0] === "Todas 4" && chips.some((c) => /Paradas 1/.test(c)) && chips.some((c) => /Concluídas 1/.test(c)), "D6 filtros com contagem: " + chips);
+    await p.click(".finChips .chip[data-f='concluida']"); T.ok((await p.$$("#finTab tr[data-loja]")).length === 1, "D7 filtro por situação");
+    await p.click(".finChips .chip[data-f='todas']"); await p.fill("#finBusca", "000000000002"); T.ok((await p.$$("#finTab tr[data-loja]")).length === 1 && /Perfumaria/.test(await txt(p, "#finTab")), "D8 busca por CNPJ");
+    await p.fill("#finBusca", "farmacia"); T.ok((await p.$$("#finTab tr[data-loja]")).length === 1, "D9 busca por nome sem acento"); await p.fill("#finBusca", "");
+    await p.click("#finPrecisa .finIt >> nth=0 >> text=Ver conversa"); await p.waitForSelector(".finDet .finConv"); const det = await txt(p, ".finDet");
+    T.ok(/Esse boleto eu já paguei <b>semana passada<\/b>/.test(det) && /Certo, vou conferir\./.test(det) && /\*\*\*\*1111/.test(det) && /\*\*\*\*2222/.test(det), "D10 Ver conversa abre a loja com conversa e contatos mascarados");
+    T.ok((await p.$$eval(".finMs.loja", (l) => l.length)) === 1 && (await p.$$eval(".finMs.agente", (l) => l.length)) === 1, "D12 direção loja/agente");
+    T.ok(p._erros === undefined, "D13 sem erro de JavaScript: " + JSON.stringify(p._erros)); await ctx.close(); }
+  // 3) envios parados
+  { const { p, ctx } = await abrir(b, { get: () => ({ json: ok(dados({ avisos: { mudo: true } })) }) }); await p.waitForSelector("#finSelo");
+    T.ok(/Envios PARADOS/.test(await txt(p, "#finSelo")) && /Voltar a enviar/.test(await txt(p, "#finTrava")) && !!(await p.$("#finParado")), "P1 selo vermelho, frase e botão Voltar a enviar"); await ctx.close(); }
+  // 4) erro e tentar de novo
+  { let falha = true; const { p, ctx } = await abrir(b, { get: () => (falha ? { status: 502, json: { ok: false, ligado: true, mensagem: "Agente fora do ar (exemplo)." } } : { json: ok(dados()) }) }); await p.waitForSelector("#finErro");
+    T.ok(/Agente fora do ar \(exemplo\)/.test(await txt(p, "#finErro")) && !!(await p.$("#finRetry")), "E1 mensagem do servidor e botão Tentar de novo"); falha = false; await p.click("#finRetry"); await p.waitForSelector("#finKpis"); T.ok(true, "E2 tentar de novo carrega"); await ctx.close(); }
+  // 5) carregando
+  { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const mock = B.criarMock({ over: async (u, url, req) => (u === "/financeiro" ? { delay: 1500, json: ok(dados()) } : null) }); const p = await B.novaPagina(ctx, mock); await B.entrar(p, "#financeiro");
+    T.ok(!!(await p.$(".fin[aria-busy='true']")) && /Carregando o Financeiro/.test(await txt(p, ".fin")), "C1 estado carregando"); await p.waitForSelector("#finKpis", { timeout: 6000 }); await ctx.close(); }
+  // 6) cada botão chama a rota certa com o corpo certo
+  { const { p, mock, ctx } = await abrir(b); await p.waitForSelector("#finKpis"); const ult = () => posts(mock).slice(-1)[0];
+    await p.click("#finPrecisa .finIt >> nth=0 >> text=Resolvido"); await p.waitForTimeout(300); T.ok(ult() && ult().u === "/financeiro/acao/resolver_pessoa" && JSON.stringify(ult().body) === JSON.stringify({ id: "pessoa:1" }), "B1 resolver_pessoa {id}");
+    const aprov = (txt_, i) => p.click(`#finAprov .finIt >> nth=${i} >> text=${txt_}`);
+    await aprov("Aprovar", 0); await p.waitForTimeout(250); T.ok(ult().u.endsWith("/aprovar_contato") && ult().body.id === "ci1", "B2 aprovar_contato {id}");
+    await aprov("Recusar", 0); await p.waitForTimeout(250); T.ok(ult().u.endsWith("/recusar_contato") && ult().body.id === "ci1", "B3 recusar_contato {id}");
+    await aprov("Aprovar", 1); await p.waitForTimeout(250); T.ok(ult().u.endsWith("/aprovar_email") && ult().body.id === "em1", "B4 aprovar_email {id}");
+    await aprov("Recusar", 1); await p.waitForTimeout(250); T.ok(ult().u.endsWith("/recusar_email") && ult().body.id === "em1", "B5 recusar_email {id}");
+    await aprov("Retomar", 2); await p.waitForTimeout(250); T.ok(ult().u.endsWith("/retomar_numero") && JSON.stringify(ult().body) === JSON.stringify({ ref: "r-susp" }), "B6 retomar_numero {ref} (só ref, sem telefone)");
+    const antes = posts(mock).length; await aprov("Liberar de novo", 3); await p.waitForSelector(".finMotivo input"); T.ok(/precisa confirmar de novo/.test(await txt(p, ".finMotivo")), "B7 texto de ajuda do Liberar de novo");
+    await p.fill(".finMotivo input", "curto"); await p.click(".finMotivo >> text=Enviar"); T.ok(posts(mock).length === antes && /pelo menos 10 letras/.test(await txt(p, ".finMotivo .erro")), "B8 motivo com menos de 10 letras: avisa e não envia");
+    await p.fill(".finMotivo input", "a loja confirmou por telefone"); await p.click(".finMotivo >> text=Enviar"); await p.waitForTimeout(300); T.ok(ult().u.endsWith("/liberar_parar") && JSON.stringify(ult().body) === JSON.stringify({ ref: "r-parar", motivo: "a loja confirmou por telefone" }), "B9 liberar_parar {ref, motivo} sem telefone: " + JSON.stringify(ult().body));
+    // trava: pede confirmação antes
+    const n0 = posts(mock).length; await p.click("#finTrava"); T.ok(posts(mock).length === n0 && !!(await p.$("#finConf")), "B10 parar pede confirmação e ainda não envia"); await p.click("#finTravaNao"); T.ok(!(await p.$("#finConf")), "B11 cancelar fecha");
+    await p.click("#finTrava"); await p.click("#finTravaOk"); await p.waitForTimeout(300); T.ok(ult().u.endsWith("/trava_parar") && ult().body.ligar === true && typeof ult().body.ligar === "boolean", "B12 trava_parar {ligar:true}");
+    // reabrir: abre a loja 1
+    await p.click("#finTab tr[data-loja='00000000000191'] >> text=Abrir"); await p.waitForSelector(".finDet");
+    const btnsReabrirC = await p.$$eval(".finDet button", (l) => l.filter((x) => x.textContent === "Reabrir contato").map((x) => x.disabled)); T.ok(JSON.stringify(btnsReabrirC) === JSON.stringify([false, true]), "B14 contato sem ref: botão desabilitado: " + btnsReabrirC);
+    T.ok(/Indisponível nesta versão/.test(await txt(p, ".finDet")), "B15 dica 'indisponível nesta versão' visível");
+    await p.click(".finDet button:text('Reabrir contato') >> nth=0"); await p.fill(".finMotivo input", "reabrir porque o telefone voltou"); await p.click(".finMotivo >> text=Enviar"); await p.waitForTimeout(300);
+    T.ok(ult().u.endsWith("/reabrir_contato") && ult().body.cnpj === "00000000000191" && ult().body.ref === "r-c1" && ult().body.motivo === "reabrir porque o telefone voltou" && !("telefone" in ult().body), "B16 reabrir_contato {cnpj, ref, motivo}: " + JSON.stringify(ult().body));
+    await p.click(".finDet button:text('Reabrir boleto')"); await p.fill(".finMotivo input", "boleto novo gerado no sistema"); await p.click(".finMotivo >> text=Enviar"); await p.waitForTimeout(300);
+    T.ok(ult().u.endsWith("/reabrir_tarefa") && JSON.stringify(ult().body) === JSON.stringify({ tarefa_id: "t2", motivo: "boleto novo gerado no sistema" }), "B17 reabrir_tarefa {tarefa_id, motivo} (só boleto encerrado tem o botão)");
+    T.ok((await p.$$eval(".finDet button", (l) => l.filter((x) => x.textContent === "Reabrir boleto").length)) === 1, "B18 boleto em andamento não tem Reabrir");
+    // depois de sucesso recarrega
+    T.ok(gets(mock) >= 8, "B19 recarrega os dados depois de cada ação com sucesso (GETs: " + gets(mock) + ")");
+    const nv = posts(mock).length; await p.click("#finTrava"); await p.click("#finTravaOk"); await p.waitForTimeout(300); T.ok(posts(mock).length === nv + 1, "B20 nova confirmação funciona"); await ctx.close(); }
+  // 7) trava desligar
+  { const { p, mock, ctx } = await abrir(b, { get: () => ({ json: ok(dados({ avisos: { mudo: true } })) }) }); await p.waitForSelector("#finTrava"); await p.click("#finTrava"); await p.click("#finTravaOk"); await p.waitForTimeout(300); T.ok(posts(mock).slice(-1)[0].body.ligar === false, "B21 Voltar a enviar manda {ligar:false}"); await ctx.close(); }
+  // 8) recusa do servidor: mostra a mensagem e não mostra sucesso
+  for (const [st, js] of [[422, { ok: false, mensagem: "Recusado pelo agente (exemplo)." }], [200, { ok: false, mensagem: "Não era para fazer (exemplo)." }], [200, {}]]) {
+    const { p, mock, ctx } = await abrir(b, { post: () => ({ status: st, json: js }) }); await p.waitForSelector("#finKpis"); const g0 = gets(mock);
+    await p.click("#finPrecisa .finIt >> nth=0 >> text=Resolvido"); await p.waitForTimeout(400);
+    const to = await p.$eval("#toast", (e) => e.textContent); const er = await txt(p, "#finPrecisa .finIt >> nth=0 >> .erro"); const esperado = js.mensagem || "O agente não confirmou";
+    T.ok(to.indexOf(esperado.slice(0, 12)) >= 0 && er.indexOf(esperado.slice(0, 12)) >= 0, `R1 recusa ${st}/${JSON.stringify(js)}: mostra a mensagem (toast e na linha): ${to} | ${er}`);
+    T.ok(!/resolvido\./i.test(to) && gets(mock) === g0, "R2 não mostra 'feito' e não recarrega como se tivesse dado certo");
+    T.ok(!(await p.$eval("#finPrecisa .finIt >> nth=0 >> button:text('Resolvido')", (e) => e.disabled)), "R3 botão volta a ficar disponível"); await ctx.close(); }
+  // 9) sem ref
+  { const d = dados(); delete d.aprovacoes_pendentes.numeros_suspensos[0].ref; delete d.numeros_que_pediram_parar[0].ref; const { p, ctx } = await abrir(b, { get: () => ({ json: ok(d) }) }); await p.waitForSelector("#finAprov");
+    const bt = await p.$$eval("#finAprov button", (l) => l.filter((x) => /Retomar|Liberar de novo/.test(x.textContent)).map((x) => [x.disabled, x.title])); T.ok(bt.length === 2 && bt.every((x) => x[0] && /Indisponível nesta versão/.test(x[1])), "S1 sem ref: Retomar e Liberar de novo desabilitados com dica: " + JSON.stringify(bt));
+    T.ok((await txt(p, "#finAprov")).split("Indisponível nesta versão").length === 3, "S2 dica também visível no texto (celular)"); await ctx.close(); }
+  // 10) texto malicioso
+  { const { p, ctx } = await abrir(b); await p.waitForSelector("#finKpis"); const tudo = async () => ({ img: await p.$$eval("#conteudo img", (l) => l.length), x: await p.evaluate(() => window.__xss), t: await p.$eval("#conteudo", (e) => e.textContent) });
+    let r = await tudo(); T.ok(r.img === 0 && !r.x && r.t.indexOf('<img src=x onerror="window.__xss=1">Loja Exemplo') >= 0, "X1 nome e fala de loja aparecem como texto, sem virar elemento"); await p.click("#finTab tr[data-loja='00000000000191'] >> text=Abrir"); await p.waitForTimeout(200); r = await tudo();
+    T.ok(r.img === 0 && !r.x && (await p.$$eval(".finConv b", (l) => l.length)) === 0, "X2 conversa aberta: <b> da mensagem não vira elemento"); await ctx.close(); }
+  { const s = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8"); const blk = s.slice(s.indexOf("/*FINANCEIRO-INI*/"), s.indexOf("/*FINANCEIRO-FIM*/")); T.ok(blk.length > 1000 && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage|sessionStorage|document\.write/.test(blk), "X3 bloco do Financeiro sem innerHTML nem armazenamento no aparelho"); }
+  // 11) menu por papel
+  { const abas = [{ id: "inicio", nome: "Início e atalhos" }, { id: "financeiro", nome: "Financeiro" }, { id: "conta", nome: "Minha conta" }, { id: "estado", nome: "Bia" }];
+    const papeis = { ok: true, v: 1, abas, areas: [], meuPapelNome: "Financeiro", minhasAbas: ["inicio", "financeiro", "conta"], papeis: [{ id: "financeiro", nome: "Financeiro", abas: ["inicio", "financeiro", "conta"], areas: [], embutido: false }] };
+    const { p, mock, ctx } = await abrir(b, { papel: "financeiro", papeis }, "#inicio"); await p.click("#nav a[data-aba='financeiro']"); await p.waitForSelector("#finKpis"); await p.waitForTimeout(600);
+    const nav = await p.$$eval("#nav a[data-aba]", (l) => l.map((x) => x.getAttribute("data-aba"))); T.ok(JSON.stringify(nav) === JSON.stringify(["inicio", "financeiro", "conta"]), "M1 papel só com financeiro vê só 3 itens: " + nav);
+    const proibidas = mock.log.filter((x) => x.m === "GET" && ["/estado", "/historico", "/filas", "/calendario", "/agentes"].some((r) => x.u.startsWith(r))); T.ok(proibidas.length === 0, "M2 não pede dados de outras abas: " + proibidas.map((x) => x.u));
+    T.ok(!/Não consegui (atualizar|carregar)|erro 40|Seu perfil não pode/.test(await txt(p, "#conteudo")), "M3 nenhuma mensagem de erro de outra aba na tela"); T.ok(/Financeiro/.test(await txt(p, "#titulo")), "M4 título da aba"); await ctx.close(); }
+  { const { p, mock, ctx } = await abrir(b, { papel: "sdr" }, "#financeiro"); await p.waitForTimeout(500);
+    const nav = await p.$$eval("#nav a[data-aba]", (l) => l.map((x) => x.getAttribute("data-aba"))); T.ok(nav.indexOf("financeiro") < 0, "M5 sdr não vê a aba no menu"); T.ok(gets(mock) === 0 && !(await p.$(".fin")), "M6 sdr abrindo #financeiro não carrega nem desenha a aba"); await ctx.close(); }
+  for (const papel of ["robert", "admin"]) { const { p, ctx } = await abrir(b, { papel }, "#inicio"); const nav = await p.$$eval("#nav a[data-aba]", (l) => l.map((x) => x.getAttribute("data-aba"))); T.ok(nav.indexOf("financeiro") >= 0, "M7 " + papel + " vê a aba"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, {}, "#inicio"); const grupos = await p.$$eval("#nav .grp", (l) => l.map((x) => x.textContent)); T.ok(grupos.indexOf("Financeiro") >= 0, "M8 grupo Financeiro no menu"); await ctx.close(); }
+  // 12) Usuários: caixa "sem troca"
+  { for (const marcar of [true, false]) { const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const mock = B.criarMock({}); const p = await B.novaPagina(ctx, mock); await B.entrar(p, "#usuarios"); await p.waitForSelector("#uCriar");
+      T.ok(!(await p.$eval("#uSemTroca", (e) => e.checked)) && /Não exigir troca de senha no primeiro acesso/.test(await txt(p, ".usuSemTroca")), "U1 caixa existe e vem desmarcada");
+      await p.fill("#uUsuario", "teste." + (marcar ? "a" : "b") + "@exemplo.com"); await p.fill("#uNome", "Teste"); await p.selectOption("#uPapel", "admin"); await p.fill("#uSenha", "Senha12345abc"); if (marcar) await p.check("#uSemTroca"); await p.click("#uCriar"); await p.waitForTimeout(400);
+      const c = mock.log.filter((x) => x.m === "POST" && x.u === "/usuarios").slice(-1)[0]; T.ok(c && c.body.criar === true && (marcar ? c.body.semTroca === true : !("semTroca" in c.body)), `U2 marcada=${marcar}: corpo ${JSON.stringify(Object.assign({}, c && c.body, { senha: "***" }))}`); await ctx.close(); } }
+  await b.close(); T.fim();
+})().catch((e) => { console.log("ERRO NO TESTE:", e.stack); process.exit(2); });

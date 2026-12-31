@@ -18,6 +18,7 @@ Fonte da regra: servidor (`src/central_papeis.js`, `MATRIZ_BASE`) e página (`PA
 | Instagram | sim | sim | não | nunca |
 | Ecossistema | sim | sim | sim | se marcada |
 | Playbook comercial | sim | sim | sim | se marcada |
+| Financeiro | sim | sim | não | se marcada |
 | Usuários | sim | não | não | nunca |
 | Minha conta | sim | sim | sim | sempre |
 
@@ -33,6 +34,8 @@ Fonte da regra: servidor (`src/central_papeis.js`, `MATRIZ_BASE`) e página (`PA
 | Ver fila do Instagram | sim | sim | não | não |
 | Criar/editar post, pedir ajuste, rejeitar, reabrir | sim | sim | não | não |
 | Aprovar post (sessão de pessoa) | sim | não | não | não |
+| Financeiro: ver lojas e boletos | sim | sim | não | se a aba estiver marcada |
+| Financeiro: ações (resolver, aprovar, retomar, reabrir, parar envios) | sim | sim | não | se a aba estiver marcada |
 | Registrar resultado de publicação | só a chave técnica (agente local) | não | não | não |
 | Gravar métricas do Instagram | sim | não | não | não |
 
