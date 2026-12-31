@@ -662,6 +662,12 @@ body.papel-sdr .strip,body.papel-sdr .top .live{display:none}body.aba-inicio #bt
 .finDet2{color:var(--faint);font-size:11.5px}.finMs.pessoa{border-color:var(--purple)}.finMs.pessoa .finMsQuem{color:var(--purple-d)}
 .finResp{flex:1 1 100%;margin-top:6px}.finTabela td .btn{white-space:nowrap}.finTabela th:last-child,.finTabela td:last-child{min-width:92px}.finResp textarea{font:inherit;width:100%;padding:10px 12px;border:1.5px solid var(--line2);border-radius:10px;background:var(--card);min-height:76px;resize:vertical}.finResp textarea:disabled{background:var(--gray-bg);color:var(--muted)}.finRespDica{margin:0 0 6px;color:var(--muted)}.finRespLin{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:6px}.finCont{color:var(--faint);font-size:12px;font-weight:600}.finResp .erro{margin-top:6px}
 @media (max-width:620px){.finRespLin .btn{flex:1 1 100%}}
+
+
+.finLoja{padding:12px 0 2px;border-top:1px solid var(--line)}.finLojaHd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}.finLojaNome{flex:1 1 180px;min-width:0;font-size:15.5px;overflow-wrap:anywhere}
+.finLoja .finIt{padding:10px 0 10px 12px;border-top:1px dashed var(--line);margin-left:2px}.finLoja .finIt:first-of-type{border-top:0}
+.finIt .t small.finAjuda{color:var(--faint);font-style:italic}.finRespSaem{margin:-6px 0 0}.finParteErro{padding:14px 18px;color:var(--warn-t);background:var(--warn-bg)}
+.finTabela td.k b,.finIt .t b,.finCt .t b{overflow-wrap:anywhere;word-break:break-word}
 @media (max-width:1000px){.finCols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px){.finKpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:620px){.finTabela tr.finEsp td:first-child{box-shadow:none}.finTabela tr.finEsp{box-shadow:inset 4px 0 0 var(--mag);padding-left:18px}.finTop .btn{flex:1 1 140px}.finLojasHd input{flex:1 1 100%}.finAc{justify-content:flex-start;width:100%}.finAc .btn{flex:1 1 130px}.finK b{font-size:30px}.finBox{padding:16px}.finMs{max-width:94%}.finMotivo .usuBtns .btn{flex:1 1 120px}}
@@ -3037,13 +3043,15 @@ var FIN_GERAL={aguardando_pessoa:['Esperando você','bad','Esperando você',0],p
 var FIN_BOL={nova:['Novo, ainda não enviado','gray'],enviada:['Enviado, esperando a loja','warn'],confirmada:['Confirmado pela loja','ok'],nao_entregue:['Não entregue','bad'],contestada:['Loja contestou','bad']};
 function finTxt(x){return x==null?'':String(x);}
 function finLista(x){return Array.isArray(x)?x:[];}
+function finObjs(x){return finLista(x).filter(function(i){return i&&typeof i==='object';});}
+function finObj(x){return (x&&typeof x==='object'&&!Array.isArray(x))?x:{};}
 function finTem(x){return Array.isArray(x)?x.length>0:!!x;}
 function finRotulo(s){s=finTxt(s).replace(/_/g,' ').trim();if(!s)return '';s=s.charAt(0).toUpperCase()+s.slice(1);return s.replace(/\b(cnpj|cpf|pdf|nf|crm|dda|whatsapp)\b/gi,function(w){var k=w.toLowerCase();return k==='whatsapp'?'WhatsApp':k.toUpperCase();});}
 var FIN_MOTIVO={sem_contato:'Sem contato da loja para enviar o boleto',contestado:'A loja contestou o boleto',email_para_aprovar:'E-mail novo esperando aprovação',numero_aguardando_pessoa:'Número em espera: a loja respondeu fora do roteiro',resposta_para_pessoa:'A loja escreveu algo que precisa de uma pessoa',remetente_desconhecido:'Mensagem de número desconhecido'};
 var FIN_BLOQ={pdf_aguardando_anexo:'Aguardando o arquivo do boleto'};
 var FIN_EV={recebida:'Boleto recebido do sistema',devolvida:'Devolvido para uma pessoa',enviada:'Boleto enviado',confirmada:'Loja confirmou',contestada:'Loja contestou',contato_perguntado:'Perguntamos se o número é da loja'};
 var FIN_CONTATO={candidato:'Esperando a loja confirmar o número',confirmado:'Número confirmado',suspenso:'Número em espera',optout:'Pediu para parar',recusado:'Número recusado',invalido:'Número inválido'};
-var FIN_RECUSA={fora_da_janela_24h:'A loja não escreveu nas últimas 24 horas. O WhatsApp só deixa responder texto livre nesse prazo.',optout:'Este número pediu para parar.',ref_desconhecido:'O agente não conhece mais este número. Atualize a tela e tente de novo.',falha_envio:'O WhatsApp não aceitou o envio agora. Tente de novo em instantes.'};
+var FIN_RECUSA={fora_da_janela_24h:'A loja não escreveu nas últimas 24 horas. O WhatsApp só deixa responder texto livre nesse prazo.',optout:'Este número pediu para parar.',ref_desconhecido:'O agente não conhece mais este número. Atualize a tela e tente de novo.',falha_envio:'O WhatsApp não aceitou o envio agora. Tente de novo em instantes.',resposta_repetida:'Essa mesma resposta acabou de ser enviada a este número. Não mandei de novo.'};
 function finMotivoTxt(m){return FIN_MOTIVO[m]||finRotulo(m);}
 function finBloqTxt(x){var m=(x&&typeof x==='object')?x.motivo:x;return FIN_BLOQ[m]||finRotulo(m);}
 function finBaixa(s){return s?s.charAt(0).toLowerCase()+s.slice(1):s;}
@@ -3052,21 +3060,22 @@ function finData(s){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(finTxt(s));return m?m[
 function finDataHora(v){if(v==null||v==='')return '';if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))return finData(v);var ms=typeof v==='number'?(v<1e11?v*1000:v):Date.parse(v);if(isNaN(ms))return finTxt(v);var d=new Date(ms);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:TZ_BR})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:TZ_BR});}
 function finReais(n){var v=Number(n);if(n==null||n===''||!isFinite(v))return '—';var s=Math.abs(v).toFixed(2).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (v<0?'-':'')+'R$\u00a0'+s[0]+','+s[1];}
 function finSemAcento(s){s=finTxt(s).toLowerCase();try{return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');}catch(e){return s;}}
-function finLojas(d){return finLista(d&&d.lojas);}
+function finLojas(d){return finObjs(d&&d.lojas);}
 function finEstadoLoja(l){return finTxt(l.estado_geral)||(finTem(l.aguardando_pessoa)?'aguardando_pessoa':'');}
+function finEstadoEnvios(d){return d.parado_por_configuracao===true?'config':d.trava_parar===true?'pessoa':finMudoAuto(d)?'auto':'ligado';}
 function finTrava(d){return !!(d&&d.trava_parar===true);}
-function finMudoAuto(d){var av=(d&&d.avisos)||{};return av.mudo===true;}
-function finMudo(d){return finTrava(d)||finMudoAuto(d);}
-function finBoletos(l){return finLista(l&&l.boletos);}
+function finMudoAuto(d){var av=finObj(d&&d.avisos);return av.mudo===true;}
+function finMudo(d){return finEstadoEnvios(finObj(d))!=='ligado';}
+function finBoletos(l){return finObjs(l&&l.boletos);}
 function finParado(b){return finTxt(b.estado)==='nova'&&finTem(b.bloqueio);}
 function finTerminal(b){return b.encerrada===true||(['nova','enviada','confirmada'].indexOf(finTxt(b.estado))<0&&finTxt(b.estado)!=='');}
-function finEsperando(d){var n=0;finLojas(d).forEach(function(l){if(finTem(l.aguardando_pessoa))n++;});return n+finLista(d&&d.aguardando_pessoa_sem_loja).length;}
-function finContagens(d){var env=0,conf=0,par=0;finLojas(d).forEach(function(l){finBoletos(l).forEach(function(b){var e=finTxt(b.estado);if(e==='enviada')env++;else if(e==='confirmada')conf++;if(finParado(b))par++;});});return {esperando:finEsperando(d),enviados:env,confirmados:conf,parados:par};}
+
+function finContagens(d,pend){var env=0,conf=0,par=0;finLojas(d).forEach(function(l){finBoletos(l).forEach(function(b){var e=finTxt(b.estado);if(e==='enviada')env++;else if(e==='confirmada')conf++;if(finParado(b))par++;});});return {esperando:pend.total,enviados:env,confirmados:conf,parados:par};}
 function finAcharLoja(cnpj){var dg=finTxt(cnpj).replace(/\D/g,'');if(!dg)return null;var ls=finLojas(FIN.dados);for(var i=0;i<ls.length;i++)if(finTxt(ls[i].cnpj).replace(/\D/g,'')===dg)return ls[i];return null;}
-function finAcharPorRef(ref){if(!ref)return null;var ls=finLojas(FIN.dados);for(var i=0;i<ls.length;i++){var cs=finLista(ls[i].contatos);for(var j=0;j<cs.length;j++)if(cs[j].ref===ref)return ls[i];}return null;}
+function finAcharPorRef(ref){if(!ref)return null;var ls=finLojas(FIN.dados);for(var i=0;i<ls.length;i++){var cs=finObjs(ls[i].contatos);for(var j=0;j<cs.length;j++)if(cs[j].ref===ref)return ls[i];}return null;}
 function finNomeLoja(l,cnpj){if(l&&finTxt(l.nome))return finTxt(l.nome);return cnpj?'Loja '+finCnpj(cnpj):'Loja não identificada';}
 function finSelo(par,cru,extra){var e=par||[finRotulo(cru)||'Sem situação','gray'];return el('span','finPill '+e[1]+(extra?' '+extra:''),e[0]);}
-function finMsgErro(r){var j=(r&&r.j)||{};if(j.motivo&&FIN_RECUSA[j.motivo])return FIN_RECUSA[j.motivo];if(r&&r.status===200)return j.mensagem||'O agente não confirmou a ação. Nada foi feito.';return acaoMsgErro(r);}
+function finMsgErro(r){var j=finObj(r&&r.j);if(r&&r.status===0)return acaoMsgErro(r);if(r&&(r.status===401||r.status===429))return acaoMsgErro(r);if(finTxt(j.mensagem))return finTxt(j.mensagem);if(j.motivo&&FIN_RECUSA[j.motivo])return FIN_RECUSA[j.motivo];if(r&&r.status===200)return 'O agente não confirmou a ação. Nada foi feito.';return acaoMsgErro(r);}
 function finBtn(rot,cls,fn){var b=el('button','btn sm'+(cls?' '+cls:''),rot);b.type='button';if(fn)b.onclick=fn;return b;}
 function finRepintar(){if(FIN.raiz&&FIN.raiz.isConnected&&S.aba==='financeiro')finDesenhar(FIN.raiz);}
 function finEditando(raiz){var a=document.activeElement;if(FIN.pedindo)return true;return !!(a&&raiz.contains(a)&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'));}
@@ -3098,6 +3107,18 @@ async function finAcao(o){
   if(o.er&&o.er.isConnected)o.er.textContent=m;
   return false;
 }
+async function finSeq(o){   // vários passos seguidos (ex.: aprovar o e-mail e depois tirar da lista). Para no primeiro que falhar e diz quantos já foram.
+  var chave='seq:'+JSON.stringify(o.passos);if(FIN.voo[chave])return false;FIN.voo[chave]=1;
+  var bt=o.bt,rot='';if(bt){rot=bt.textContent;bt.disabled=true;bt.textContent='Enviando…';bt.setAttribute('aria-busy','true');}if(o.er)o.er.textContent='';
+  var feitos=0,falha=null;
+  for(var i=0;i<o.passos.length;i++){var ps=o.passos[i];var r;try{r=await api('POST','/financeiro/acao/'+ps.nome,ps.corpo);}catch(e){r={status:0,j:{}};}if(r.status===200&&r.j&&r.j.ok===true)feitos++;else{falha=finMsgErro(r);break;}}
+  delete FIN.voo[chave];
+  if(!falha){toast(o.ok);FIN.pedindo=null;await finCarregar(true);return true;}
+  var m=feitos>0?'Parte já feita ('+feitos+' de '+o.passos.length+'). '+falha:falha;toast(m);
+  if(bt&&bt.isConnected){bt.disabled=false;bt.textContent=rot;bt.removeAttribute('aria-busy');}if(o.er&&o.er.isConnected)o.er.textContent=m;
+  if(feitos>0)finCarregar(true);
+  return false;
+}
 function finAcaoBtn(rot,cls,nome,corpo,okMsg,er,semDado){var b=finBtn(rot,cls);if(semDado){b.disabled=true;b.title=FIN_SEM_REF;return b;}b.onclick=function(){finAcao({nome:nome,corpo:corpo,bt:b,er:er,ok:okMsg});};return b;}
 function finMotivoBtn(rot,cls,chave,semDado){var b=finBtn(rot,cls);if(semDado){b.disabled=true;b.title=FIN_SEM_REF;return b;}b.onclick=function(){FIN.pedindo=(FIN.pedindo===chave)?null:chave;finRepintar();if(FIN.pedindo)setTimeout(function(){var i=document.querySelector('.finMotivo input');if(i)i.focus();},0);};return b;}
 function finMotivoForm(chave,rot,nome,corpoBase,okMsg,ajuda){   // abre sob o item: motivo com pelo menos 10 letras (avisa antes de enviar)
@@ -3117,56 +3138,81 @@ function finDesenhar(raiz){
   if(FIN.est==='desligado'){var o=el('div','card finOff');o.id='finOff';o.appendChild(icon('financeiro'));o.appendChild(el('h3',null,'O Financeiro ainda não está ligado'));var pm=el('p','finMsgSrv',FIN.msg);pm.id='finMsgSrv';o.appendChild(pm);o.appendChild(el('p','hint','Quando o agente for ligado, os boletos, as respostas das lojas e as aprovações aparecem aqui. Por isso não há números para mostrar agora.'));var at=el('button','btn ghost','Atualizar');at.type='button';at.id='finAtualizar';at.onclick=function(){finCarregar(true);finDesenhar(raiz);};o.appendChild(at);raiz.appendChild(o);return;}
   finCompleto(raiz,FIN.dados||{});
 }
+function finParte(nome,f){try{return f();}catch(e){var c=el('div','card finBox finParteErro','Não consegui mostrar esta parte ('+nome+'). O resto da tela continua valendo.');c.setAttribute('role','status');return c;}}
 function finCompleto(raiz,d){
-  var trava=finTrava(d),auto=finMudoAuto(d),parado=trava||auto;var av=d.avisos||{};
-  var top=el('div','finTop');var selo=el('span','finSelo'+(parado?' par':''),trava?'Envios parados por uma pessoa':auto?'Envios parados: os avisos não estão sendo entregues':'Envios ligados');selo.id='finSelo';top.appendChild(selo);
+  d=finObj(d);var est=finEstadoEnvios(d),av=finObj(d.avisos);var parado=est!=='ligado';
+  var top=el('div','finTop');var selo=el('span','finSelo'+(parado?' par':''),est==='config'?'Envios parados pela trava de emergência do sistema':est==='pessoa'?'Envios parados por uma pessoa':est==='auto'?'Envios parados: os avisos não estão sendo entregues':'Envios ligados');selo.id='finSelo';top.appendChild(selo);
   var quando=d.gerado_em?finDataHora(d.gerado_em):(FIN.ult?finDataHora(FIN.ult):'');top.appendChild(el('span','info',quando?'Atualizado em '+quando:''));
-  var tb=finBtn(trava?'Voltar a enviar':'Parar todos os envios',trava?'':'ghost perigo',function(){FIN.confTrava=!FIN.confTrava;finRepintar();});tb.id='finTrava';tb.setAttribute('aria-expanded',FIN.confTrava?'true':'false');top.appendChild(tb);raiz.appendChild(top);
-  if(FIN.confTrava){var cf=el('div','card finConf');cf.id='finConf';cf.setAttribute('role','alertdialog');cf.setAttribute('aria-label','Confirmar');
+  var trava=est==='pessoa';
+  if(est!=='config'){var tb=finBtn(trava?'Voltar a enviar':'Parar todos os envios',trava?'':'ghost perigo',function(){FIN.confTrava=!FIN.confTrava;finRepintar();});tb.id='finTrava';tb.setAttribute('aria-expanded',FIN.confTrava?'true':'false');top.appendChild(tb);}
+  raiz.appendChild(top);
+  if(FIN.confTrava&&est!=='config'){var cf=el('div','card finConf');cf.id='finConf';cf.setAttribute('role','alertdialog');cf.setAttribute('aria-label','Confirmar');
     cf.appendChild(el('b',null,trava?'Voltar a enviar?':'Parar TODOS os envios?'));cf.appendChild(el('p',null,trava?'O agente volta a mandar boletos e lembretes às lojas.':'Nenhum boleto nem lembrete sai para as lojas até você voltar a enviar. Use só se algo estiver errado.'));
     var er=el('div','erro');er.setAttribute('role','alert');var bx=el('div','usuBtns');var cb=finBtn(trava?'Sim, voltar a enviar':'Sim, parar tudo',trava?'':'perigo',null);cb.id='finTravaOk';cb.onclick=function(){finAcao({nome:'trava_parar',corpo:{ligar:!trava},bt:cb,er:er,ok:trava?'Envios liberados de novo.':'Todos os envios foram parados.'});};
     var cc=finBtn('Cancelar','ghost',function(){FIN.confTrava=false;finRepintar();});cc.id='finTravaNao';bx.appendChild(cb);bx.appendChild(cc);cf.appendChild(bx);cf.appendChild(er);raiz.appendChild(cf);}
-  if(trava){var ap=el('div','finAviso bad','Uma pessoa parou todos os envios: o agente não manda nada às lojas agora. Para recomeçar, use Voltar a enviar.');ap.id='finParado';ap.setAttribute('role','status');raiz.appendChild(ap);}
-  if(auto){var t2='O agente parou os envios sozinho porque os avisos não estão sendo entregues'+(av.desde?' (desde '+finDataHora(av.desde)+')':'')+(av.seguidas?', '+av.seguidas+' falhas seguidas':'')+'. O botão Voltar a enviar não resolve este caso: é preciso que o WhatsApp do Financeiro volte a entregar os avisos.';var am=el('div','finAviso bad',t2);am.id='finMudoAuto';am.setAttribute('role','status');raiz.appendChild(am);}
+  if(d.parado_por_configuracao===true){var ac=el('div','finAviso bad','Os envios estão parados pela trava de emergência do sistema. Só quem cuida do sistema consegue religar. Os botões desta tela não desfazem essa parada.');ac.id='finParadoConfig';ac.setAttribute('role','status');raiz.appendChild(ac);}
+  if(d.trava_parar===true){var ap=el('div','finAviso bad','Uma pessoa parou todos os envios: o agente não manda nada às lojas agora. Para recomeçar, use Voltar a enviar.');ap.id='finParado';ap.setAttribute('role','status');raiz.appendChild(ap);}
+  if(finMudoAuto(d)){var t2='O agente parou os envios sozinho porque os avisos não estão sendo entregues'+(av.desde?' (desde '+finDataHora(av.desde)+')':'')+(av.seguidas?', '+av.seguidas+' falhas seguidas':'')+'. O botão Voltar a enviar não resolve este caso: é preciso que o WhatsApp do Financeiro volte a entregar os avisos.';var am=el('div','finAviso bad',t2);am.id='finMudoAuto';am.setAttribute('role','status');raiz.appendChild(am);}
+  if(parado){var rs=el('p','hint finRespSaem','Respostas escritas por você às lojas continuam saindo.');rs.id='finRespSaem';raiz.appendChild(rs);}
   if(FIN.aviso){var aw=el('div','finAviso warn',FIN.aviso+(FIN.ult?' (mostrando os dados de '+finDataHora(FIN.ult)+')':''));aw.id='finAvisoCarga';aw.setAttribute('role','status');raiz.appendChild(aw);}
-  var n=finContagens(d);var kp=el('div','finKpis');kp.id='finKpis';
-  [[n.esperando,'Esperando você','lojas que precisam de uma pessoa',true],[n.enviados,'Boletos enviados','esperando a loja confirmar'],[n.confirmados,'Confirmados pela loja','boletos que a loja disse ter recebido'],[n.parados,'Parados por falta de boleto ou dados','boletos novos que não conseguem sair']].forEach(function(x,i){var k=el('div','card finK'+(x[3]&&x[0]>0?' dest':''));k.setAttribute('data-k',String(i));k.appendChild(el('b',null,String(x[0])));k.appendChild(el('span',null,x[1]));k.appendChild(el('small',null,x[2]));kp.appendChild(k);});raiz.appendChild(kp);
-  var cols=el('div','finCols');cols.appendChild(finPrecisa(d));cols.appendChild(finAprovacoes(d));raiz.appendChild(cols);
-  raiz.appendChild(finLojasCartao(d));
-  var fh=finLista(d.falhas_recentes);if(fh.length){var dt=el('details','card finFalhas');dt.id='finFalhas';dt.appendChild(el('summary',null,'Falhas recentes do agente ('+fh.length+')'));fh.slice(0,20).forEach(function(f){var o=(f&&typeof f==='object')?f:{mensagem:f};var li=el('div','finFalha');li.appendChild(el('b',null,finRotulo(o.componente)||'Agente'));li.appendChild(el('span',null,' '+finTxt(o.mensagem)));var qd=finDataHora(o.em||o.quando||o.ts||o.criado_em);if(qd)li.appendChild(el('small',null,' · '+qd));dt.appendChild(li);});raiz.appendChild(dt);}
+  var pend;try{pend=finPendencias(d);}catch(e){pend={blocos:[],total:0,usadosEmail:{},usadosRef:{}};raiz.appendChild(el('div','finAviso warn','Não consegui montar a lista "Precisa de você". Atualize a tela.'));}
+  raiz.appendChild(finParte('números',function(){var n=finContagens(d,pend);var kp=el('div','finKpis');kp.id='finKpis';
+    [[n.esperando,'Esperando você','pendências que precisam de uma pessoa',true],[n.enviados,'Boletos enviados','esperando a loja confirmar'],[n.confirmados,'Confirmados pela loja','boletos que a loja disse ter recebido'],[n.parados,'Parados por falta de boleto ou dados','boletos novos que não conseguem sair']].forEach(function(x,i){var k=el('div','card finK'+(x[3]&&x[0]>0?' dest':''));k.setAttribute('data-k',String(i));k.appendChild(el('b',null,String(x[0])));k.appendChild(el('span',null,x[1]));k.appendChild(el('small',null,x[2]));kp.appendChild(k);});return kp;}));
+  var cols=el('div','finCols');cols.appendChild(finParte('Precisa de você',function(){return finPrecisa(d,pend);}));cols.appendChild(finParte('Aprovações',function(){return finAprovacoes(d,pend);}));raiz.appendChild(cols);
+  raiz.appendChild(finParte('Lojas e boletos',function(){return finLojasCartao(d);}));
+  var fh=finLista(d.falhas_recentes);if(fh.length)raiz.appendChild(finParte('falhas',function(){var dt=el('details','card finFalhas');dt.id='finFalhas';dt.appendChild(el('summary',null,'Falhas recentes do agente ('+fh.length+')'));fh.slice(0,20).forEach(function(f){var o=(f&&typeof f==='object')?f:{mensagem:f};var li=el('div','finFalha');li.appendChild(el('b',null,finRotulo(o.componente)||'Agente'));li.appendChild(el('span',null,' '+finTxt(o.mensagem)));var qd=finDataHora(o.em||o.quando||o.ts||o.criado_em);if(qd)li.appendChild(el('small',null,' · '+qd));dt.appendChild(li);});return dt;}));
 }
-function finPrecisa(d){
-  var box=el('div','card finBox');box.id='finPrecisa';box.appendChild(el('h3',null,'Precisa de você'));box.appendChild(el('p','hint','O que o agente não resolve sozinho. Ele não responde mais a essa loja até você marcar como resolvido.'));
-  var itens=[];finLojas(d).forEach(function(l){finLista(l.pessoas).forEach(function(p){itens.push({l:l,p:p});});});finLista(d.aguardando_pessoa_sem_loja).forEach(function(p){itens.push({l:finAcharLoja(p&&p.cnpj),p:p,sem:true});});
-  itens=itens.filter(function(it){return !(it.p&&it.p.resolvido===true);});
-  if(!itens.length){box.appendChild(el('p','finVazio','Ninguém esperando você agora.'));return box;}
-  itens.forEach(function(it){var p=(it.p&&typeof it.p==='object')?it.p:{};var l=it.l;var row=el('div','finIt');row.setAttribute('data-id',finTxt(p.id));
-    var t=el('div','t');t.appendChild(el('b',null,finNomeLoja(l,p.cnpj)));var meta=finMotivoTxt(p.motivo)||'Precisa de uma pessoa';var nfs=[];if(l)finLista(p.tarefas).forEach(function(tid){finBoletos(l).forEach(function(b){if(b.tarefa_id===tid)nfs.push('NF '+finTxt(b.nf)+(finParcela(b.parcela)?' · '+finParcela(b.parcela):''));});});if(nfs.length)meta+=' · '+nfs.join(', ');var qd=p.criado_em||p.em;if(qd)meta+=' · '+finDataHora(qd);t.appendChild(el('small',null,meta));
-    var fala=finTxt(p.detalhe||p.texto);if(fala){if(p.motivo==='contestado'||p.motivo==='resposta_para_pessoa'||p.texto)t.appendChild(el('div','finFala','“'+fala+'”'));else t.appendChild(el('small',null,fala));}
-    var er=el('div','erro');er.setAttribute('role','alert');
-    var ac=el('div','finAc');var ver=finBtn('Ver conversa','ghost',function(){finIrLoja(l);});if(!l){ver.disabled=true;ver.title='Esta loja não está na lista de lojas.';}ac.appendChild(ver);
-    ac.appendChild(finAcaoBtn('Resolvido','','resolver_pessoa',{id:finTxt(p.id)},'Marcado como resolvido.',er,!p.id));
-    row.appendChild(t);row.appendChild(ac);row.appendChild(er);box.appendChild(row);});
+function finRefsSuspensos(l,d){var r=[];if(!l)return r;finObjs(l.contatos).forEach(function(c){if(c.estado==='suspenso'&&c.ref&&r.indexOf(c.ref)<0)r.push(c.ref);});finObjs(finObj(d.aprovacoes_pendentes).numeros_suspensos).forEach(function(x){if(x.ref&&r.indexOf(x.ref)<0&&finAcharPorRef(x.ref)===l)r.push(x.ref);});return r;}
+function finPendencias(d){   // um bloco por loja; itens iguais (mesmo motivo e mesma fala) viram uma linha só. O número do topo é o total de linhas daqui.
+  var ordem=[],mapa={},ap=finObj(d.aprovacoes_pendentes),usadosEmail={},usadosRef={};
+  function add(l,p){if(p.resolvido===true)return;var cn=finTxt(p.cnpj).replace(/\D/g,'');var k=l?finChaveLoja(l):(cn?'cnpj:'+cn:'sem');var bl=mapa[k];if(!bl){bl=mapa[k]={l:l,cnpj:cn,itens:[],idx:{}};ordem.push(bl);}
+    var fala=(p.motivo==='contestado'||p.motivo==='resposta_para_pessoa')?finTxt(p.detalhe):'';var ch=finTxt(p.motivo)+'|'+fala;var it=bl.idx[ch];if(!it){it={motivo:finTxt(p.motivo),fala:fala,ps:[]};bl.idx[ch]=it;bl.itens.push(it);}it.ps.push(p);}
+  finLojas(d).forEach(function(l){finObjs(l.pessoas).forEach(function(p){add(l,p);});});
+  finObjs(d.aguardando_pessoa_sem_loja).forEach(function(p){add(finAcharLoja(p.cnpj),p);});
+  var total=0;ordem.forEach(function(bl){bl.itens.forEach(function(it){total++;
+    if(it.motivo==='email_para_aprovar'){var cn=bl.cnpj||(bl.l?finTxt(bl.l.cnpj).replace(/\D/g,''):'');var cand=finObjs(ap.emails).filter(function(e){return finTxt(e.cnpj).replace(/\D/g,'')===cn&&!usadosEmail[e.id];});var det=finTxt(it.ps[0].detalhe);var ach=cand.filter(function(e){return e.id&&det.indexOf(finTxt(e.id))>=0;})[0]||cand[0];if(ach&&ach.id){it.email=ach;usadosEmail[ach.id]=true;}}
+    if(it.motivo==='numero_aguardando_pessoa'){it.refs=finRefsSuspensos(bl.l,d);it.refs.forEach(function(r){usadosRef[r]=true;});}});});
+  return {blocos:ordem,total:total,usadosEmail:usadosEmail,usadosRef:usadosRef};
+}
+function finPrecisa(d,pend){
+  var box=el('div','card finBox');box.id='finPrecisa';box.appendChild(el('h3',null,'Precisa de você'));box.appendChild(el('p','hint','O que o agente não resolve sozinho. Ele não responde mais a essa loja até você resolver.'));
+  if(!pend.total){box.appendChild(el('p','finVazio','Ninguém esperando você agora.'));return box;}
+  pend.blocos.forEach(function(bl){var l=bl.l;var cx=el('div','finLoja');var hd=el('div','finLojaHd');hd.appendChild(el('b','finLojaNome',bl.itens.length&&!l&&!bl.cnpj?'Sem loja identificada':finNomeLoja(l,bl.cnpj)));
+    var ver=finBtn('Ver conversa','ghost',function(){finIrLoja(l);});if(!l){ver.disabled=true;ver.title='Esta loja não está na lista de lojas.';}hd.appendChild(ver);cx.appendChild(hd);
+    bl.itens.forEach(function(it){var ps=it.ps;var p0=ps[0];var n=ps.length;var row=el('div','finIt');row.setAttribute('data-id',finTxt(p0.id));
+      var t=el('div','t');var tit=finMotivoTxt(it.motivo)||'Precisa de uma pessoa';var comT=ps.every(function(x){return finLista(x.tarefas).length>0;});t.appendChild(el('b',null,tit+(n>1?' ('+n+(comT?' boletos':' pendências')+')':'')));
+      var meta=[];var nfs=[];if(l)ps.forEach(function(x){finLista(x.tarefas).forEach(function(tid){finBoletos(l).forEach(function(bo){if(bo.tarefa_id===tid)nfs.push('NF '+finTxt(bo.nf)+(finParcela(bo.parcela)?' · '+finParcela(bo.parcela):''));});});});if(nfs.length)meta.push(nfs.sort().join(', '));var qd=p0.criado_em;if(qd)meta.push(finDataHora(qd));if(it.email)meta.push('e-mail '+finTxt(it.email.email));if(meta.length)t.appendChild(el('small',null,meta.join(' · ')));
+      if(it.fala)t.appendChild(el('div','finFala','“'+it.fala+'”'));
+      var er=el('div','erro');er.setAttribute('role','alert');var ac=el('div','finAc');
+      var ids=ps.map(function(x){return x.id;});var semId=ids.some(function(x){return !x;});
+      var resolver=ids.map(function(x){return {nome:'resolver_pessoa',corpo:{id:finTxt(x)}};});
+      function btn(rot,cls,passos,okm,desab){var bt=finBtn(rot,cls,null);if(desab||semId){bt.disabled=true;bt.title=FIN_SEM_REF;}else bt.onclick=function(){finSeq({passos:passos,bt:bt,er:er,ok:okm});};return bt;}
+      if(it.motivo==='numero_aguardando_pessoa'){t.appendChild(el('small','finAjuda','Enquanto estiver pausado, este número não recebe boleto.'));
+        if(it.refs&&it.refs.length)ac.appendChild(btn('Retomar envios a este número','',it.refs.map(function(r){return {nome:'retomar_numero',corpo:{ref:finTxt(r)}};}).concat(resolver),'Número retomado e tirado da lista.'));
+        ac.appendChild(btn('Manter pausado e tirar da lista','ghost',resolver,'Tirado da lista. O número continua pausado.'));}
+      else if(it.motivo==='email_para_aprovar'&&it.email){ac.appendChild(btn('Recusar e-mail','ghost',[{nome:'recusar_email',corpo:{id:finTxt(it.email.id)}}].concat(resolver),'E-mail recusado.'));ac.appendChild(btn('Aprovar e-mail','',[{nome:'aprovar_email',corpo:{id:finTxt(it.email.id)}}].concat(resolver),'E-mail aprovado.'));}
+      else ac.appendChild(btn('Resolvido','',resolver,'Marcado como resolvido.'));
+      row.appendChild(t);row.appendChild(ac);row.appendChild(er);cx.appendChild(row);});
+    box.appendChild(cx);});
   return box;
 }
-function finAprovacoes(d){
-  var box=el('div','card finBox');box.id='finAprov';box.appendChild(el('h3',null,'Aprovações'));box.appendChild(el('p','hint','Contato novo só recebe boleto depois que você aprovar.'));
-  var ap=d.aprovacoes_pendentes||{};var n=0;
+function finAprovacoes(d,pend){
+  var box=el('div','card finBox');box.id='finAprov';box.appendChild(el('h3',null,'Aprovações'));box.appendChild(el('p','hint','Contato novo só recebe boleto depois que você aprovar. Pedidos que já aparecem em "Precisa de você" não se repetem aqui.'));
+  var ap=finObj(d.aprovacoes_pendentes);var n=0;
   function linha(titulo,meta,botoes,er,dica,extra){n++;var row=el('div','finIt');var t=el('div','t');t.appendChild(el('b',null,titulo));t.appendChild(el('small',null,meta));if(dica)t.appendChild(el('small','finIndisp',dica));var ac=el('div','finAc');botoes.forEach(function(b){ac.appendChild(b);});row.appendChild(t);row.appendChild(ac);if(extra)row.appendChild(extra);row.appendChild(er);box.appendChild(row);}
   function novoEr(){var e=el('div','erro');e.setAttribute('role','alert');return e;}
-  finLista(ap.contatos_indicados).forEach(function(x){var l=finAcharLoja(x.cnpj)||finAcharPorRef(x.ref);var er=novoEr();var sd=!x.id;
+  finObjs(ap.contatos_indicados).forEach(function(x){var l=finAcharLoja(x.cnpj)||finAcharPorRef(x.ref);var er=novoEr();var sd=!x.id;
     linha(finNomeLoja(l,x.cnpj),'Novo número'+(x.indicado_por?' indicado por '+finTxt(x.indicado_por):' indicado')+': '+finTxt(x.telefone)+(x.criado_em?' · '+finDataHora(x.criado_em):''),[finAcaoBtn('Recusar','ghost','recusar_contato',{id:finTxt(x.id)},'Contato recusado.',er,sd),finAcaoBtn('Aprovar','','aprovar_contato',{id:finTxt(x.id)},'Contato aprovado.',er,sd)],er);});
-  finLista(ap.emails).forEach(function(x){var l=finAcharLoja(x.cnpj);var er=novoEr();var sd=!x.id;
+  finObjs(ap.emails).forEach(function(x){if(x.id&&pend.usadosEmail[x.id])return;var l=finAcharLoja(x.cnpj);var er=novoEr();var sd=!x.id;
     linha(finNomeLoja(l,x.cnpj),'Pediu boleto por e-mail: '+finTxt(x.email)+(x.telefone?' · pelo número '+finTxt(x.telefone):'')+(x.criado_em?' · '+finDataHora(x.criado_em):''),[finAcaoBtn('Recusar','ghost','recusar_email',{id:finTxt(x.id)},'E-mail recusado.',er,sd),finAcaoBtn('Aprovar','','aprovar_email',{id:finTxt(x.id)},'E-mail aprovado.',er,sd)],er);});
-  finLista(ap.numeros_suspensos).forEach(function(x){var l=finAcharPorRef(x.ref);var er=novoEr();var sd=!x.ref;
+  finObjs(ap.numeros_suspensos).forEach(function(x){if(x.ref&&pend.usadosRef[x.ref])return;var l=finAcharPorRef(x.ref);var er=novoEr();var sd=!x.ref;
     linha(l?finNomeLoja(l):'Número em espera','Envios para '+finTxt(x.telefone)+' estão pausados'+(x.desde?' desde '+finDataHora(x.desde):''),[finAcaoBtn('Retomar','','retomar_numero',{ref:finTxt(x.ref)},'Número retomado.',er,sd)],er,sd?FIN_SEM_REF:'');});
-  finLista(d.numeros_que_pediram_parar).forEach(function(x){var l=finAcharPorRef(x.ref);var er=novoEr();var sd=!x.ref;var ch='parar:'+finTxt(x.ref);
+  finObjs(d.numeros_que_pediram_parar).forEach(function(x){var l=finAcharPorRef(x.ref);var er=novoEr();var sd=!x.ref;var ch='parar:'+finTxt(x.ref);
     var ex=(FIN.pedindo===ch&&!sd)?finMotivoForm(ch,'Liberar de novo','liberar_parar',{ref:finTxt(x.ref)},'Número liberado de novo.','O número volta a poder receber, mas a loja precisa confirmar de novo.'):null;
     linha(l?finNomeLoja(l):'Pediu para parar','Pediu para parar de receber mensagens ('+finTxt(x.telefone)+')'+(x.desde?' · '+finDataHora(x.desde):''),[finMotivoBtn('Liberar de novo','ghost',ch,sd)],er,sd?FIN_SEM_REF:'',ex);});
   if(!n)box.appendChild(el('p','finVazio','Nada esperando aprovação.'));
   return box;
 }
-// ── lojas e boletos ──
 function finChaveLoja(l){return finTxt(l.cnpj).replace(/\D/g,'')||('nome:'+finTxt(l.nome));}
 function finIrLoja(l){if(!l)return;var k=finChaveLoja(l);FIN.abertas[k]=true;FIN.filtro='todas';FIN.busca='';FIN.lim=1e6;finRepintar();setTimeout(function(){var trs=document.querySelectorAll('tr[data-loja]');for(var i=0;i<trs.length;i++)if(trs[i].getAttribute('data-loja')===k){if(trs[i].scrollIntoView)trs[i].scrollIntoView({block:'center'});break;}},0);}
 function finListaFiltrada(d){var q=finSemAcento(FIN.busca).trim();var qd=q.replace(/\D/g,'');var ls=finLojas(d).filter(function(l){if(FIN.filtro!=='todas'&&finEstadoLoja(l)!==FIN.filtro)return false;if(!q)return true;if(finSemAcento(l.nome).indexOf(q)>=0)return true;return qd.length>0&&finTxt(l.cnpj).replace(/\D/g,'').indexOf(qd)>=0;});
@@ -3194,15 +3240,15 @@ function finTabela(d,tab){
   if(!ls.length){tab.appendChild(el('p','finVazio',FIN.busca||FIN.filtro!=='todas'?'Nenhuma loja com esse filtro ou busca.':'Nenhuma loja no Financeiro ainda.'));return;}
   var w=el('div','tw cartoes');var t=el('table','finTabela');var h=el('tr');['Loja','Boleto','Vencimento','Valor','Situação','Último passo',''].forEach(function(x,i){var th=el('th',null,x);if(i===6)th.setAttribute('aria-label','Detalhes');h.appendChild(th);});t.appendChild(h);
   var linhas=0,corte=false;
-  ls.forEach(function(l){if(corte)return;if(linhas>=FIN.lim){corte=true;return;}var bs=finBoletos(l);var lista=bs.length?bs:[null];var chave=finChaveLoja(l);var aberta=!!FIN.abertas[chave];
+  ls.forEach(function(l){try{if(corte)return;if(linhas>=FIN.lim){corte=true;return;}var bs=finBoletos(l);var lista=bs.length?bs:[null];var chave=finChaveLoja(l);var aberta=!!FIN.abertas[chave];
     lista.forEach(function(b,bi){linhas++;var tr=el('tr',finEstadoLoja(l)==='aguardando_pessoa'?'finEsp':'');tr.setAttribute('data-loja',chave);
       var c1=el('td','k');c1.appendChild(el('b',null,finNomeLoja(l)));c1.appendChild(el('small',null,'CNPJ '+finCnpj(l.cnpj)));if(bi===0){var g=FIN_GERAL[finEstadoLoja(l)];if(g)c1.appendChild(finSelo(g,'','peq'));}tr.appendChild(c1);
       if(b){tr.appendChild(el('td',null,'NF '+finTxt(b.nf)+(finParcela(b.parcela)?' · '+finParcela(b.parcela):'')));tr.appendChild(el('td',null,finData(b.vencimento)||'—'));tr.appendChild(el('td','num',finReais(b.valor)));var ts=el('td');ts.appendChild(finSeloBoleto(b));tr.appendChild(ts);
         var ev=finEventoTxt(b.ultimo_evento);var tu=el('td');tu.appendChild(el('span',null,ev.t||(b.proxima_em&&!b.encerrada?'Próximo envio '+finDataHora(b.proxima_em):'Sem registro')));if(ev.h)tu.appendChild(el('small',null,ev.h));if(ev.d)tu.appendChild(el('small','finDet2',ev.d));tr.appendChild(tu);}
       else{tr.appendChild(el('td','hint','Sem boleto'));tr.appendChild(el('td',null,'—'));tr.appendChild(el('td',null,'—'));var ts2=el('td');ts2.appendChild(finSelo(FIN_GERAL[finEstadoLoja(l)],finEstadoLoja(l)));tr.appendChild(ts2);tr.appendChild(el('td',null,'—'));}
       var ta=el('td');var ab=finBtn(aberta?'Fechar':'Abrir','ghost',function(){FIN.abertas[chave]=!FIN.abertas[chave];finTabela(d);});ab.setAttribute('aria-expanded',aberta?'true':'false');ab.setAttribute('aria-label',(aberta?'Fechar':'Abrir')+' detalhes de '+finNomeLoja(l));ta.appendChild(ab);tr.appendChild(ta);t.appendChild(tr);});
-    if(aberta){var td=el('tr','finDet');td.setAttribute('data-det',chave);var cel=el('td');cel.colSpan=7;cel.appendChild(finDetalhe(l));td.appendChild(cel);t.appendChild(td);}
-  });
+    if(aberta){var td=el('tr','finDet');td.setAttribute('data-det',chave);var cel=el('td');cel.colSpan=7;cel.appendChild(finParte('detalhes da loja',function(){return finDetalhe(l);}));td.appendChild(cel);t.appendChild(td);}
+  }catch(e){}});
   cartoesMovel(t);[].forEach.call(t.querySelectorAll('tr.finDet td'),function(x){x.removeAttribute('data-l');});
   w.appendChild(t);tab.appendChild(w);
   if(corte){var mb=finBtn('Mostrar mais','ghost',function(){FIN.lim+=60;finTabela(d);});mb.id='finMais';mb.style.marginTop='12px';tab.appendChild(mb);}
@@ -3212,7 +3258,7 @@ function finDetalhe(l){
   d.appendChild(el('h4',null,'Conversa'));var cv=finLista(l.conversa);
   if(!cv.length)d.appendChild(el('p','hint','Ainda sem mensagens.'));
   else{var ms=el('div','finConv');ms.setAttribute('role','log');ms.setAttribute('aria-label','Conversa com a loja');if(cv.length>40)ms.appendChild(el('p','hint','Mostrando as últimas 40 de '+cv.length+' mensagens.'));cv.slice(-40).forEach(function(m){ms.appendChild(finMsgLinha(m));});d.appendChild(ms);}
-  d.appendChild(el('h4',null,'Contatos e resposta'));var cs=finLista(l.contatos);
+  d.appendChild(el('h4',null,'Contatos e resposta'));var cs=finObjs(l.contatos);
   if(!cs.length)d.appendChild(el('p','hint','Nenhum contato cadastrado.'));
   cs.forEach(function(c,i){var row=el('div','finCt');var er=el('div','erro');er.setAttribute('role','alert');var t=el('div','t');t.appendChild(el('b',null,finTxt(c.telefone)||'Sem telefone'));var m=[];if(c.estado)m.push(FIN_CONTATO[c.estado]||finRotulo(c.estado));if(c.papel)m.push(finRotulo(c.papel));if(c.linha)m.push(finRotulo(c.linha));if(c.origem)m.push('origem: '+finTxt(c.origem));m.push(c.tem_email?'tem e-mail':'sem e-mail');if(c.confirmado_em)m.push('confirmado em '+finDataHora(c.confirmado_em));t.appendChild(el('small',null,m.join(' · ')));
     var sd=!c.ref;var ch='reabrirc:'+finChaveLoja(l)+':'+i;if(sd)t.appendChild(el('small','finIndisp',FIN_SEM_REF));
@@ -3232,9 +3278,9 @@ function finDetalhe(l){
 }
 function finResponder(l,c){   // responder pelo WhatsApp: só dentro das 24 h da última mensagem da loja
   var w=el('div','finResp');var ate=c.pode_responder_ate?Date.parse(c.pode_responder_ate):NaN;var dentro=isFinite(ate)&&ate>agoraSrv();var opt=c.estado==='optout';
-  var ta=el('textarea');ta.rows=3;ta.maxLength=1000;ta.setAttribute('aria-label','Resposta para a loja pelo WhatsApp ('+finTxt(c.telefone)+')');ta.placeholder='Escreva a resposta para a loja';ta.value=FIN.rasc[c.ref]||'';
+  var inv=c.estado==='invalido';var ta=el('textarea');ta.rows=3;ta.maxLength=1000;ta.setAttribute('aria-label','Resposta para a loja pelo WhatsApp ('+finTxt(c.telefone)+')');ta.placeholder='Escreva a resposta para a loja';ta.value=FIN.rasc[c.ref]||'';
   var dica=el('div','hint finRespDica');var er=el('div','erro');er.setAttribute('role','alert');var cont=el('small','finCont','');var bt=finBtn('Responder pelo WhatsApp','',null);bt.className+=' finRespBt';
-  if(opt){ta.disabled=true;bt.disabled=true;dica.textContent='Este número pediu para parar.';}
+  if(opt||inv){ta.disabled=true;bt.disabled=true;dica.textContent=inv?'Este número foi marcado como inválido.':'Este número pediu para parar.';}
   else if(!dentro){ta.disabled=true;bt.disabled=true;dica.textContent='A loja não escreveu nas últimas 24 horas. O WhatsApp só deixa responder texto livre nesse prazo.';}
   else dica.textContent='Dá para responder até '+finDataHora(c.pode_responder_ate)+' (regra do WhatsApp: 24 horas depois da última mensagem da loja).';
   function n(){return ta.value.trim().length;}
