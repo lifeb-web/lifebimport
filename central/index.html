@@ -944,7 +944,9 @@ async function iniciar(){
     limparSessaoGravada();t=null;av=av||('A sua sessão acabou '+fmtAte(se.ate)+'. Entre de novo para continuar.');try{atLimpaCaches();}catch(e){}
   }
   if(t){S.tok=t;S.ate=se.ate||0;S.persist=!!se.persistente;var r=await api('GET','/eu').catch(function(){return {status:0,j:{}};});
-    if(r.status===200){S.eu=r.j;try{sessionStorage.setItem('central_eu',JSON.stringify(r.j));}catch(e){}return abrirApp();}
+    if(r.status===200){S.eu=r.j;try{sessionStorage.setItem('central_eu',JSON.stringify(r.j));}catch(e){}
+      var nAte=Number(r.j&&r.j.expiraEm)||0;if(nAte>S.ate){S.ate=nAte;try{setTok(t,nAte,S.persist);}catch(e){}}   // 31/12: o servidor renova a sessão com o uso (30 dias deslizantes); guarda a validade nova para o relógio (tickSessao) e para a próxima abertura
+      return abrirApp();}
     if(r.status===401||r.status===403||r.status===404){S.tok=null;S.ate=0;limparSessaoGravada();av='A sua sessão não vale mais ('+(r.j&&r.j.mensagem?r.j.mensagem.replace(/\.$/,''):'erro '+r.status)+'). Entre de novo.';}
     else{   // rede caída, servidor fora ou limite: o acesso FICA guardado, só avisa e deixa tentar de novo (nada de desconectar à toa)
       S.tok=null;$('boot').classList.remove('hide');$('boot').textContent='';$('boot').appendChild(document.createTextNode('Não consegui falar com o servidor agora'+(r.status?' (erro '+r.status+')':'')+'. O seu acesso continua salvo neste aparelho.'));var bt=el('button','btn ghost');bt.id='btnLoginRetry';bt.type='button';bt.textContent='Tentar de novo';bt.onclick=function(){location.reload();};$('boot').appendChild(document.createElement('br'));$('boot').appendChild(bt);return;}
