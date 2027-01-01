@@ -8,7 +8,7 @@ async function abrir(b, opts = {}, hash = "#contatos", w = 1440, tema) {
   const p = await B.novaPagina(ctx, mock); await B.entrar(p, hash); await p.waitForTimeout(500); return { p, m, ctx, mock };
 }
 const txt = (p, sel) => p.$eval(sel, (e) => e.textContent);
-const N = (s) => String(s).replace(/\u00a0/g, " ");
+const N = (s) => String(s).replace(/\u00a0/g, " ").replace(/\u2011/g, "-");
 const VISIVEL = `(function(){var r=document.querySelector('.ct');return r?r.innerText:'';})()`;
 async function abrirLoja(p, cnpj) { await p.click(`.ctLoja[data-cnpj='${cnpj}']`); await p.waitForSelector("#ctNome", { timeout: 8000 }); }
 async function semRolagemLateral(p) { return p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, fora: [...document.querySelectorAll(".ct *")].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && cs.visibility !== "hidden" && r.right > document.documentElement.clientWidth + 1 && !e.closest(".ctChips"); }).slice(0, 3).map((e) => e.className + ":" + Math.round(e.getBoundingClientRect().right)) })); }
@@ -28,8 +28,11 @@ const AUDIT_CONTRASTE = `(function(){
     T.ok(!(await p.$(".ctK")) && !(await p.$("#ctLojas")), "N3 sem números zerados fingindo dado nem lista"); await ctx.close(); }
   // 2) erro geral e erro parcial
   { const { p, ctx } = await abrir(b, { get: (u) => (u === "/contatos" ? { status: 502, json: { ok: false, mensagem: "Falha de exemplo ao ligar." } } : null) }); await p.waitForSelector("#ctErro"); T.ok(/Falha de exemplo/.test(await txt(p, "#ctErro")) && !!(await p.$("#ctRetry")), "E1 erro geral com frase e botão de tentar de novo"); await ctx.close(); }
-  { const { p, ctx } = await abrir(b, { falhas: { lojas: true, saude: true } }); await p.waitForSelector("#ctKpis .ctK"); T.ok(!!(await p.$("#ctKpis .ctK")), "E2 resumo aparece mesmo com a lista falhando");
+  { const { p, ctx } = await abrir(b, { falhas: { lojas: true, saude: true } }); await p.waitForSelector(".ctListaErro"); T.ok(!(await p.isVisible("#ctKpis")) && !(await p.isVisible("#ctFila")), "E2 lista falhou sem nunca ter lido: cartões de números e 'para você decidir' somem");
     T.ok(/Não consegui ler o caderno de contatos agora/.test(await txt(p, ".ctListaErro")) && !!(await p.$("#ctListaRetry")), "E3 erro só na lista, com botão de tentar de novo"); T.ok(/Não consegui ler agora|Não consegui ler o caderno/.test(await txt(p, "#ctFontes")), "E4 erro só no painel 'quem alimenta'"); await ctx.close(); }
+  { let falha = false; const { p, ctx } = await abrir(b, { get: (u) => (falha && u.startsWith("/contatos/lojas") ? { status: 502, json: { ok: false, mensagem: "x" } } : null) }); await p.waitForSelector(".ctLoja"); falha = true; await p.fill("#ctBusca", "zzz"); await p.waitForSelector(".ctListaErro");
+    const k = N(await txt(p, "#ctKpis")), cl = await p.$eval("#ctKpis", (e) => e.className), op = await p.$eval("#ctFila", (e) => e.style.opacity);
+    T.ok(/velho/.test(cl) && /última leitura que deu certo, das \d\d:\d\d/.test(k) && op === "0.55", "E2b lista falhou depois de ter lido: números esmaecidos com a hora da última leitura", cl + k.slice(0, 80)); await ctx.close(); }
   // 3) ligado, lista e números
   { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja");
     const k = await p.$$eval("#ctKpis .ctK", (l) => l.map((x) => x.querySelector("b").textContent)); const r = m.fx.resumo;
@@ -57,7 +60,10 @@ const AUDIT_CONTRASTE = `(function(){
     await abrirLoja(p, C1).catch(() => {}); await ctx.close(); }
   { const { p, ctx } = await abrir(b, { mut: (fx) => { fx.resumo.inadimplencia.referencia_estimada = true; Object.values(fx.loja).forEach((l) => { l.inadimplencia_referencia_estimada = true; }); } }); await p.waitForSelector(".ctLoja"); T.ok(/data estimada/.test(await txt(p, "#ctInadFaixa")), "V4 aviso de data estimada na faixa"); await abrirLoja(p, C2); T.ok(/data estimada/.test(await txt(p, "#ctInad")), "V5 aviso de data estimada na ficha"); await ctx.close(); }
   { const { p, ctx } = await abrir(b, { mut: (fx) => { fx.resumo.inadimplencia.referencia_estimada = true; } }); await p.waitForSelector(".ctLoja"); T.ok(/data estimada/.test(await txt(p, "#ctKInad")), "V4b cartão do topo também diz 'data estimada'"); T.ok((() => { const h = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8"); const sdr = /sdr:\[[^\]]*\]/.exec(h.slice(h.indexOf("var PAPEIS_PADRAO")))[0]; const sa = /var SDR_ABAS=\{[^}]*\}/.exec(h)[0]; const rb = /robert:\[[^\]]*\]/.exec(h.slice(h.indexOf("var PAPEIS_PADRAO")))[0]; return !sdr.includes("contatos") && !sa.includes("contatos") && rb.includes("contatos"); })(), "SDR1 a aba Contatos não é do SDR (só gestor/administrador)"); await ctx.close(); }
-  { const { p, ctx } = await abrir(b, { variante: "velha" }); await p.waitForSelector(".ctLoja"); const k = N(await txt(p, "#ctKInad")); T.ok(/VELHA/.test(k) && /não vale/.test(k) && /^—/.test(k), "V5 cartão do topo avisa lista velha e não mostra número", k); await ctx.close(); }
+  { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); const lt = N(await txt(p, "#ctLista"));
+    T.ok(/5 contatos \(1 número errado\)/.test(lt) && /Atualizado em 31\/12\/2026/.test(lt) && /sem data de atualização/.test(lt) && /INADIMPLENTE · lista de 30\/12\/2026/.test(lt), "C1 lista: contatos com números errados, data de atualização e selo com a data da lista", lt.slice(0, 200));
+    await abrirLoja(p, C1); T.ok(/Contatos \(5, 1 número errado\)/.test(N(await txt(p, "#ctContatos h3"))), "C2 ficha usa a mesma conta da lista"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { variante: "velha" }); await p.waitForSelector(".ctLoja"); const k = N(await txt(p, "#ctKInad")); T.ok(/VELHA/.test(k) && /não vale/.test(k) && /^desconhecido/.test(k), "V5 cartão do topo avisa lista velha e não mostra número", k); await ctx.close(); }
   for (const [n, um, vs] of [[0, "0 lojas", "0 possíveis"], [1, "1 loja\\.", "1 possível"], [2, "2 lojas", "2 possíveis"]]) {
     const { p, ctx } = await abrir(b, { mut: (fx) => { fx.resumo.inadimplencia.lojas = n; fx.resumo.inadimplencia.lojas_possiveis_por_nome_de_socio = n; fx.resumo.lojas_no_caderno = n; fx.resumo.lojas_sem_contato = n; fx.resumo.lojas_sem_email_utilizavel = n; fx.resumo.itens_para_decidir = n; } }); await p.waitForSelector(".ctLoja");
     const f = N(await txt(p, "#ctInadFaixa")), kp = N(await p.$eval("#ctKpis", (e) => e.innerText)).replace(/\s+/g, " ");
@@ -126,7 +132,7 @@ const AUDIT_CONTRASTE = `(function(){
   // 12) novo contato
   { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C3);
     T.ok(/Esta loja não tem nenhum contato/.test(await txt(p, "#ctSemContato")) && /Nenhuma loja pode ficar sem contato/.test(await txt(p, "#ctSemContato")), "H1 loja sem contato: aviso forte");
-    await p.click("#ctNovoBtn"); await p.waitForSelector("#ctFormNovo"); await p.click("#ctFormNovo .btn:not(.ghost)"); T.ok(/telefone ou o e-mail/.test(await txt(p, "#ctFormNovo .erro")) && m.log.posts.length === 0, "H2 sem telefone nem e-mail: bloqueia");
+    await p.click("#ctNovoBtn"); await p.waitForSelector("#ctFormNovo"); await p.click("#ctFormNovo .btn:not(.ghost)"); T.ok(/telefone ou o e-mail/.test(N(await txt(p, "#ctFormNovo .erro"))) && m.log.posts.length === 0, "H2 sem telefone nem e-mail: bloqueia");
     await p.fill("#ctNovoFone", "123"); await p.click("#ctFormNovo .btn:not(.ghost)"); T.ok(/DDD/.test(await txt(p, "#ctFormNovo .erro")), "H3 telefone curto: bloqueia");
     await p.fill("#ctNovoFone", "(62) 97777-6666"); await p.fill("#ctNovoNome", "Pessoa Nova Teste"); await p.check("#ctFormNovo input[value=financeiro]"); await p.click("#ctFormNovo .btn:not(.ghost)"); await p.waitForTimeout(500);
     const po = m.log.posts[0]; T.ok(po && po.u === "/contatos/acao/adicionar_contato" && po.body.telefone === "(62) 97777-6666" && po.body.nome === "Pessoa Nova Teste" && JSON.stringify(po.body.papeis) === '["financeiro"]' && po.body.cnpj === C3, "H4 adiciona contato: " + JSON.stringify(po && po.body)); await ctx.close(); }
@@ -148,7 +154,7 @@ const AUDIT_CONTRASTE = `(function(){
   // 15) o que falta, decidir, quem alimenta
   { const { p, m, ctx } = await abrir(b); await p.waitForSelector("#ctFalta");
     const n = await p.$$eval(".ctFN b", (l) => l.map((x) => x.textContent)); T.ok(JSON.stringify(n) === JSON.stringify(["1", "1", "3"]), "W1 contagens do que falta: " + n);
-    T.ok(/Farmácia Sem Contato/.test(await txt(p, "#ctFalta")) && /Sem e-mail/.test(await txt(p, "#ctFalta")), "W2 lista do que falta com as faltas de cada loja");
+    T.ok(/Farmácia Sem Contato/.test(await txt(p, "#ctFalta")) && /Sem e-mail/.test(N(await txt(p, "#ctFalta"))), "W2 lista do que falta com as faltas de cada loja");
     await p.selectOption("#ctFaltaTipo", "cliente"); await p.waitForTimeout(400); T.ok(m.log.gets.some((g) => /falta\?tipo_loja=cliente/.test(g)), "W3 tipo de loja no painel");
     await p.click(".ctFaltaLista .ctLoja >> nth=0"); await p.waitForSelector("#ctNome"); T.ok(/Farmácia Sem Contato/.test(await txt(p, "#ctNome")), "W4 clicar numa loja do painel abre a ficha");
     T.ok(/Para você decidir/.test(await txt(p, "#ctFila")) && /podem ser a mesma pessoa/.test(await txt(p, "#ctFila")), "W5 fila de decisões com a descrição do caderno");
