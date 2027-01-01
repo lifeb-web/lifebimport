@@ -1,0 +1,171 @@
+// Central 31/12: aba CONTATOS (estados, filtros, ficha, inadimplência, edição, justificativa, histórico, o que falta, segurança de texto, tamanhos de tela, contraste). Só dados SINTÉTICOS (contatos_fixture.json = respostas reais do simulador do caderno).
+// Rodar (um por vez, nice 19): CENTRAL_URL=http://127.0.0.1:8941/central/ TZ=UTC node central/tests/aba_contatos_31dez.cjs <playwright-core> <chromium>
+const { chromium } = require(process.argv[2]); const B = require("./_base.cjs"); const M = require("./_contatos_mock.cjs"); const T = B.suite("aba_contatos_31dez");
+const C = M.FX.cnpjs; const [C1, C2, C3, C4, C5, C6] = C;
+async function abrir(b, opts = {}, hash = "#contatos", w = 1440, tema) {
+  const ctx = await b.newContext({ viewport: { width: w, height: 900 }, timezoneId: "UTC", colorScheme: tema === "escuro" ? "dark" : "light" });
+  const m = M.criar(opts); const mock = B.criarMock({ papel: opts.papelCentral, over: async (u, url, req, body) => m.over(u, url, req, body) });
+  const p = await B.novaPagina(ctx, mock); await B.entrar(p, hash); await p.waitForTimeout(500); return { p, m, ctx, mock };
+}
+const txt = (p, sel) => p.$eval(sel, (e) => e.textContent);
+const N = (s) => String(s).replace(/\u00a0/g, " ");
+const VISIVEL = `(function(){var r=document.querySelector('.ct');return r?r.innerText:'';})()`;
+async function abrirLoja(p, cnpj) { await p.click(`.ctLoja[data-cnpj='${cnpj}']`); await p.waitForSelector("#ctNome", { timeout: 8000 }); }
+async function semRolagemLateral(p) { return p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, fora: [...document.querySelectorAll(".ct *")].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && cs.visibility !== "hidden" && r.right > document.documentElement.clientWidth + 1; }).slice(0, 3).map((e) => e.className + ":" + Math.round(e.getBoundingClientRect().right)) })); }
+async function alvosPequenos(p) { return p.evaluate(() => [...document.querySelectorAll(".ct button, .ct input:not([type=checkbox]):not([type=radio]), .ct select, .ct textarea, .ct label.ctCk")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 43.5 && !e.closest(".hide"); }).slice(0, 5).map((e) => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().height))); }
+const AUDIT_CONTRASTE = `(function(){
+  function lum(c){var a=c.map(function(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);});return 0.2126*a[0]+0.7152*a[1]+0.0722*a[2];}
+  function rgb(s){var m=/rgba?\\((\\d+)[, ]+(\\d+)[, ]+(\\d+)(?:[, /]+([\\d.]+))?/.exec(s);return m?[+m[1],+m[2],+m[3],m[4]===undefined?1:+m[4]]:null;}
+  function fundo(e){var x=e;while(x){var c=rgb(getComputedStyle(x).backgroundColor);if(c&&c[3]>0.5)return c;x=x.parentElement;}return [255,255,255,1];}
+  var out=[];var sels=['.ctInadBloco','.ctInadBloco .ctInadSub','.ctInadBloco small','.ctPill','.ctK b','.ctK span','.ctFaixa','.chip','.chip[aria-pressed=true]','.ctLoja .t b','.ctLoja .t small','.ctMeta','.ctRot','.ctHQuem','.ctHQuando','.ctUso','.ctNota','.btn','.btn.ghost','.btn.perigo','.ctFN span','.ctFonteIt small','.ctAjuda','.ctDiv','h3','.ctSub'];
+  sels.forEach(function(s){[].slice.call(document.querySelectorAll('.ct '+s+',.ct'+s)).slice(0,40).forEach(function(e){var r=e.getBoundingClientRect();if(!r.width||!e.textContent.trim())return;var cs=getComputedStyle(e);var f=rgb(cs.color),b=fundo(e);if(!f)return;var l1=lum(f),l2=lum(b);var cr=(Math.max(l1,l2)+0.05)/(Math.min(l1,l2)+0.05);var px=parseFloat(cs.fontSize);var gr=px>=24||(px>=18.66&&+cs.fontWeight>=700);if(cr<(gr?3:4.5))out.push(s+' '+cr.toFixed(2)+' "'+e.textContent.trim().slice(0,30)+'"');});});
+  return out;})()`;
+(async () => {
+  const b = await chromium.launch({ executablePath: process.argv[3] });
+  // 1) não ligado
+  { const { p, ctx } = await abrir(b, { ligado: false }); await p.waitForSelector("#ctOff");
+    T.ok(/ainda não está ligado/.test(await txt(p, "#ctOff h3")), "N1 cartão 'ainda não ligado'"); T.ok(/ainda não está ligado à Central \(exemplo\)/.test(await txt(p, "#ctMsgSrv")), "N2 mostra a mensagem do servidor");
+    T.ok(!(await p.$(".ctK")) && !(await p.$("#ctLojas")), "N3 sem números zerados fingindo dado nem lista"); await ctx.close(); }
+  // 2) erro geral e erro parcial
+  { const { p, ctx } = await abrir(b, { get: (u) => (u === "/contatos" ? { status: 502, json: { ok: false, mensagem: "Falha de exemplo ao ligar." } } : null) }); await p.waitForSelector("#ctErro"); T.ok(/Falha de exemplo/.test(await txt(p, "#ctErro")) && !!(await p.$("#ctRetry")), "E1 erro geral com frase e botão de tentar de novo"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { falhas: { lojas: true, saude: true } }); await p.waitForSelector("#ctKpis .ctK"); T.ok(!!(await p.$("#ctKpis .ctK")), "E2 resumo aparece mesmo com a lista falhando");
+    T.ok(/Não consegui ler o caderno de contatos agora/.test(await txt(p, ".ctListaErro")) && !!(await p.$("#ctListaRetry")), "E3 erro só na lista, com botão de tentar de novo"); T.ok(/Não consegui ler agora|Não consegui ler o caderno/.test(await txt(p, "#ctFontes")), "E4 erro só no painel 'quem alimenta'"); await ctx.close(); }
+  // 3) ligado, lista e números
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja");
+    const k = await p.$$eval("#ctKpis .ctK", (l) => l.map((x) => x.querySelector("b").textContent)); const r = m.fx.resumo;
+    T.ok(k[0] === String(r.lojas_no_caderno) && k[1] === String(r.com_contato_confirmado) && k[2] === String(r.lojas_sem_contato) && k[4] === String(r.inadimplencia.lojas), "L1 cartões batem com o resumo do caderno: " + k);
+    T.ok(/Lista de inadimplentes de 30\/12\/2026: 1 lojas/.test(N(await txt(p, "#ctInadFaixa"))) && /1 possíveis \(mesmo nome de sócio/.test(N(await txt(p, "#ctInadFaixa"))), "L2 faixa com a data da lista e os possíveis: " + N(await txt(p, "#ctInadFaixa")));
+    const linhas = await p.$$eval("#ctLista .ctLoja", (l) => l.map((x) => x.textContent)); T.ok(linhas.length === 6, "L3 seis lojas na lista: " + linhas.length);
+    const mm = await p.$eval(`.ctLoja[data-cnpj='${C2}']`, (e) => e.innerHTML); T.ok(/ctInadPill/.test(mm) && /INADIMPLENTE/.test(mm), "L4 loja inadimplente com selo INADIMPLENTE");
+    const pf = await p.$eval(`.ctLoja[data-cnpj='${C5}']`, (e) => e.innerHTML); T.ok(/class="ctPill poss"/.test(pf) && /Possível inadimplência/.test(pf) && !/ctInadPill/.test(pf), "L5 'possível (mesmo nome de sócio)' é diferente de certo");
+    T.ok(/Sem nenhum contato/.test(await p.$eval(`.ctLoja[data-cnpj='${C3}']`, (e) => e.textContent)), "L6 loja sem contato marcada");
+    T.ok(/Selo|6 de 10|alimentando/.test(await txt(p, "#ctSelo")), "L7 selo dos sistemas: " + await txt(p, "#ctSelo"));
+    T.ok(!!(await p.$("#nav a[data-aba='contatos']")), "L8 'Contatos' no menu");
+    await ctx.close(); }
+  // 4) ficha da loja inadimplente
+  { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C2);
+    const ib = await p.$eval("#ctInad", (e) => ({ c: e.className, t: e.textContent })); T.ok(/\bsim\b/.test(ib.c) && /INADIMPLENTE/.test(ib.t) && /lista de 30\/12\/2026/.test(ib.t) && /CNPJ desta loja/.test(ib.t), "F1 selo grande INADIMPLENTE com 'lista de 30/12/2026' e o motivo: " + ib.t);
+    await ctx.close(); }
+  // 5) possível
+  { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C5);
+    const ib = await p.$eval("#ctInad", (e) => ({ c: e.className, t: e.textContent })); T.ok(/possivel/.test(ib.c) && /Possível inadimplência/.test(ib.t) && /mesmo nome de sócio/.test(ib.t) && /NÃO é certo/.test(ib.t) && !/INADIMPLENTE/.test(ib.t), "P1 possível diferenciado e avisando que não é certo: " + ib.t); await ctx.close(); }
+  // 6) lista velha: nunca diz "em dia"
+  { const { p, ctx } = await abrir(b, { variante: "velha" }); await p.waitForSelector(".ctLoja");
+    T.ok(/está velha/.test(N(await txt(p, "#ctInadFaixa"))) && /30\/12\/2026/.test(await txt(p, "#ctInadFaixa")) && /nenhuma loja aparece como inadimplente nem como em dia/.test(N(await txt(p, "#ctInadFaixa"))), "V1 faixa avisa lista velha: " + N(await txt(p, "#ctInadFaixa")));
+    T.ok(/velha|inad/.test(await p.$eval("#ctKInad", (e) => e.className)) && /lista de 30\/12\/2026/.test(await txt(p, "#ctKInad")), "V2 cartão da inadimplência em alerta");
+    await abrirLoja(p, C2); const ib = await p.$eval("#ctInad", (e) => ({ c: e.className, t: e.textContent })); T.ok(/velha/.test(ib.c) && /Situação desconhecida/.test(ib.t) && /está velha demais/.test(ib.t) && !/INADIMPLENTE|Em dia/.test(ib.t), "V3 ficha com lista velha: desconhecido, nunca 'em dia': " + ib.t);
+    await abrirLoja(p, C1).catch(() => {}); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { mut: (fx) => { fx.resumo.inadimplencia.referencia_estimada = true; Object.values(fx.loja).forEach((l) => { l.inadimplencia_referencia_estimada = true; }); } }); await p.waitForSelector(".ctLoja"); T.ok(/data estimada/.test(await txt(p, "#ctInadFaixa")), "V4 aviso de data estimada na faixa"); await abrirLoja(p, C2); T.ok(/data estimada/.test(await txt(p, "#ctInad")), "V5 aviso de data estimada na ficha"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { mut: (fx) => { fx.resumo.inadimplencia = { referencia: null, atualizado_em: null, lojas: 0, dias_desde: null, desatualizada: true }; Object.values(fx.loja).forEach((l) => { l.inadimplente = null; l.inadimplencia_referencia = null; l.inadimplente_possivel = false; }); } }); await p.waitForSelector(".ctLoja"); T.ok(/ainda não chegou/.test(await txt(p, "#ctInadFaixa")), "V6 lista nunca recebida: faixa avisa"); await abrirLoja(p, C2); T.ok(/Situação desconhecida/.test(await txt(p, "#ctInad")) && /ainda não chegou/.test(await txt(p, "#ctInad")), "V7 ficha: desconhecida"); await ctx.close(); }
+  // 7) ficha completa da loja 1
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    const cs = await p.$$eval(".ctContato", (l) => l.map((x) => ({ t: x.textContent, morto: x.classList.contains("morto") }))); T.ok(cs.length === 5, "C1 cinco contatos na loja 1: " + cs.length);
+    const mar = cs.find((x) => /Marina Fictícia/.test(x.t)); T.ok(mar && /Confirmado pela loja em \d{2}\/\d{2}\/\d{4}/.test(mar.t) && /\(62\) 90000-0001/.test(mar.t) && /contato1@exemplo\.test/.test(mar.t) && /Financeiro/.test(mar.t) && /veio do Agendor/.test(mar.t) && /veio do Financeiro Life B/.test(mar.t), "C2 contato confirmado: nome, telefone, e-mail, papel, estado com data e fontes");
+    const car = cs.find((x) => /Carlos Inventado/.test(x.t)); T.ok(car && /Ainda não confirmado/.test(car.t) && /Comprador/.test(car.t) && /Atualizado em \d{2}\/\d{2}\/\d{4}/.test(car.t), "C3 contato não confirmado");
+    const err = cs.find((x) => x.morto && /Número errado/.test(x.t)); T.ok(!!err && /Número errado: nenhum sistema usa/.test(err.t), "C4 número errado riscado e explicado");
+    const ctd = cs.find((x) => /Contador/.test(x.t)); T.ok(!!ctd && /Contador nunca recebe mensagem/.test(ctd.t), "C5 contador explicado");
+    const tela = N(await p.evaluate(VISIVEL)); T.ok(!/[a-z]{3,}_[a-z_]{2,}/.test(tela), "C6 nenhum código interno na tela: " + (tela.match(/[a-z]{3,}_[a-z_]{2,}/) || [""])[0]);
+    T.ok(!/\brep\b/i.test(tela) && /Representante/.test(tela), "C7 'representante', nunca 'rep'");
+    T.ok(!/\d{4}-\d{2}-\d{2}/.test(tela) && /\d{2}\/\d{2}\/\d{4}/.test(tela), "C8 datas só dd/mm/aaaa");
+    T.ok(!/Felipe|Paulo|Washington|Cleomar|Robert|Marques/.test(tela), "C9 nenhum nome de pessoa da equipe na tela");
+    const cad = N(await txt(p, "#ctCad")); T.ok(/Razão social/.test(cad) && /Drogaria Exemplo Ltda/.test(cad) && /Fonte: cadastro do ERP · de 30\/12\/2026 · recebido em \d{2}\/\d{2}\/\d{4}/.test(cad) && /Outra fonte diz: Drogaria Exemplo Comércio Ltda \(Receita Federal, 29\/12\/2026\)/.test(cad) && /R\$ 18\.450,50/.test(cad) && /74000-000/.test(cad) && /João Fictício de Souza \(Sócio-administrador\)/.test(cad), "C10 cadastro completo com fonte, data e divergência: " + cad.slice(0, 300));
+    T.ok((await p.$$("#ctCad button")).length >= 10 && /Dado errado/.test(await p.$eval("#ctCad button", (e) => e.textContent)), "C11 botão 'Dado errado' em cada dado");
+    T.ok(/Prefere contato de manhã/.test(await txt(p, "#ctObs")), "C12 observações da loja"); await ctx.close(); }
+  // 8) dado errado (justificativa obrigatória)
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    await p.click("#ctCad .ctDado:has-text('Cidade') button"); await p.waitForSelector(".ctMotivo textarea");
+    await p.click(".ctMotivo .btn:not(.ghost)"); T.ok(/pelo menos 10 letras/.test(await txt(p, ".ctMotivo .erro")) && m.log.posts.length === 0, "D1 sem motivo: erro na tela e nada enviado");
+    await p.fill(".ctMotivo textarea", "aaaaaaaaaaaa"); await p.click(".ctMotivo .btn:not(.ghost)"); T.ok(m.log.posts.length === 0, "D2 motivo sem sentido (letras repetidas): nada enviado");
+    await p.fill(".ctMotivo textarea", "A loja fica em outra cidade, conferi no cartão do CNPJ"); await p.click(".ctMotivo .btn:not(.ghost)"); await p.waitForTimeout(500);
+    const po = m.log.posts[0]; T.ok(po && po.u === "/contatos/acao/apontar_dado" && po.body.campo === "endereco_cidade" && po.body.cnpj === C1 && /outra cidade/.test(po.body.justificativa) && po.body.por === undefined && po.body.usuario === undefined, "D3 apontar dado: envia campo, loja e motivo, sem papel nem usuário: " + JSON.stringify(po)); await ctx.close(); }
+  // 9) ação destrutiva e confirmar
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    const car = ".ctContato:has-text('Carlos Inventado')"; await p.click(car + " button:has-text('Número errado')"); await p.waitForSelector(".ctMotivo");
+    await p.click(".ctMotivo .btn.perigo"); T.ok(m.log.posts.length === 0 && /pelo menos 10 letras/.test(await txt(p, ".ctMotivo .erro")), "X1 'Número errado' sem motivo: bloqueado na tela");
+    await p.fill(".ctMotivo textarea", "A loja disse que o número é de outra pessoa"); await p.click(".ctMotivo .btn.perigo"); await p.waitForTimeout(500);
+    const po = m.log.posts[0]; T.ok(po && po.u === "/contatos/acao/marcar_numero_errado" && po.body.justificativa.length > 10 && po.body.contato_id === "c2" && po.body.cnpj === C1, "X2 envia a ação com motivo e contato: " + JSON.stringify(po));
+    T.ok(!!(await p.$("#ctNome")) && /Número errado marcado|Feito/.test(await txt(p, "#toast")), "X3 diz 'feito' só depois do ok: toast " + await txt(p, "#toast"));
+    await p.click(".ctContato:has-text('Marina') button:has-text('Não usar')"); await p.waitForSelector(".ctMotivo"); await p.click(".ctMotivo .btn.ghost"); T.ok(!(await p.$(".ctMotivo")), "X4 cancelar fecha a caixa de motivo sem enviar"); T.ok(m.log.posts.length === 1, "X5 cancelar não enviou nada");
+    await p.click(".ctContato:has-text('Carlos Inventado') button:has-text('Confirmar')"); await p.waitForSelector(".ctMotivo"); await p.fill(".ctMotivo textarea", "Falei com a loja e ele confirmou"); await p.click(".ctMotivo .btn:not(.ghost)"); await p.waitForTimeout(400); T.ok(m.log.posts[1] && m.log.posts[1].u === "/contatos/acao/confirmar", "X6 confirmar contato com motivo"); await ctx.close(); }
+  // 10) falha na ação: nunca diz feito
+  { const { p, m, ctx } = await abrir(b, { post: () => ({ status: 422, json: { ok: false, erro: "acao_recusada", mensagem: "Alguém mudou esse contato depois. Atualize a tela e veja o que mudou." } }) }); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    await p.click(".ctContato:has-text('Carlos Inventado') button:has-text('Não usar')"); await p.waitForSelector(".ctMotivo"); await p.fill(".ctMotivo textarea", "Esse contato não é mais da loja"); await p.click(".ctMotivo .btn.perigo"); await p.waitForTimeout(500);
+    T.ok(/Alguém mudou esse contato/.test(await txt(p, ".ctMotivo .erro")) && /Alguém mudou/.test(await txt(p, "#toast")) && !!(await p.$(".ctMotivo")), "R1 recusa do caderno aparece na caixa e a caixa continua aberta");
+    await ctx.close(); }
+  // 11) edição no lugar
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    const car = ".ctContato:has-text('Carlos Inventado')"; await p.click(car + " button:has-text('Editar')"); await p.waitForSelector("#ctFormEditar");
+    await p.click("#ctEdSalvar"); T.ok(/Nada mudou/.test(await txt(p, "#ctFormEditar .erro")) && m.log.posts.length === 0, "G1 salvar sem mudar nada: avisa");
+    await p.fill("#ctEdFone", "62 98888-7777"); T.ok(!(await p.$eval("#ctAntigoBox", (e) => e.classList.contains("hide"))) && (await p.$eval("#ctJustBox", (e) => e.classList.contains("hide"))), "G2 trocar o telefone pergunta se o antigo estava errado (e ainda não pede motivo)");
+    await p.click("#ctEdSalvar"); T.ok(/errado ou ainda vale/.test(await txt(p, "#ctFormEditar .erro")) && m.log.posts.length === 0, "G3 sem responder o antigo: bloqueia");
+    await p.check("input[name=antigo][value=errado]"); T.ok(!(await p.$eval("#ctJustBox", (e) => e.classList.contains("hide"))), "G4 antigo errado: aparece a caixa de motivo");
+    await p.click("#ctEdSalvar"); T.ok(/palavras de verdade/.test(await txt(p, "#ctFormEditar .erro")) && m.log.posts.length === 0, "G5 sem motivo: bloqueia");
+    await p.fill("#ctEdJust", "A loja informou o número novo por telefone"); await p.click("#ctEdSalvar"); await p.waitForTimeout(500);
+    const po = m.log.posts[0]; T.ok(po && po.u === "/contatos/acao/editar_contato" && po.body.telefone === "62 98888-7777" && po.body.antigo === "errado" && /número novo/.test(po.body.justificativa) && po.body.contato_id === "c2" && po.body.nome === undefined, "G6 envia só o que mudou: " + JSON.stringify(po && po.body)); await ctx.close(); }
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    await p.click(".ctContato:has-text('Carlos Inventado') button:has-text('Editar')"); await p.waitForSelector("#ctFormEditar"); await p.fill("#ctEdNome", "Carlos Novo Nome"); T.ok(await p.$eval("#ctJustBox", (e) => e.classList.contains("hide")), "G7 contato não confirmado: mudar o nome não pede motivo"); await p.click("#ctEdSalvar"); await p.waitForTimeout(400);
+    T.ok(m.log.posts[0] && m.log.posts[0].body.nome === "Carlos Novo Nome" && m.log.posts[0].body.justificativa === undefined && m.log.posts[0].body.contato_confirmado === undefined, "G8 envia só o nome");
+    await p.click(".ctContato:has-text('Marina') button:has-text('Editar')"); await p.waitForSelector("#ctFormEditar"); await p.fill("#ctEdNome", "Marina Outra"); T.ok(!(await p.$eval("#ctJustBox", (e) => e.classList.contains("hide"))) && /confirmado pela loja/.test(await txt(p, "#ctFormEditar")), "G9 contato confirmado: qualquer mudança pede motivo");
+    await p.click("#ctEdSalvar"); T.ok(/palavras de verdade/.test(await txt(p, "#ctFormEditar .erro")) && m.log.posts.length === 1, "G10 sem motivo: bloqueia"); await p.fill("#ctEdFone", "6299999"); await p.fill("#ctEdMail", "outro@exemplo.test"); await p.fill("#ctEdJust", "A loja confirmou o novo contato hoje"); await p.click("#ctEdSalvar"); T.ok(/duas edições separadas/.test(await txt(p, "#ctFormEditar .erro")), "G11 telefone e e-mail juntos: manda fazer em duas edições"); await ctx.close(); }
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    await p.click(".ctContato:has-text('Carlos Inventado') button:has-text('É contador')"); await p.waitForTimeout(400); T.ok(m.log.posts[0] && m.log.posts[0].u === "/contatos/acao/marcar_contador" && m.log.posts[0].body.contato_id === "c2", "G12 'É contador' envia a ação (não destrutiva, sem motivo)");
+    await p.click(".ctContato:has-text('Contador') button:has-text('Não é contador')"); await p.waitForSelector(".ctMotivo"); T.ok(/Contador|contador/.test(await txt(p, ".ctMotivo")), "G13 'Não é contador' pede motivo"); await ctx.close(); }
+  // 12) novo contato
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C3);
+    T.ok(/Esta loja não tem nenhum contato/.test(await txt(p, "#ctSemContato")) && /Nenhuma loja pode ficar sem contato/.test(await txt(p, "#ctSemContato")), "H1 loja sem contato: aviso forte");
+    await p.click("#ctNovoBtn"); await p.waitForSelector("#ctFormNovo"); await p.click("#ctFormNovo .btn:not(.ghost)"); T.ok(/telefone ou o e-mail/.test(await txt(p, "#ctFormNovo .erro")) && m.log.posts.length === 0, "H2 sem telefone nem e-mail: bloqueia");
+    await p.fill("#ctNovoFone", "123"); await p.click("#ctFormNovo .btn:not(.ghost)"); T.ok(/DDD/.test(await txt(p, "#ctFormNovo .erro")), "H3 telefone curto: bloqueia");
+    await p.fill("#ctNovoFone", "(62) 97777-6666"); await p.fill("#ctNovoNome", "Pessoa Nova Teste"); await p.check("#ctFormNovo input[value=financeiro]"); await p.click("#ctFormNovo .btn:not(.ghost)"); await p.waitForTimeout(500);
+    const po = m.log.posts[0]; T.ok(po && po.u === "/contatos/acao/adicionar_contato" && po.body.telefone === "(62) 97777-6666" && po.body.nome === "Pessoa Nova Teste" && JSON.stringify(po.body.papeis) === '["financeiro"]' && po.body.cnpj === C3, "H4 adiciona contato: " + JSON.stringify(po && po.body)); await ctx.close(); }
+  // 13) histórico
+  { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1); await p.click("#ctHistBtn"); await p.waitForSelector(".ctHItem");
+    const h = N(await txt(p, "#ctHist")); T.ok(/Nome alterado/.test(h) && /financeiro\.exemplo \(financeiro\)/.test(h) && /de «sem nome» para «Carlos Inventado Júnior»/.test(h) && /Observação na loja/.test(h) && /ana\.exemplo \(SDR\)/.test(h), "I1 histórico com usuário, papel, tipo e detalhe: " + h.slice(0, 260));
+    T.ok(!/Ficha aberta/.test(h), "I2 'ficha aberta' não polui o histórico"); T.ok(/\d{2}\/\d{2}\/\d{4}/.test(h) && !/editou_nome|abriu_ficha/.test(h), "I3 datas dd/mm/aaaa e nenhum código");
+    await p.click(".ctContato:has-text('Carlos') button:has-text('Histórico')"); await p.waitForTimeout(500); T.ok(/Mostrando só o histórico de/.test(await txt(p, "#ctHist")) && !/Observação na loja/.test(await txt(p, "#ctHist")), "I4 histórico de um contato só"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { mut: (fx) => { fx.fresca; fx.historico[C1].itens.unshift({ seq: 99, em: "2026-12-31T15:30:00.000Z", quem: { tipo: "pessoa", nome: "gestor", usuario: "gestor.exemplo" }, o_que: "marcou_numero_errado", contato_id: "c4", justificativa: "A própria loja disse que não é esse número" }); } }); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1); await p.click("#ctHistBtn"); await p.waitForSelector(".ctHItem"); T.ok(/Marcado como número errado/.test(await txt(p, "#ctHist")) && /Motivo: A própria loja disse que não é esse número/.test(await txt(p, "#ctHist")) && /gestor\.exemplo \(gestor\)/.test(await txt(p, "#ctHist")), "I5 ação destrutiva no histórico mostra o motivo"); await ctx.close(); }
+  // 14) filtros e busca
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja");
+    await p.click(".ctChips .chip[data-f='inadimplentes']"); await p.waitForTimeout(500); T.ok(m.log.gets.some((g) => /\/contatos\/lojas\?filtro=inadimplentes/.test(g)) && (await p.$$("#ctLista .ctLoja")).length === 1 && (await p.$eval(".ctChips .chip[data-f='inadimplentes']", (e) => e.getAttribute("aria-pressed"))) === "true", "Q1 filtro Inadimplentes");
+    await p.click(".ctChips .chip[data-f='sem_contato']"); await p.waitForTimeout(500); T.ok((await p.$$("#ctLista .ctLoja")).length === 1 && /Farmácia Sem Contato/.test(await txt(p, ".ctLoja")), "Q2 filtro Sem contato");
+    await p.fill("#ctBusca", "zzz"); await p.click(".ctChips .chip[data-f='sem_email']"); await p.waitForTimeout(700); T.ok(m.log.gets.some((g) => /filtro=sem_email/.test(g)) && /a busca por texto não vale/.test(await txt(p, "#ctNota")) && (await p.$$("#ctLista .ctLoja")).length >= 1, "Q3 Sem e-mail: lista a falta e avisa que a busca por texto não vale neste filtro");
+    await p.fill("#ctBusca", ""); await p.click(".ctChips .chip[data-f='sem_telefone']"); await p.waitForTimeout(500); T.ok((await p.$$("#ctLista .ctLoja")).length === 1 && !/não vale/.test(await txt(p, "#ctNota")), "Q4 Sem telefone");
+    await p.click(".ctChips .chip[data-f='todas']"); await p.fill("#ctBusca", "modelo"); await p.waitForTimeout(800); T.ok((await p.$$("#ctLista .ctLoja")).length === 1 && m.log.gets.some((g) => /q=modelo/.test(g)), "Q5 busca por texto (com espera para não chamar a cada tecla)");
+    await p.fill("#ctBusca", "nada que exista"); await p.waitForTimeout(800); T.ok(/Nenhuma loja com esse filtro ou busca/.test(await txt(p, "#ctListaVazia")), "Q6 estado vazio da lista");
+    await p.fill("#ctBusca", ""); await p.selectOption("#ctTipo", "cliente"); await p.waitForTimeout(500); T.ok(m.log.gets.some((g) => /tipo=cliente/.test(g)), "Q7 tipo da loja"); await ctx.close(); }
+  // 15) o que falta, decidir, quem alimenta
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector("#ctFalta");
+    const n = await p.$$eval(".ctFN b", (l) => l.map((x) => x.textContent)); T.ok(JSON.stringify(n) === JSON.stringify(["1", "1", "3"]), "W1 contagens do que falta: " + n);
+    T.ok(/Farmácia Sem Contato/.test(await txt(p, "#ctFalta")) && /Sem e-mail/.test(await txt(p, "#ctFalta")), "W2 lista do que falta com as faltas de cada loja");
+    await p.selectOption("#ctFaltaTipo", "cliente"); await p.waitForTimeout(400); T.ok(m.log.gets.some((g) => /falta\?tipo_loja=cliente/.test(g)), "W3 tipo de loja no painel");
+    await p.click(".ctFaltaLista .ctLoja >> nth=0"); await p.waitForSelector("#ctNome"); T.ok(/Farmácia Sem Contato/.test(await txt(p, "#ctNome")), "W4 clicar numa loja do painel abre a ficha");
+    T.ok(/Para você decidir/.test(await txt(p, "#ctFila")) && /podem ser a mesma pessoa/.test(await txt(p, "#ctFila")), "W5 fila de decisões com a descrição do caderno");
+    T.ok(/Quem alimenta/.test(await txt(p, "#ctFontes")) && /CRM de vendas/.test(await txt(p, "#ctFontes")) && /em dia/.test(await txt(p, "#ctFontes")), "W6 quem alimenta (com 'em dia'/'atrasado')"); await ctx.close(); }
+  // 16) unir
+  { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C6); await p.waitForSelector("#ctConfl");
+    T.ok(/Unir num contato só/.test(await txt(p, "#ctConfl")) && /Manter separados/.test(await txt(p, "#ctConfl")), "Y1 decisão de duplicado na ficha");
+    await p.click("#ctConfl button:has-text('Unir')"); await p.waitForSelector("#ctConfl .ctMotivo"); await p.click("#ctConfl .ctMotivo .btn.perigo"); T.ok(m.log.posts.length === 0, "Y2 unir sem motivo: nada enviado");
+    await p.fill("#ctConfl .ctMotivo textarea", "É a mesma pessoa: mesmo número e mesmo e-mail"); await p.click("#ctConfl .ctMotivo .btn.perigo"); await p.waitForTimeout(500); T.ok(m.log.posts[0] && m.log.posts[0].u === "/contatos/acao/unir" && /mesma pessoa/.test(m.log.posts[0].body.justificativa) && /^cf-/.test(m.log.posts[0].body.id), "Y3 unir envia o item e o motivo"); await ctx.close(); }
+  // 17) perfil só leitura
+  { const { p, ctx } = await abrir(b, { acoes: [], papel: "suporte" }); await p.waitForSelector(".ctLoja"); T.ok(/só consulta os contatos/.test(await txt(p, "#ctSoLe")), "S1 aviso de só consulta"); await abrirLoja(p, C1);
+    T.ok((await p.$$(".ctContato .ctAc button:not(:has-text('Histórico'))")).length === 0 && !(await p.$("#ctNovoBtn")) && !(await p.$("#ctCad button")) && !(await p.$("#ctObsTxt")), "S2 sem nenhum botão de edição, só Histórico"); await ctx.close(); }
+  // 18) texto de terceiros nunca vira HTML
+  { const MAL = '<img src=x onerror="window.__xss=1">Loja Exemplo';
+    const { p, ctx } = await abrir(b, { mut: (fx) => { fx.loja[C1].nome = MAL; fx.loja[C1].contatos[0].nome = MAL; fx.loja[C1].observacoes = [{ texto: MAL, quem: { usuario: "x.exemplo", nome: "sdr" }, em: "2026-12-31T10:00:00Z" }]; fx.lojas_todas.itens[0].nome = MAL; } }); await p.waitForSelector(".ctLoja");
+    T.ok(!(await p.evaluate(() => window.__xss)) && (await p.$$(".ct img")).length === 0 && /<img src=x/.test(await txt(p, ".ctLoja")), "T1 nome de loja com HTML aparece como texto");
+    await abrirLoja(p, C1); T.ok(!(await p.evaluate(() => window.__xss)) && (await p.$$(".ct img")).length === 0 && /<img src=x/.test(await txt(p, "#ctContatos")) && /<img src=x/.test(await txt(p, "#ctObs")), "T2 contato e observação com HTML aparecem como texto"); await ctx.close(); }
+  // 19) papel novo (financeiro) com a aba
+  { const papeis = { ok: true, v: 1, abas: [{ id: "inicio", nome: "Início e atalhos" }, { id: "contatos", nome: "Contatos" }, { id: "conta", nome: "Minha conta" }], areas: [], meuPapelNome: "Financeiro", minhasAbas: ["inicio", "contatos", "conta"], papeis: [{ id: "financeiro", nome: "Financeiro", abas: ["inicio", "contatos", "conta"], areas: [], embutido: false }] };
+    const { p, ctx } = await abrir(b, { papelCentral: "financeiro", papeis, papel: "financeiro", acoes: M.TODAS.filter((x) => x !== "reativar_x") }, "#inicio"); await p.click("#nav a[data-aba='contatos']"); await p.waitForSelector(".ctLoja"); T.ok(true, "Z1 papel novo com a aba abre os Contatos"); T.ok(!!(await p.$("#nav a[data-aba='contatos']")) && !(await p.$("#nav a[data-aba='estado']")), "Z2 menu só com o que o papel vê"); await ctx.close(); }
+  // 20) tamanhos de tela: sem rolagem lateral, sem corte, alvo de toque >= 44 px
+  for (const w of [360, 390, 768, 1280, 1440]) {
+    const { p, ctx } = await abrir(b, {}, "#contatos", w); await p.waitForSelector(".ctLoja");
+    let r = await semRolagemLateral(p); T.ok(r.sw <= r.cw && r.fora.length === 0, `Tela ${w}: lista sem rolagem lateral nem corte ` + JSON.stringify(r)); let ap = await alvosPequenos(p); T.ok(ap.length === 0, `Tela ${w}: lista com alvos de toque >= 44 px ` + JSON.stringify(ap));
+    await abrirLoja(p, C1); { const al = await p.evaluate(() => { window.scrollTo(0, 1e6); const r = document.getElementById("ctHistBtn").getBoundingClientRect(); const n = document.querySelector("nav"); const nr = n.getBoundingClientRect(); return getComputedStyle(n).position === "fixed" ? r.bottom <= nr.top + 1 : true; }); T.ok(al, `Tela ${w}: o último botão da ficha não fica escondido sob a barra de abas`); } await p.$eval("#ctHistBtn", (e) => e.click()); await p.waitForSelector(".ctHItem"); await p.click(".ctContato:has-text('Carlos') button:has-text('Editar')"); await p.waitForSelector("#ctFormEditar"); await p.fill("#ctEdFone", "62 98888-7777"); await p.check("input[name=antigo][value=errado]");
+    r = await semRolagemLateral(p); T.ok(r.sw <= r.cw && r.fora.length === 0, `Tela ${w}: ficha e edição sem rolagem lateral nem corte ` + JSON.stringify(r)); ap = await alvosPequenos(p); T.ok(ap.length === 0, `Tela ${w}: ficha com alvos de toque >= 44 px ` + JSON.stringify(ap)); await ctx.close(); }
+  // 21) contraste AA em claro e escuro
+  for (const tema of ["claro", "escuro"]) {
+    const { p, ctx } = await abrir(b, {}, "#contatos", 1280, tema); await p.waitForSelector(".ctLoja"); let c = await p.evaluate(AUDIT_CONTRASTE); T.ok(c.length === 0, `Contraste AA (${tema}) lista: ` + JSON.stringify(c.slice(0, 5)));
+    await abrirLoja(p, C2); c = await p.evaluate(AUDIT_CONTRASTE); T.ok(c.length === 0, `Contraste AA (${tema}) ficha inadimplente: ` + JSON.stringify(c.slice(0, 5))); await abrirLoja(p, C5).catch(() => {}); await p.click(`.ctLoja[data-cnpj='${C5}']`).catch(() => {}); c = await p.evaluate(AUDIT_CONTRASTE); T.ok(c.length === 0, `Contraste AA (${tema}) ficha possível: ` + JSON.stringify(c.slice(0, 5))); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { variante: "velha" }, "#contatos", 1280, "claro"); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C2); const c = await p.evaluate(AUDIT_CONTRASTE); T.ok(c.length === 0, "Contraste AA ficha com lista velha: " + JSON.stringify(c.slice(0, 5))); await ctx.close(); }
+  await b.close(); T.fim();
+})().catch((e) => { console.log("ERRO NO TESTE:", e.stack); process.exit(2); });
