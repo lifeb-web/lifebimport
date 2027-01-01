@@ -88,7 +88,7 @@ const AUDIT_CONTRASTE = `(function(){
   // 7) ficha completa da loja 1
   { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
     const cs = await p.$$eval(".ctContato", (l) => l.map((x) => ({ t: x.textContent, morto: x.classList.contains("morto") }))); T.ok(cs.length === 5, "C1 cinco contatos na loja 1: " + cs.length);
-    const mar = cs.find((x) => /Marina Fictícia/.test(x.t)); T.ok(mar && /Confirmado pela loja em \d{2}\/\d{2}\/\d{4}/.test(mar.t) && /\(62\) 90000-0001/.test(mar.t) && /contato1@exemplo\.test/.test(mar.t) && /Financeiro/.test(mar.t) && /veio do Agendor/.test(mar.t) && /veio do Financeiro Life B/.test(mar.t), "C2 contato confirmado: nome, telefone, e-mail, papel, estado com data e fontes");
+    const mar = cs.find((x) => /Marina Fictícia/.test(x.t)); T.ok(mar && /Confirmado pela loja em \d{2}\/\d{2}\/\d{4}/.test(mar.t) && /\(62\) 90000-0001/.test(mar.t) && /contato1@exemplo\.test/.test(mar.t) && /Financeiro/.test(mar.t) && /veio do CRM de vendas/.test(mar.t) && /veio do Financeiro Life B/.test(mar.t), "C2 contato confirmado: nome, telefone, e-mail, papel, estado com data e fontes");
     const car = cs.find((x) => /Carlos Inventado/.test(x.t)); T.ok(car && /Ainda não confirmado/.test(car.t) && /Comprador/.test(car.t) && /Atualizado em \d{2}\/\d{2}\/\d{4}/.test(car.t), "C3 contato não confirmado");
     const err = cs.find((x) => x.morto && /Número errado/.test(x.t)); T.ok(!!err && /Número errado: nenhum sistema usa/.test(err.t), "C4 número errado riscado e explicado");
     const ctd = cs.find((x) => /Contador/.test(x.t)); T.ok(!!ctd && /Contador nunca recebe mensagem/.test(ctd.t), "C5 contador explicado");
@@ -218,6 +218,39 @@ const AUDIT_CONTRASTE = `(function(){
     await p.$eval("#ctMaisF", (e) => { e.open = true; }); await p.selectOption("#ctUf", "GO"); await p.waitForTimeout(400); await p.fill("#ctCidade", "Anápolis"); await p.waitForTimeout(800);
     T.ok(/^Mais filtros \(2\)$/.test(await txt(p, "#ctMaisSum")) && /25B4|▴/i.test(await p.evaluate(() => getComputedStyle(document.querySelector("#ctMaisSum"), "::after").content)), "M2 contador 'Mais filtros (2)' e seta para cima quando aberto");
     await ctx.close(); }
+  // 14b) revisão: atualização automática, 1280 sem buraco, escuro, etiquetas, faixas que rolam
+  const lojasGets = (m) => m.log.gets.filter((g) => /^\/contatos\/lojas\?/.test(g)).length;
+  { const { p, m, ctx } = await abrir(b, { pagina: 2 }, "#contatos", 1280); await p.waitForSelector(".ctLoja");
+    await p.click("#ctMais"); await p.waitForTimeout(500); const n1 = (await p.$$("#ctLista .ctLoja")).length; const g1 = lojasGets(m);
+    await p.$eval("#btnAtualizar", (e) => e.click()); await p.waitForTimeout(1800);
+    T.ok(n1 === 4 && (await p.$$("#ctLista .ctLoja")).length === 4 && lojasGets(m) === g1, "R1 atualização automática com a 2ª página carregada NÃO perde a página nem pede a lista de novo: " + n1 + "/" + lojasGets(m) + " vs " + g1);
+    await p.click("#ctMais"); await p.waitForTimeout(600); T.ok((await p.$$("#ctLista .ctLoja")).length === 6 && !(await p.$("#ctMais")), "R2 'Carregar mais' depois da atualização não trava e junta as páginas"); await ctx.close(); }
+  { const { p, m, ctx } = await abrir(b, {}, "#contatos", 360); await p.waitForSelector(".ctLoja"); await p.$eval("#ctMaisF", (e) => { e.open = true; }); await p.focus("#ctCidade"); const g1 = lojasGets(m);
+    await p.$eval("#btnAtualizar", (e) => e.click()); await p.waitForTimeout(1800);
+    T.ok((await p.$eval("#ctMaisF", (e) => e.open)) && (await p.evaluate(() => document.activeElement && document.activeElement.id)) === "ctCidade" && lojasGets(m) === g1, "R3 com 'Mais filtros' aberto e foco num campo a atualização não redesenha a lista (nem a fecha, nem tira o foco)");
+    await p.$eval("#ctMaisF", (e) => { e.open = false; }); await p.evaluate(() => document.activeElement && document.activeElement.blur()); await p.$eval(".ctChips [data-m=sem_email]", (e) => e.click()); await p.waitForTimeout(500); const g2 = lojasGets(m);
+    await p.$eval("#btnAtualizar", (e) => e.click()); await p.waitForTimeout(1800); T.ok(lojasGets(m) === g2 && (await p.$$("#ctLista .ctLoja")).length === 3, "R4 com filtro ligado a atualização só atualiza os números do topo"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, {}, "#contatos", 1280); await p.waitForSelector(".ctLoja");
+    const g = await p.evaluate(() => { const L = document.querySelector("#ctLista").getBoundingClientRect(); const c = document.querySelector("#ctContagem").getBoundingClientRect(); const l1 = document.querySelector("#ctLista .ctLoja").getBoundingClientRect(); const s = document.querySelector("#ctOrdem").getBoundingClientRect(); const h = document.querySelector(".ctLojasHd h3").getBoundingClientRect(); const i = document.querySelector("#ctBusca").getBoundingClientRect(); return { cw: c.width, lw: L.width, l1left: l1.left, Lleft: L.left, l1top: l1.top, cbottom: c.bottom, sh: s.height, dy: Math.max(Math.abs(h.top - i.top), Math.abs(s.top - i.top)) }; });
+    T.ok(g.cw >= g.lw * 0.95 && Math.abs(g.l1left - g.Lleft) < 2 && g.l1top >= g.cbottom - 1, "D1 1280: a contagem ocupa a linha toda e o 1º cartão fica na 1ª coluna, logo abaixo: " + JSON.stringify(g));
+    T.ok(g.sh < 60 && g.dy < 30, "D2 1280: título, busca e 'Ordenar por' na mesma linha e o seletor com altura normal: " + JSON.stringify(g)); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, {}, "#contatos", 1280, "escuro"); await p.waitForSelector(".ctLoja"); await p.evaluate(() => document.documentElement.setAttribute("data-theme", "dark")); await p.fill("#ctBusca", "exemplo"); await p.waitForTimeout(900);
+    const c = await p.$eval("mark.ctMk", (e) => { const s = getComputedStyle(e); return [s.color, s.backgroundColor]; }); T.ok(c[0] === "rgb(26, 21, 48)" && c[1] === "rgb(255, 227, 138)", "E1 no tema escuro o termo destacado é texto escuro sobre amarelo: " + c.join(" / ")); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, {}, "#contatos?sem_email=1"); await p.waitForSelector(".ctLoja"); const ls = await p.$$eval("#ctLista .ctLoja", (l) => l.map((x) => x.textContent.split("\u2011").join("-"))); T.ok(ls.length === 3 && ls.every((t) => /Sem e-mail/.test(t)), "P1 com 'Sem e-mail' ligado cada cartão mostra a etiqueta: " + ls.length); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, {}, "#contatos", 360); await p.waitForSelector(".ctLoja");
+    const g = await p.evaluate(() => { const op = [...document.querySelectorAll("#ctOrdem option")].map((o) => o.textContent); const mk = (sel) => { const w = document.querySelector(sel).closest(".ctRolaWrap"); const b = w && w.querySelector(".ctSeta"); return b ? { vis: getComputedStyle(b).display !== "none", h: b.getBoundingClientRect().height } : null; }; return { op, chips: mk(".ctChips"), kpis: mk("#ctKpis"), dataLabel: document.querySelector("#ctAntes").closest("label").textContent, lang: document.querySelector("#ctAntes").lang }; });
+    T.ok(g.op.join("|") === "Nome A a Z|Nome Z a A|Cidade A a Z|Cidade Z a A|Mais recentes|Mais antigas|Mais contatos|Menos contatos", "O1 rótulos curtos de ordenação: " + g.op.join("|"));
+    T.ok(g.chips && g.chips.vis && g.kpis && g.kpis.vis && g.chips.h >= 39, "O2 no celular os botões de filtro e os números têm a seta › fixa: " + JSON.stringify([g.chips, g.kpis]));
+    T.ok(/dia\/mês\/ano/.test(g.dataLabel) && g.lang === "pt-BR", "O3 campo de data em português (rótulo dia/mês/ano)");
+    await p.$eval(".ctChips", (e) => { e.scrollLeft = e.scrollWidth; }); await p.waitForTimeout(300); T.ok((await p.$eval(".ctChips", (e) => e.closest(".ctRolaWrap").querySelector(".ctSeta").style.display)) === "none", "O4 a seta some quando a faixa chegou ao fim");
+    await p.setViewportSize({ width: 1280, height: 900 }); await p.waitForTimeout(300); T.ok((await p.$eval(".ctChips", (e) => getComputedStyle(e.closest(".ctRolaWrap").querySelector(".ctSeta")).display)) === "none", "O5 em tela larga a seta não aparece"); await ctx.close(); }
+  { const h = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8"); const fn = (nome) => { const a = h.indexOf("function " + nome + "("); const z = Math.min(...["\nfunction ", "\nvar ", "\nasync function "].map((k) => { const i = h.indexOf(k, a + 5); return i < 0 ? 1e9 : i; })); return h.slice(a, z); };
+    const CTm = { busca: "ex", marcas: { sem_email: true }, inad: "", tipo: "todos", uf: "", cidade: "", repr: "", antes: "", ordem: "nome", dir: "asc" };
+    const mar = h.slice(h.indexOf("var CT_MARCAS="), h.indexOf("var CT_INAD="));
+    const code = mar + ["ctTxt", "ctBuscaCurta", "ctParamsFiltro", "ctQs", "ctUrlLojas"].map(fn).join("\n") + "; return ctUrlLojas(null);";
+    const u = new Function("CT", code)(CTm); const u2 = new Function("CT", code)({ ...CTm, busca: "exemplo" });
+    T.ok(!/[?&]q=/.test(u) && /sem_email=1/.test(u) && /q=exemplo/.test(u2), "U1 a carga (e a atualização) nunca manda busca de 1 a 2 letras ao servidor: " + u); }
+  { const h = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8"); const blk = h.slice(h.indexOf("/*CONTATOS-INI*/"), h.indexOf("/*CONTATOS-FIM*/")); T.ok(!/Agendor|WinThor|Omie/i.test(blk.split("\n").map((l) => l.replace(/\s\/\/.*$/, "")).join("\n")), "N1 nenhum nome de produto de terceiro na tela de Contatos"); }
   // 15) o que falta, decidir, quem alimenta
   { const { p, m, ctx } = await abrir(b); await p.waitForSelector("#ctFalta");
     const n = await p.$$eval(".ctFN b", (l) => l.map((x) => x.textContent)); T.ok(JSON.stringify(n) === JSON.stringify(["1", "1", "3"]), "W1 contagens do que falta: " + n);

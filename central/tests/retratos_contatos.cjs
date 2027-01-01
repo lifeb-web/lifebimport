@@ -27,6 +27,8 @@ const foto = async (p, nome, w) => { await p.evaluate((t) => { document.document
     { const { p, ctx } = await abrir(b, { extra: { total_exato: false, indice_incompleto: true } }, w); await p.waitForSelector("#ctLista .ctLoja"); await foto(p, "17-indice-incompleto", w); await ctx.close(); }
     { const { p, ctx } = await abrir(b, { lojas422: (sp) => (sp.get("cidade") ? { erro: "cidade_invalida", mensagem: "A cidade está inválida (no máximo 60 letras)." } : null) }, w); await p.waitForSelector("#ctLista .ctLoja"); await p.$eval("#ctMaisF", (e) => { e.open = true; }); await p.fill("#ctCidade", "zzz"); await p.waitForSelector(".ctListaErro"); await foto(p, "18-erro-do-servidor", w); await ctx.close(); }
     { const { p, ctx } = await abrir(b, {}, w); await p.waitForSelector("#ctLista .ctLoja"); await p.$eval("#ctMaisF", (e) => { e.open = true; }); await p.selectOption("#ctUf", "GO"); await p.waitForTimeout(400); await p.fill("#ctCidade", "Anápolis"); await p.waitForTimeout(900); await foto(p, "19-mais-filtros-aberto", w); await ctx.close(); }
+    { const { p, ctx } = await abrir(b, { escuro: true }, w); await p.waitForSelector("#ctLista .ctLoja"); await foto(p, "01-lista-escuro", w); await ctx.close(); }
+    { const { p, ctx } = await abrir(b, { hash: "#contatos?sem_email=1&uf=GO&ordem=atualizado&dir=desc", escuro: true }, w); await p.waitForSelector("#ctLista .ctLoja"); await p.fill("#ctBusca", "exemplo"); await p.waitForTimeout(900); await foto(p, "15-tres-filtros-escuro", w); await ctx.close(); }
   }
   await b.close(); console.log("retratos em " + OUT);
 })().catch((e) => { console.log("ERRO:", e.stack); process.exit(2); });
