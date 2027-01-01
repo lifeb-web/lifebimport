@@ -87,6 +87,10 @@ const AUDIT_CONTRASTE = `(function(){
     await p.fill(".ctMotivo textarea", "aaaaaaaaaaaa"); await p.click(".ctMotivo .btn:not(.ghost)"); T.ok(m.log.posts.length === 0, "D2 motivo sem sentido (letras repetidas): nada enviado");
     await p.fill(".ctMotivo textarea", "A loja fica em outra cidade, conferi no cartão do CNPJ"); await p.click(".ctMotivo .btn:not(.ghost)"); await p.waitForTimeout(500);
     const po = m.log.posts[0]; T.ok(po && po.u === "/contatos/acao/apontar_dado" && po.body.campo === "endereco_cidade" && po.body.cnpj === C1 && /outra cidade/.test(po.body.justificativa) && po.body.por === undefined && po.body.usuario === undefined, "D3 apontar dado: envia campo, loja e motivo, sem papel nem usuário: " + JSON.stringify(po)); await ctx.close(); }
+  { const { p, m, ctx } = await abrir(b, { mut: (fx) => { fx.loja[C1].cadastro.endereco_cidade.valor = null; } }); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
+    const bt = N(await txt(p, "#ctCad .ctDado:has-text('Cidade') button")); T.ok(/Falta este dado/.test(bt) && /sem dado/.test(N(await txt(p, "#ctCad .ctDado:has-text('Cidade')"))), "D4 campo vazio: botão 'Falta este dado' e '— sem dado'", bt);
+    await p.click("#ctCad .ctDado:has-text('Cidade') button"); await p.fill(".ctMotivo textarea", "A cidade não veio de nenhum sistema da loja"); await p.click(".ctMotivo .btn:not(.ghost)"); await p.waitForTimeout(500);
+    const po = m.log.posts[0]; T.ok(po && po.body.tipo === "faltando" && po.body.campo === "endereco_cidade", "D5 apontar campo vazio envia tipo 'faltando': " + JSON.stringify(po)); await ctx.close(); }
   // 9) ação destrutiva e confirmar
   { const { p, m, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1);
     const car = ".ctContato:has-text('Carlos Inventado')"; await p.click(car + " button:has-text('Número errado')"); await p.waitForSelector(".ctMotivo");

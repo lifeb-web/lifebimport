@@ -719,7 +719,7 @@ body.papel-sdr .strip,body.papel-sdr .top .live{display:none}body.aba-inicio #bt
 .ctGrupo h4{margin:16px 0 4px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .ctDado{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:2px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}.ctDado .t{grid-column:1;min-width:0}.ctDado>.btn,.ctDado>.ctPill{grid-column:2;grid-row:1;align-self:start}.ctDado>.ctMeta,.ctDado>.ctDiv{grid-column:1/-1}
 .ct .btn.ctMini{padding:4px 10px;font-size:13px;min-width:44px;white-space:nowrap}
-.ctRot{display:block;font-size:12.5px;color:var(--muted);font-weight:700}.ctVal{display:block;font-size:15px;overflow-wrap:anywhere}.ctMeta{display:block;color:var(--faint);font-size:12.5px;margin-top:0;overflow-wrap:anywhere}.ctDiv{display:block;color:var(--warn-t);font-size:13px;font-weight:700;margin-top:3px;overflow-wrap:anywhere}
+.ctRot{display:block;font-size:12.5px;color:var(--muted);font-weight:700}.ctVal{display:block;font-size:15px;overflow-wrap:anywhere}.ctMeta{display:block;color:var(--faint);font-size:12.5px;margin-top:0;overflow-wrap:anywhere}.ctVal.vazio{color:var(--faint);font-weight:600}.ctDiv{display:block;color:var(--warn-t);font-size:13px;font-weight:700;margin-top:3px;overflow-wrap:anywhere}
 .ctCad{container-type:inline-size}.ctGrupos{display:block}@container (min-width:640px){.ctGrupos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:start}}
 .ct .ctChips{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:6px;margin-bottom:6px;scrollbar-width:thin}.ct .ctChips .chip{flex:none;scroll-snap-align:start}
 .ctDica{margin:0 0 10px;color:var(--muted);font-size:13.5px;display:none}
@@ -3710,20 +3710,20 @@ function ctConflitosCartao(f){
 function ctValorCampo(k,d){var v=d.valor;if(k==='socios'){var l=finLista(v).map(function(s){s=finObj(s);return ctTxt(s.nome)+(ctTxt(s.qualificacao)?' ('+ctTxt(s.qualificacao)+')':'');});return l.join('; ')||'—';}if(v===true)return 'Sim';if(v===false)return 'Não';if(k==='valor_12m')return finReais(v);if(/^(data_abertura|primeira_compra|ultima_compra)$/.test(k))return finData(v);if(k==='endereco_cep'){var c=ctTxt(v).replace(/\D/g,'');return c.length===8?c.slice(0,5)+'-'+c.slice(5):ctTxt(v);}if(k==='pedidos_12m')return ctNum(v);return ctTxt(v)||'—';}
 function ctCadastroCartao(f){
   var box=el('div','card ctBox ctCad');box.id='ctCad';var campos=finObj(f.cadastro),dv=finObj(f.divergencias_cadastro);
-  box.appendChild(el('h3',null,'Cadastro completo'));box.appendChild(el('p','hint','Só leitura. O cadastro vem dos sistemas; se um dado estiver errado, use "Dado errado" e ele é corrigido na origem.'));
+  box.appendChild(el('h3',null,'Cadastro completo'));box.appendChild(el('p','hint','Só leitura. O cadastro vem dos sistemas; se um dado estiver errado, use "Dado errado" (ou "Falta este dado") e ele é resolvido na origem.'));
   var tem=false;
   var gs=el('div','ctGrupos');
   CT_GRUPOS.forEach(function(g){var ks=g[1].filter(function(k){return campos[k]&&typeof campos[k]==='object';});if(!ks.length)return;tem=true;var gr=el('div','ctGrupo');gr.appendChild(el('h4',null,g[0]));
-    ks.forEach(function(k){var d=finObj(campos[k]);var li=el('div','ctDado');var extras=[];var t=el('div','t');t.appendChild(el('span','ctRot',CT_CAMPOS[k]||'Outro dado'));t.appendChild(el('b','ctVal',ctValorCampo(k,d)));
+    ks.forEach(function(k){var d=finObj(campos[k]);var li=el('div','ctDado');var extras=[];var t=el('div','t');t.appendChild(el('span','ctRot',CT_CAMPOS[k]||'Outro dado'));var vazio=d.valor==null||d.valor===''||(Array.isArray(d.valor)&&!d.valor.length);t.appendChild(el('b','ctVal'+(vazio?' vazio':''),vazio?'— sem dado':ctValorCampo(k,d)));
       var meta='Fonte: '+ctFonte(d.fonte)+(d.referencia?' · '+finData(d.referencia):'')+(d.atualizado_em?' (recebido '+finData(d.atualizado_em)+')':'');var metaEl=el('small','ctMeta',meta);
       finObjs(dv[k]).forEach(function(o){extras.push(el('small','ctDiv','Outra fonte diz: '+ctValorCampo(k,{valor:o.valor})+' ('+ctFonte(o.fonte)+(o.referencia?', '+finData(o.referencia):'')+')'));});
       li.appendChild(t);
       var aberto=finObjs(f.apontamentos).some(function(a){return ctTxt(a.campo)===k;});
       if(aberto)li.appendChild(ctPill('Aguardando correção na origem','warn'));
-      else if(ctPode('apontar_dado')){var eb=ctPedirBtn('Dado errado','ghost sm ctMini','apontar_dado:'+k);li.appendChild(eb);}
+      else if(ctPode('apontar_dado')){var eb=ctPedirBtn(vazio?'Falta este dado':'Dado errado','ghost sm ctMini','apontar_dado:'+k);li.appendChild(eb);}
       li.appendChild(metaEl);extras.forEach(function(x){li.appendChild(x);});
       gr.appendChild(li);
-      if(CT.pedindo==='apontar_dado:'+k){gr.appendChild(ctMotivoForm('Dado errado','apontar_dado',{cnpj:ctTxt(f.cnpj),campo:k},'Anotado: o dado será corrigido na origem.','Explique o que está errado e qual é o certo. O caderno não muda o dado: quem corrige é o sistema de origem.',false));}
+      if(CT.pedindo==='apontar_dado:'+k){var vz=(function(){var d2=finObj(campos[k]);return d2.valor==null||d2.valor===''||(Array.isArray(d2.valor)&&!d2.valor.length);})();gr.appendChild(ctMotivoForm(vz?'Falta este dado':'Dado errado','apontar_dado',vz?{cnpj:ctTxt(f.cnpj),campo:k,tipo:'faltando'}:{cnpj:ctTxt(f.cnpj),campo:k},vz?'Anotado: o dado será buscado na origem.':'Anotado: o dado será corrigido na origem.',vz?'Explique de onde o dado deveria vir. O caderno não inventa o dado: quem preenche é o sistema de origem.':'Explique o que está errado e qual é o certo. O caderno não muda o dado: quem corrige é o sistema de origem.',false));}
     });gs.appendChild(gr);});box.appendChild(gs);
   if(!tem)box.appendChild(el('p','finVazio','Nenhum sistema mandou o cadastro desta loja ainda.'));
   return box;
