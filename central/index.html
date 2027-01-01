@@ -724,6 +724,7 @@ body.papel-sdr .strip,body.papel-sdr .top .live{display:none}body.aba-inicio #bt
 .ct .ctChips{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:6px;margin-bottom:6px;scrollbar-width:thin}.ct .ctChips .chip{flex:none;scroll-snap-align:start}
 .ctAtual{color:var(--faint)!important;font-size:12.5px!important}.ctKpis.velho{opacity:.55}.ctAvisoVelho{margin:0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn-t);font-weight:700;font-size:13.5px}.ctK.peq b{font-size:18px}.ctHL1{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:baseline}.ctHL1 .ctHQuando{white-space:nowrap;text-align:right}
 @media (max-width:768px){.ct .ctChips{flex-wrap:wrap;overflow:visible}}
+.ctFiltroDesc{margin:0 0 8px;color:var(--muted);font-size:13.5px;min-height:1.2em}.ctContagem{margin:0 0 8px;font-weight:700}.ctLimpar{margin:0 0 0 auto}
 .ctDica{margin:0 0 10px;color:var(--muted);font-size:13.5px;display:none}
 @media (min-width:1101px){.ct:not(.sel) .ctCols{grid-template-columns:minmax(0,1fr)}.ct:not(.sel) .ctFichaCol{display:none}.ct:not(.sel) .ctDica{display:block}.ct:not(.sel) .ctLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}.ct:not(.sel) .ctLista .ctLoja{margin:0}.ct:not(.sel) .ctLojasHd input{flex:1 1 320px}.ct:not(.sel) .ctLojasHd select{flex:0 1 260px}}
 .ctObsIt{padding:8px 0;border-top:1px solid var(--line)}.ctObsIt p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.ctObsIt small{color:var(--muted);font-size:12.5px}
@@ -3135,7 +3136,9 @@ function finMostraDetalhe(m,info){return !info.conhecido||m==='contestado'||m===
 function finBloqTxt(x){var m=(x&&typeof x==='object')?x.motivo:x;return FIN_BLOQ[m]||finRotulo(m);}
 function finBaixa(s){return s?s.charAt(0).toLowerCase()+s.slice(1):s;}
 function finCnpj(c){var d=finTxt(c).replace(/\D/g,'');return d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):finTxt(c);}
-function finData(s){var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(finTxt(s));return m?m[3]+'/'+m[2]+'/'+m[1]:finTxt(s);}   // vencimento: só a data, sem fuso
+function finData(s){var t=finTxt(s);var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(t);if(m)return m[3]+'/'+m[2]+'/'+m[1];   // só a data (vencimento, data da lista): por texto, sem fuso, nunca desliza um dia
+  if(/^\d{4}-\d{2}-\d{2}[T ]/.test(t)){var ms=Date.parse(t);if(!isNaN(ms))return new Date(ms).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:TZ_BR});}   // instante com hora: data no fuso de Brasília
+  m=/^(\d{4})-(\d{2})-(\d{2})/.exec(t);return m?m[3]+'/'+m[2]+'/'+m[1]:t;}
 function finDataHora(v){if(v==null||v==='')return '';if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))return finData(v);var ms=typeof v==='number'?(v<1e11?v*1000:v):Date.parse(v);if(isNaN(ms))return finTxt(v);var d=new Date(ms);return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:TZ_BR})+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:TZ_BR});}
 function finReais(n){var v=Number(n);if(n==null||n===''||!isFinite(v))return 'sem valor';var s=Math.abs(v).toFixed(2).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (v<0?'-':'')+'R$\u00a0'+s[0]+','+s[1];}
 function finSemAcento(s){s=finTxt(s).toLowerCase();try{return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');}catch(e){return s;}}
@@ -3392,7 +3395,7 @@ var CT_FONTES={crm_vendas:'Agendor',solicitacoes:'Solicita',planilha_financeiro:
 var CT_PAPEL_CONTATO={financeiro:'Financeiro',comprador:'Comprador',socio:'Sócio',responsavel_loja:'Responsável pela loja',contador:'Contador',outro:'Outro'};
 var CT_PAPEL_PESSOA={gestor:'gestor',financeiro:'financeiro',sdr:'SDR',suporte:'suporte'};
 var CT_TIPO_LOJA={cliente:'Cliente',lead_crm:'Lead do CRM',prospeccao:'Prospecção',desconhecido:'Tipo ainda não definido'};
-var CT_ESTADO={confirmado:['Confirmado pela loja','ok'],candidato:['Ainda não confirmado','warn'],numero_errado:['Número errado','bad'],nao_usar:['Não usar','bad'],removido:['Removido','bad'],parou:['Pediu para parar','bad']};
+var CT_ESTADO={confirmado:['Confirmado pela loja','ok'],candidato:['Ainda não confirmado','warn'],numero_errado:['Número errado','bad'],nao_usar:['Não usar','bad'],removido:['Removido','bad'],parou:['Não quer mensagem','bad']};
 var CT_MOTIVO_NAO={numero_errado:'Número errado: nenhum sistema usa.',nao_usar:'Marcado para não usar: nenhum sistema usa.',removido:'Removido: nenhum sistema usa.',parou:'Esse número pediu para parar: nenhum sistema manda mensagem.',compartilhado_sem_decisao:'O mesmo número aparece em várias lojas e ninguém decidiu ainda: nenhum sistema usa.',compartilhado_bloqueado:'O mesmo número aparece em várias lojas e foi bloqueado.',contador:'Contador nunca recebe mensagem.',em_conflito:'Os sistemas discordam sobre este contato: falta decidir.'};
 var CT_CAMPOS={razao_social:'Razão social',nome_fantasia:'Nome fantasia',situacao_cadastral:'Situação na Receita',data_abertura:'Abertura da empresa',porte:'Porte',mei_atual:'É MEI hoje',atividade_principal:'Atividade principal',endereco_logradouro:'Rua',endereco_numero:'Número',endereco_complemento:'Complemento',endereco_bairro:'Bairro',endereco_cidade:'Cidade',endereco_uf:'Estado',endereco_cep:'CEP',codigo_no_erp:'Código no ERP',representante_codigo:'Código do representante',representante_nome:'Representante',rede:'Rede',socios:'Sócios',primeira_compra:'Primeira compra',ultima_compra:'Última compra',pedidos_12m:'Pedidos nos últimos 12 meses',valor_12m:'Valor comprado nos últimos 12 meses',crm_funil:'Funil no CRM',crm_etapa:'Etapa no CRM',crm_dono_papel:'Papel do dono no CRM',crm_dono_nome:'Dono no CRM',comodato:'Tem comodato',expositor:'Tem expositor',observacao_fonte:'Observação da fonte'};
 var CT_GRUPOS=[['Identificação',['razao_social','nome_fantasia','situacao_cadastral','data_abertura','porte','mei_atual','atividade_principal']],['Endereço',['endereco_logradouro','endereco_numero','endereco_complemento','endereco_bairro','endereco_cidade','endereco_uf','endereco_cep']],['Relação com a Life B',['codigo_no_erp','representante_nome','representante_codigo','rede','primeira_compra','ultima_compra','pedidos_12m','valor_12m','comodato','expositor']],['No CRM',['crm_funil','crm_etapa','crm_dono_papel','crm_dono_nome']],['Sócios',['socios']],['Outros',['observacao_fonte']]];
@@ -3434,7 +3437,7 @@ function ctSeloInad(x){   // bloco grande da ficha
   else{b.appendChild(el('b','ctInadTit','Em dia'));b.appendChild(el('span','ctInadSub','fora da '+l));if(x.inadimplencia_socio==='desconhecido')b.appendChild(el('small',null,'O cruzamento por sócio não foi possível: sócios de lojas inadimplentes podem não aparecer.'));}
   return b;
 }
-function ctPillInad(x){var s=ctInadSit(x);if(s.k==='sim')return ctPill('INADIMPLENTE'+(ctListaTxt(x)?' · '+ctListaTxt(x):''),'bad ctInadPill',ctListaTxt(x));if(s.k==='possivel')return ctPill('Possível inadimplência','poss',ctListaTxt(x));if(s.k==='velha'||s.k==='nunca')return ctPill('Inadimplência desconhecida','gray',s.k==='velha'?'A '+ctListaTxt(x)+' está velha':'A lista nunca chegou');return null;}
+function ctPillInad(x){var s=ctInadSit(x);if(s.k==='sim')return ctPill('INADIMPLENTE'+(ctListaTxt(x)?' · '+ctListaTxt(x):''),'bad ctInadPill',ctListaTxt(x));if(s.k==='possivel')return ctPill('Possível inadimplência','poss',ctListaTxt(x));if(s.k==='velha'||s.k==='nunca')return null;if(s.k==='nao'&&ctListaTxt(x))return ctPill('Em dia · '+ctListaTxt(x),'ok');return null;}
 // ── carga ──
 function ctUrlLojas(cursor){var q=['filtro='+encodeURIComponent(CT.filtro),'tipo='+encodeURIComponent(CT.tipo),'ordem=nome','limite=50'];var b=CT.busca.trim();if(b)q.push('q='+encodeURIComponent(b));if(cursor)q.push('cursor='+encodeURIComponent(cursor));return '/contatos/lojas?'+q.join('&');}
 async function ctLer(caminho){var r;try{r=await api('GET',caminho);}catch(e){r={status:0,j:{}};}var j=finObj(r.j);if(r.status===200&&j.ok===true&&j.ligado===true&&j.dados&&typeof j.dados==='object')return {ok:true,dados:j.dados};if(r.status===200&&j.ok===true&&j.ligado===false)return {ok:false,desligado:true,msg:ctTxt(j.mensagem)};return {ok:false,msg:ctTxt(j.mensagem)||(r.status===200?'O servidor respondeu algo que a tela não entende.':erroTxt(r)),status:r.status};}
@@ -3461,7 +3464,7 @@ function ctRedesenhar(forcar){if(S.aba!=='contatos')return;var c=$('conteudo');v
 async function ctRecarregarLista(mais){
   var seq=++CT.seq;CT.carregandoLista=true;CT.erroLista='';ctDesenharLista();
   var r=await ctLer(ctUrlLojas(mais?CT.mais:null));if(seq!==CT.seq)return;CT.carregandoLista=false;
-  if(r.ok){var it=finObjs(r.dados.itens);CT.lojas=mais?finObjs(CT.lojas).concat(it):it;CT.mais=r.dados.proximo_cursor||null;CT.buscaIgn=r.dados.busca_ignorada===true;CT.soFalta=ctTxt(r.dados.so_falta);CT.listaOk=Date.now();}else CT.erroLista=r.msg||'Não consegui ler as lojas agora.';
+  if(r.ok){var it=finObjs(r.dados.itens);var vistos={};CT.lojas=(mais?finObjs(CT.lojas).concat(it):it).filter(function(x){var c=ctTxt(x.cnpj);if(vistos[c])return false;vistos[c]=1;return true;});CT.mais=r.dados.proximo_cursor||null;CT.buscaIgn=r.dados.busca_ignorada===true;CT.soFalta=ctTxt(r.dados.so_falta);CT.listaOk=Date.now();}else CT.erroLista=r.msg||'Não consegui ler as lojas agora.';
   ctDesenharLista();ctDesenharKpis();ctDesenharPaineis();
 }
 async function ctAbrirLoja(cnpj,silencioso,preservar){
@@ -3523,7 +3526,7 @@ function ctDesenhar(raiz){
 }
 function ctSeloFontes(){var s=finObj(CT.saude),r=finObj(CT.resumo),f=finObj(r.fontes);var tx=ctTxt(s.texto||f.texto);var tot=Number(s.total||f.total),al=Number(s.alimentando||f.alimentando);var par=isFinite(tot)&&isFinite(al)&&al<tot;if(isFinite(tot)&&isFinite(al)&&tot>0)tx=al+' de '+tot+' '+ctPl(tot,'sistema','sistemas')+' '+ctPl(al,'alimentando','alimentando');var o=el('span','finSelo'+(par?' par':''),tx||'Sistemas: sem informação');o.id='ctSelo';if(!tx)o.className='finSelo par';return o;}
 function ctKpi(num,rot,sub,cls,id){var k=el('div','card finK ctK'+(cls?' '+cls:'')+(/^[\d.]+$/.test(num)?'':' peq'));if(id)k.id=id;k.appendChild(el('b',null,num));k.appendChild(el('span',null,rot));if(sub)k.appendChild(el('small',null,sub));return k;}
-function ctHora(t){var d=new Date(t);return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+function ctHora(t){return new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:TZ_BR});}
 function ctVelhoAviso(){return el('p','ctAvisoVelho','Números da última leitura que deu certo, das '+ctHora(CT.listaOk)+'.');}
 function ctDesenharKpis(){var kp=$('ctKpis');if(!kp)return;kp.textContent='';kp.className='ctKpis';kp.style.display='';var r=finObj(CT.resumo);if(!CT.resumo){kp.appendChild(el('p','hint',CT.parteErro.resumo||'Sem números agora.'));return;}
   var ina=finObj(r.inadimplencia);var semCont=Number(r.lojas_sem_contato);
@@ -3541,17 +3544,22 @@ function ctDesenharFaixa(){var f=$('ctInadFaixa');if(!f)return;f.textContent='';
   else if(i.desatualizada===true){d.className='ctFaixa velha';d.appendChild(el('b',null,'A lista de inadimplentes é de '+finData(ref)+' ('+ctDiasTxt(i.dias_desde)+') e está velha.'));d.appendChild(el('span',null,' Enquanto não chegar uma lista nova, nenhuma loja aparece como inadimplente nem como em dia: confirme com o financeiro antes de agir.'));}
   else{d.className='ctFaixa';d.appendChild(el('b',null,'Lista de inadimplentes de '+finData(ref)+(i.referencia_estimada===true?' (data estimada)':'')+': '+ctNum(i.lojas)+' '+ctPl(i.lojas,'loja','lojas')+'.'));var det=[];if(Number(i.lojas_por_cnpj))det.push(ctNum(i.lojas_por_cnpj)+' pelo CNPJ');if(Number(i.lojas_por_raiz))det.push(ctNum(i.lojas_por_raiz)+' pela raiz do CNPJ');if(Number(i.lojas_por_socio))det.push(ctNum(i.lojas_por_socio)+' por sócio');var pos=Number(i.lojas_possiveis_por_nome_de_socio);d.appendChild(el('span',null,(det.length?' ('+det.join(', ')+').':'')+(pos>0?' Mais '+ctNum(pos)+' '+ctPl(pos,'possível','possíveis')+' (mesmo nome de sócio, a confirmar).':'')+(i.referencia_estimada===true?' A data da lista foi estimada: confirme com o financeiro.':'')));}
   f.appendChild(d);}
-var CT_FILTROS=[['todas','Todas'],['inadimplentes','Inadimplentes'],['sem_contato','Sem contato'],['sem_telefone','Sem telefone'],['sem_email','Sem e‑mail'],['sem_financeiro','Sem contato do financeiro'],['em_conflito','Em conflito'],['pediram_parar','Pediram para parar']];
+var CT_FILTROS=[['todas','Todas'],['inadimplentes','Inadimplentes'],['sem_contato','Sem contato'],['sem_telefone','Sem telefone'],['sem_email','Sem e‑mail'],['sem_financeiro','Sem contato do financeiro'],['em_conflito','Dado divergente'],['pediram_parar','Não querem mensagem']];
+var CT_FILTRO_DESC={todas:'Todas as lojas do caderno.',inadimplentes:'Lojas que estão na lista de inadimplentes do financeiro (pelo CNPJ, pela raiz do CNPJ ou por sócio).',sem_contato:'Lojas sem nenhum contato cadastrado. Nenhuma loja pode ficar assim.',sem_telefone:'Lojas que têm contato, mas nenhum telefone que dê para usar.',sem_email:'Lojas que não têm nenhum e\u2011mail que dê para usar.',sem_financeiro:'Lojas sem um contato marcado como financeiro, a pessoa que recebe boleto e cobrança.',em_conflito:'Lojas em que dois sistemas discordam sobre um contato e alguém precisa escolher.',pediram_parar:'Lojas com algum contato que pediu para não receber mais mensagens.'};
+function ctNorm(t){return ctTxt(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+function ctAtualizarLimpar(){var b=$('ctLimpar');if(b)b.style.display=(CT.busca.trim()||CT.filtro!=='todas'||CT.tipo!=='todos')?'':'none';}
+function ctDescFiltro(){var d=$('ctFiltroDesc');if(d)d.textContent=CT_FILTRO_DESC[CT.filtro]||'';}
 function ctMontarBarra(box){
   var hd=el('div','ctLojasHd');hd.appendChild(el('h3',null,'Lojas'));
   var bi=el('input');bi.type='search';bi.id='ctBusca';bi.placeholder='Buscar loja, CNPJ, telefone…';bi.setAttribute('aria-label','Buscar loja, CNPJ, nome de contato, telefone ou e‑mail');bi.autocomplete='off';bi.maxLength=80;bi.value=CT.busca;
-  var tm=null;bi.oninput=function(){CT.busca=bi.value;clearTimeout(tm);tm=setTimeout(function(){CT.mais=null;ctRecarregarLista(false);},350);};
+  var tm=null;bi.oninput=function(){CT.busca=bi.value;clearTimeout(tm);tm=setTimeout(function(){CT.mais=null;ctRecarregarLista(false);},300);ctAtualizarLimpar();};
   hd.appendChild(bi);
-  var se=el('select');se.id='ctTipo';se.setAttribute('aria-label','Tipo da loja');[['todos','Todos os tipos de loja'],['cliente','Só clientes'],['lead_crm','Leads do CRM'],['prospeccao','Prospecção'],['desconhecido','Tipo não definido']].forEach(function(o){var op=el('option',null,o[1]);op.value=o[0];if(CT.tipo===o[0])op.selected=true;se.appendChild(op);});se.onchange=function(){CT.tipo=se.value;CT.mais=null;ctRecarregarLista(false);};hd.appendChild(se);
+  var se=el('select');se.id='ctTipo';se.setAttribute('aria-label','Tipo da loja');[['todos','Todos os tipos de loja'],['cliente','Só clientes'],['lead_crm','Leads do CRM'],['prospeccao','Prospecção'],['desconhecido','Tipo não definido']].forEach(function(o){var op=el('option',null,o[1]);op.value=o[0];if(CT.tipo===o[0])op.selected=true;se.appendChild(op);});se.onchange=function(){CT.tipo=se.value;CT.mais=null;ctAtualizarLimpar();ctRecarregarLista(false);};hd.appendChild(se);
+  var lb2=ctBtn('Limpar busca e filtros','ghost ctLimpar',function(){CT.busca='';CT.filtro='todas';CT.tipo='todos';CT.mais=null;var i=$('ctBusca');if(i)i.value='';var t=$('ctTipo');if(t)t.value='todos';[].forEach.call(document.querySelectorAll('.ctChips .chip'),function(x){x.setAttribute('aria-pressed',x.getAttribute('data-f')==='todas'?'true':'false');});ctDescFiltro();ctAtualizarLimpar();ctRecarregarLista(false);});lb2.id='ctLimpar';hd.appendChild(lb2);
   box.appendChild(hd);box.appendChild(el('p','ctDica','Clique numa loja para ver o cadastro completo, os contatos e o histórico de quem mudou o quê.'));
   var chips=el('div','chips ctChips');chips.setAttribute('role','group');chips.setAttribute('aria-label','Filtrar lojas');
-  CT_FILTROS.forEach(function(f){var b=el('button','chip',f[1]);b.type='button';b.setAttribute('data-f',f[0]);b.setAttribute('aria-pressed',CT.filtro===f[0]?'true':'false');b.onclick=function(){CT.filtro=f[0];CT.mais=null;[].forEach.call(chips.children,function(x){x.setAttribute('aria-pressed',x.getAttribute('data-f')===CT.filtro?'true':'false');});ctRecarregarLista(false);};chips.appendChild(b);});
-  box.appendChild(chips);var nota=el('p','hint ctNota');nota.id='ctNota';box.appendChild(nota);var lista=el('div','ctLista');lista.id='ctLista';box.appendChild(lista);
+  CT_FILTROS.forEach(function(f){var b=el('button','chip',f[1]);b.type='button';b.setAttribute('data-f',f[0]);b.setAttribute('aria-pressed',CT.filtro===f[0]?'true':'false');b.onclick=function(){CT.filtro=f[0];CT.mais=null;ctDescFiltro();ctAtualizarLimpar();[].forEach.call(chips.children,function(x){x.setAttribute('aria-pressed',x.getAttribute('data-f')===CT.filtro?'true':'false');});ctRecarregarLista(false);};chips.appendChild(b);});
+  box.appendChild(chips);var fd=el('p','ctFiltroDesc');fd.id='ctFiltroDesc';box.appendChild(fd);ctDescFiltro();ctAtualizarLimpar();var nota=el('p','hint ctNota');nota.id='ctNota';box.appendChild(nota);var lista=el('div','ctLista');lista.id='ctLista';box.appendChild(lista);
 }
 function ctMarcarSel(){[].forEach.call(document.querySelectorAll('.ctLoja'),function(x){x.classList.toggle('on',x.getAttribute('data-cnpj')===CT.sel);x.setAttribute('aria-current',x.getAttribute('data-cnpj')===CT.sel?'true':'false');});if(CT.raiz)CT.raiz.className='ct'+(CT.sel?' sel':'');}
 function ctLinhaLoja(l){
@@ -3563,17 +3571,19 @@ function ctLinhaLoja(l){
   if(l.sem_contato===true)pills.appendChild(ctPill('Sem nenhum contato','mag'));
   var fl=finLista(l.falta).slice();if(l.sem_telefone===true&&fl.indexOf('sem_telefone')<0&&l.sem_contato!==true)fl.push('sem_telefone');if(l.sem_email===true&&fl.indexOf('sem_email')<0&&l.sem_contato!==true)fl.push('sem_email');
   fl.forEach(function(k){var r={sem_contato:'Sem nenhum contato',sem_telefone:'Sem telefone',sem_email:'Sem e‑mail'}[k];if(r)pills.appendChild(ctPill(r,k==='sem_contato'?'mag':'warn'));});
-  if(Number(l.em_conflito)>0)pills.appendChild(ctPill('Contatos em conflito','warn'));
+  if(Number(l.em_conflito)>0)pills.appendChild(ctPill('Dado divergente','warn'));
   if(CT.filtro==='sem_financeiro'&&l.tem_financeiro===false&&l.sem_contato!==true)pills.appendChild(ctPill('Sem contato do financeiro','gray'));
   if(pills.children.length)t.appendChild(pills);
   b.appendChild(t);b.setAttribute('aria-label','Abrir a loja '+(ctTxt(l.nome)||finCnpj(cn)));b.onclick=function(){ctAbrirLoja(cn,false,false);if(history&&history.replaceState){}window.scrollTo&&window.scrollTo(0,0);};return b;
 }
 function ctDesenharLista(){
-  var lista=$('ctLista');var nota=$('ctNota');if(!lista)return;lista.textContent='';if(nota)nota.textContent=(CT.buscaIgn&&CT.busca.trim())?'Neste filtro a busca por texto não vale: a lista mostra todas as lojas que têm essa falta. Para buscar por texto, escolha outro filtro.':(CT.soFalta?'':'');
+  var lista=$('ctLista');var nota=$('ctNota');if(!lista)return;lista.textContent='';if(nota)nota.textContent=(CT.buscaIgn&&CT.busca.trim())?'Neste filtro a busca olha só o nome, a cidade e o CNPJ das lojas que já estão na lista.':(CT.soFalta?'':'');
   if(CT.carregandoLista&&!finObjs(CT.lojas).length){for(var k=0;k<4;k++){var s=el('div','sk');s.style.height='64px';s.style.marginBottom='8px';lista.appendChild(s);}return;}
   if(CT.erroLista){var e=el('div','ctListaErro');e.setAttribute('role','alert');e.appendChild(el('p',null,CT.erroLista));var rb=ctBtn('Tentar de novo','',function(){ctRecarregarLista(false);});rb.id='ctListaRetry';e.appendChild(rb);lista.appendChild(e);return;}
-  var ls=finObjs(CT.lojas);
-  if(!ls.length){var v=el('p','finVazio',(CT.busca.trim()||CT.filtro!=='todas'||CT.tipo!=='todos')?'Nenhuma loja com esse filtro ou busca.':'Nenhuma loja no caderno ainda.');v.id='ctListaVazia';lista.appendChild(v);return;}
+  var ls=finObjs(CT.lojas);var bq=CT.busca.trim();if(CT.buscaIgn&&bq){var nb=ctNorm(bq),dg=bq.replace(/\D/g,'');ls=ls.filter(function(l){return ctNorm([l.nome,l.cidade,l.uf,finCnpj(ctTxt(l.cnpj))].join(' ')).indexOf(nb)>=0||(dg.length>=3&&ctTxt(l.cnpj).indexOf(dg)>=0);});}
+  var rc=el('p','ctAvisoVelho');var ri=finObj(finObj(CT.resumo).inadimplencia);if(CT.resumo&&(ri.desatualizada===true||!ri.referencia)){rc.textContent='A lista de inadimplentes '+(ri.referencia?'está velha':'ainda não chegou')+': nenhuma loja aparece como em dia nem como inadimplente. Confirme com o financeiro antes de agir.';lista.appendChild(rc);}
+  if(!ls.length){var bt=bq?' para "'+bq+'"':'';var ft=CT.filtro!=='todas'?' no filtro "'+((CT_FILTROS.filter(function(f){return f[0]===CT.filtro;})[0]||[0,''])[1])+'"':'';var v=el('p','finVazio',(bq||CT.filtro!=='todas'||CT.tipo!=='todos')?'Nenhuma loja encontrada'+bt+ft+'. Tente outro nome, um pedaço do CNPJ ou limpe a busca.':'Nenhuma loja no caderno ainda.');v.id='ctListaVazia';lista.appendChild(v);return;}
+  if(bq||CT.filtro!=='todas'||CT.tipo!=='todos'){var ct2=el('p','hint ctContagem',ctNum(ls.length)+' '+ctPl(ls.length,'loja encontrada','lojas encontradas')+(CT.mais?' até agora (tem mais)':''));ct2.id='ctContagem';lista.appendChild(ct2);}
   ls.forEach(function(l){try{lista.appendChild(ctLinhaLoja(l));}catch(e){}});
   if(CT.mais){var m=ctBtn(CT.carregandoLista?'Carregando…':'Mostrar mais lojas','ghost',function(){ctRecarregarLista(true);});m.id='ctMais';m.disabled=CT.carregandoLista;lista.appendChild(m);}
 }
@@ -3615,7 +3625,7 @@ function ctSelosContato(c){
   var p=el('div','ctPills');var est=ctTxt(c.estado);var base=ctTxt(c.estado_base);
   (finLista(c.papeis).length?finLista(c.papeis):[]).forEach(function(x){p.appendChild(ctPill(CT_PAPEL_CONTATO[x]||'Outro','pap'));});
   var e=CT_ESTADO[est]||['Situação desconhecida','gray'];var rot=e[0];if(est==='confirmado'&&c.confirmado_em)rot='Confirmado pela loja em '+finData(c.confirmado_em);p.appendChild(ctPill(rot,e[1]));
-  if(c.compartilhado)p.appendChild(ctPill('Número em várias lojas','warn'));if(c.em_conflito)p.appendChild(ctPill('Sistemas discordam','warn'));
+  if(c.compartilhado)p.appendChild(ctPill('Número em várias lojas','warn'));if(c.em_conflito)p.appendChild(ctPill('Dado divergente','warn'));
   var fs={};finObjs(c.origens).forEach(function(o){var n=ctFonte(o.fonte);if(!fs[n]){fs[n]=1;p.appendChild(ctPill('veio do '+n,'fonte'));}});
   return p;
 }
