@@ -693,7 +693,7 @@ body.papel-sdr .strip,body.papel-sdr .top .live{display:none}body.aba-inicio #bt
 .ctPills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .ctPill{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:800;background:var(--gray-bg);color:var(--muted);overflow-wrap:anywhere;line-height:1.3}
 .ctPill.ok{background:var(--ok-bg);color:var(--ok-d)}.ctPill.warn{background:var(--warn-bg);color:var(--warn-t)}.ctPill.bad{background:var(--bad-bg);color:var(--bad)}.ctPill.mag{background:var(--mag-bg);color:var(--mag-d)}.ctPill.pap{background:var(--purple-bg);color:var(--purple-d)}.ctPill.fonte{background:var(--gray-bg);color:var(--tm,var(--muted))}
-.ctPill.ctInadPill{background:var(--bad);color:var(--on-bad);font-weight:900;letter-spacing:.04em}.ctPill.poss{background:var(--warn-bg);color:var(--warn-t);border:2px dashed var(--warn)}
+.ctPill.semsoc{background:var(--gray-bg);color:var(--fg);border:2px dashed var(--muted)}.ctPill.ctInadPill{background:var(--bad);color:var(--on-bad);font-weight:900;letter-spacing:.04em}.ctPill.poss{background:var(--warn-bg);color:var(--warn-t);border:2px dashed var(--warn)}
 .ctListaErro,.ctVazioContato{padding:14px;border:1.5px dashed var(--line2);border-radius:12px;color:var(--muted)}.ctListaErro p{margin:0 0 8px;color:var(--bad);font-weight:700}.ctVazioContato b{color:var(--mag-d)}.ctVazioContato p{margin:4px 0 0}
 #ctMais{width:100%;margin-top:4px}
 .ctVoltar{align-self:flex-start}
@@ -703,7 +703,7 @@ body.papel-sdr .strip,body.papel-sdr .top .live{display:none}body.aba-inicio #bt
 .ctInadBloco .ctInadTit{font-size:28px;line-height:1.1;font-weight:900;letter-spacing:.03em}.ctInadBloco .ctInadSub{font-size:15px;font-weight:700}.ctInadBloco small{font-size:13.5px;font-weight:600}
 .ctInadBloco.sim{background:var(--bad);border-color:var(--bad);color:var(--on-bad)}
 .ctInadBloco.possivel{background:var(--warn-bg);border:2px dashed var(--warn);color:var(--warn-t)}
-.ctInadBloco.velha,.ctInadBloco.nunca{background:var(--gray-bg);border:2px dashed var(--muted);color:var(--fg)}
+.ctInadBloco.velha,.ctInadBloco.nunca,.ctInadBloco.semsocio{background:var(--gray-bg);border:2px dashed var(--muted);color:var(--fg)}
 .ctInadBloco.nao{background:var(--ok-bg);border-color:var(--ok);color:var(--ok-d)}
 .ctSecHd{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}.ctSecHd h3{margin:0}
 .ctContato{display:flex;flex-wrap:wrap;gap:8px 12px;padding:14px 0;border-top:1px solid var(--line)}.ctContato .t{flex:1 1 260px;min-width:0}
@@ -3434,7 +3434,8 @@ function ctInadSit(x){
   if(x.inadimplente===true)return {k:'sim',por:ctTxt(x.inadimplente_por)};
   if(x.inadimplente_possivel===true)return {k:'possivel'};
   if(x.inadimplente===null||x.inadimplente===undefined){if(!ctTxt(x.inadimplencia_referencia))return {k:'nunca'};return {k:'velha'};}
-  return {k:'nao'};
+  if(x.em_dia_confirmado===true)return {k:'nao'};
+  return {k:'semsocio'};   // regra do dono: 'em dia' só com CNPJ, raiz e sócio cruzados; campo ausente (caderno antigo) conta como não confirmado
 }
 function ctPorTxt(p){return {cnpj:'o CNPJ desta loja está na lista',raiz:'outra loja com a mesma raiz de CNPJ está na lista',socio:'um sócio desta loja aparece na lista'}[p]||'';}
 function ctListaTxt(x){var ref=ctTxt(x.inadimplencia_referencia);if(!ref)return '';return 'lista de '+finData(ref)+(x.inadimplencia_referencia_estimada===true?' (data estimada)':'');}
@@ -3445,10 +3446,11 @@ function ctSeloInad(x){   // bloco grande da ficha
   else if(s.k==='possivel'){b.appendChild(el('b','ctInadTit','Possível inadimplência'));b.appendChild(el('span','ctInadSub','mesmo nome de sócio de uma loja inadimplente (pode ser outra pessoa com o mesmo nome)'));b.appendChild(el('small',null,'Isto NÃO é certo: confirme com o financeiro antes de agir. '+(l?'Referência: '+l+'.':'')));}
   else if(s.k==='velha'){b.appendChild(el('b','ctInadTit','Situação desconhecida'));b.appendChild(el('span','ctInadSub','a '+l+' está velha demais para dizer se a loja está inadimplente'));b.appendChild(el('small',null,'Não trate esta loja como em dia. Confirme com o financeiro.'));}
   else if(s.k==='nunca'){b.appendChild(el('b','ctInadTit','Situação desconhecida'));b.appendChild(el('span','ctInadSub','a lista de inadimplentes ainda não chegou ao caderno'));b.appendChild(el('small',null,'Não trate esta loja como em dia. Confirme com o financeiro.'));}
+  else if(s.k==='semsocio'){b.appendChild(el('b','ctInadTit','Sem pendência pelo CNPJ'));b.appendChild(el('span','ctInadSub','sócios ainda não cruzados'+(l?' · '+l:'')));b.appendChild(el('small',null,'Isto NÃO é "em dia": falta cruzar os sócios com a lista de inadimplentes. Confirme com o financeiro antes de agir.'));}
   else{b.appendChild(el('b','ctInadTit','Em dia'));b.appendChild(el('span','ctInadSub','fora da '+l));if(x.inadimplencia_socio==='desconhecido')b.appendChild(el('small',null,'O cruzamento por sócio não foi possível: sócios de lojas inadimplentes podem não aparecer.'));}
   return b;
 }
-function ctPillInad(x){var s=ctInadSit(x);if(s.k==='sim')return ctPill('INADIMPLENTE'+(ctListaTxt(x)?' · '+ctListaTxt(x):''),'bad ctInadPill',ctListaTxt(x));if(s.k==='possivel')return ctPill('Possível inadimplência','poss',ctListaTxt(x));if(s.k==='velha'||s.k==='nunca')return null;if(s.k==='nao'&&ctListaTxt(x))return ctPill('Em dia · '+ctListaTxt(x),'ok');return null;}
+function ctPillInad(x){var s=ctInadSit(x);if(s.k==='sim')return ctPill('INADIMPLENTE'+(ctListaTxt(x)?' · '+ctListaTxt(x):''),'bad ctInadPill',ctListaTxt(x));if(s.k==='possivel')return ctPill('Possível inadimplência','poss',ctListaTxt(x));if(s.k==='velha'||s.k==='nunca')return null;if(s.k==='nao'&&ctListaTxt(x))return ctPill('Em dia · '+ctListaTxt(x),'ok');if(s.k==='semsocio'&&ctListaTxt(x))return ctPill('Sem pendência pelo CNPJ · sócios ainda não cruzados','semsoc',ctListaTxt(x));return null;}
 // ── carga ──
 async function ctLer(caminho){var r;try{r=await api('GET',caminho);}catch(e){r={status:0,j:{}};}var j=finObj(r.j);if(r.status===200&&j.ok===true&&j.ligado===true&&j.dados&&typeof j.dados==='object')return {ok:true,dados:j.dados};if(r.status===200&&j.ok===true&&j.ligado===false)return {ok:false,desligado:true,msg:ctTxt(j.mensagem)};return {ok:false,msg:ctTxt(j.mensagem)||(r.status===200?'O servidor respondeu algo que a tela não entende.':erroTxt(r)),status:r.status};}
 function ctBuscaCurta(){var q=CT.busca.trim();return !!q&&q.replace(/[^0-9A-Za-z\u00C0-\u00FF]/g,'').length<3;}   // a busca do caderno exige 3 letras ou números

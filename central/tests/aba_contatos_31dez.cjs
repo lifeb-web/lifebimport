@@ -72,6 +72,15 @@ const AUDIT_CONTRASTE = `(function(){
     await ctx.close(); }
   { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); const lt = N(await txt(p, "#ctLista"));
     T.ok(/Em dia · lista de 30\/12\/2026/.test(lt) && !/Inadimplência desconhecida/.test(lt), "S1 loja fora da lista, lista em dia: selo verde 'Em dia · lista de ...'"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja");
+    const c1 = await p.$eval(`.ctLoja[data-cnpj='${C1}'] .ctPills`, (e) => [...e.querySelectorAll(".ctPill")].map((x) => x.className + "|" + x.textContent)); const c4 = await p.$eval(`.ctLoja[data-cnpj='${C4}'] .ctPills`, (e) => [...e.querySelectorAll(".ctPill")].map((x) => x.className + "|" + x.textContent));
+    T.ok(c1.some((x) => /ctPill ok\|Em dia · lista de 30\/12\/2026/.test(x)), "V1 em_dia_confirmado=true: selo verde 'Em dia · lista de ...': " + c1.join(" ; "));
+    T.ok(c4.some((x) => /semsoc\|Sem pendência pelo CNPJ · sócios ainda não cruzados/.test(x)) && !c4.some((x) => /Em dia|ctPill ok/.test(x)), "V2 inadimplente=false sem confirmação: selo neutro tracejado, nunca verde: " + c4.join(" ; "));
+    await abrirLoja(p, C4); const f4 = await p.$eval("#ctInad", (e) => ({ c: e.className, t: e.textContent })); T.ok(/semsocio/.test(f4.c) && /Sem pendência pelo CNPJ/.test(f4.t) && !/Em dia/.test(f4.t.replace(/NÃO é "em dia"/, "")), "V3 ficha da loja sem cruzamento: bloco neutro, não 'Em dia': " + f4.t.slice(0, 80));
+    await p.click("#ctVoltar").catch(() => {}); await ctx.close(); }
+  { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); await abrirLoja(p, C1); const f1 = await p.$eval("#ctInad", (e) => ({ c: e.className, t: e.textContent })); T.ok(/\bnao\b/.test(f1.c) && /Em dia/.test(f1.t), "V4 ficha com confirmação: 'Em dia' verde"); await ctx.close(); }
+  { const { p, ctx } = await abrir(b, { mut: (fx) => { delete fx.lojas_todas.itens[0].em_dia_confirmado; delete fx.loja[C1].em_dia_confirmado; } }); await p.waitForSelector(".ctLoja"); const t = await p.$eval(`.ctLoja[data-cnpj='${C1}'] .ctPills`, (e) => e.textContent); await abrirLoja(p, C1); const f = await p.$eval("#ctInad", (e) => e.className);
+    T.ok(/Sem pendência pelo CNPJ/.test(t) && !/Em dia/.test(t) && /semsocio/.test(f), "V5 campo ausente (caderno antigo) conta como não confirmado, na lista e na ficha"); await ctx.close(); }
   { const { p, ctx } = await abrir(b, { variante: "velha" }); await p.waitForSelector(".ctLoja"); const lt = N(await txt(p, "#ctLista")); T.ok(!/Inadimplência desconhecida/.test(lt) && (lt.match(/lista de inadimplentes está velha/g) || []).length === 1, "S2 lista velha: um aviso no topo, nenhum selo por loja", lt.slice(0, 200)); await ctx.close(); }
   { const { p, ctx } = await abrir(b); await p.waitForSelector(".ctLoja"); const lt = N(await txt(p, "#ctLista"));
     T.ok(/5 contatos \(1 número errado\)/.test(lt) && /Atualizado em 31\/12\/2026/.test(lt) && /sem data de atualização/.test(lt) && /INADIMPLENTE · lista de 30\/12\/2026/.test(lt), "C1 lista: contatos com números errados, data de atualização e selo com a data da lista", lt.slice(0, 200));
